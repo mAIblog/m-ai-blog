@@ -69,7 +69,41 @@ async function ensureKeys(data: ApData, actorId: string) {
   return stored;
 }
 
-/** Saves a received Article / Note for every local user who follows the sender. */
+/**
+ * An object may be stored on behalf of `actor` only when that actor is its sole author
+ * and the object lives on the actor's own server. Neither check alone is enough: servers
+ * host many accounts, and attributedTo is just a claim inside the payload.
+ */
+export function isOwnObject(object: ApObject, actor: URL): boolean {
+  if (!object.id || object.id.origin !== actor.origin) return false;
+  const authors = object.attributionIds;
+  return authors.length > 0 && authors.every((author) => author.href === actor.href);
+}
+
+/**
+ * The object of an Announce, fetched from where it lives: what the announcing actor
+ * embedded is not trusted. Its author must be on the same server as the object.
+ */
+async function fetchAnnounced(c: InboxContext<ApData>, objectId: URL): Promise<ApObject | null> {
+  let object: ApObject | null;
+  try {
+    object = await c.lookupObject(objectId);
+  } catch {
+    return null;
+  }
+  if (!object?.id || object.id.href !== objectId.href) return null;
+  const authors = object.attributionIds;
+  if (authors.length === 0 || authors.some((author) => author.origin !== objectId.origin)) {
+    return null;
+  }
+  return object;
+}
+
+/**
+ * Saves a received Article / Note for every local user who follows the sender. The caller
+ * has verified the object (isOwnObject / fetchAnnounced). Stored rows belong to the sender:
+ * a copy received from another actor is not overwritten.
+ */
 async function storeForFollowers(
   c: InboxContext<ApData>,
   senderUri: URL,
@@ -258,6 +292,13 @@ export function registerFederation(federation: Federatable<ApData>): void {
         if (remote) await c.data.store.deleteFollowerByPair(target.identifier, remote.id);
       } else if ((object instanceof Like || object instanceof Announce) && object.id) {
         await c.data.store.removeReactionByActivity(object.id.href, undo.actorId.href);
+        if (object instanceof Announce && object.objectId) {
+          // The boost also leaves the timelines it was shown in (the booster's rows only).
+          const remote = await repo.findRemoteActorByUri(undo.actorId.href);
+          if (remote) {
+            await repo.deleteInboxItemsByObjectAndActor(object.objectId.href, remote.id);
+          }
+        }
       }
     })
     .on(Accept, async (c, accept) => {
@@ -284,14 +325,15 @@ export function registerFederation(federation: Federatable<ApData>): void {
     .on(Create, async (c, create) => {
       if (!create.actorId || (await isBlocked(c.data, create.actorId))) return;
       const object = await create.getObject(c);
-      if (object instanceof Article || object instanceof Note) {
-        await storeForFollowers(c, create.actorId, object, 'Create');
-      }
+      if (!(object instanceof Article || object instanceof Note)) return;
+      if (!isOwnObject(object, create.actorId)) return;
+      await storeForFollowers(c, create.actorId, object, 'Create');
     })
     .on(Update, async (c, update) => {
       if (!update.actorId || (await isBlocked(c.data, update.actorId))) return;
       const object = await update.getObject(c);
       if (object instanceof Article || object instanceof Note) {
+        if (!isOwnObject(object, update.actorId)) return;
         await storeForFollowers(c, update.actorId, object, 'Update');
       } else if (isActor(object) && object.id?.href === update.actorId.href) {
         // Profile change of an actor we already know.
@@ -310,9 +352,11 @@ export function registerFederation(federation: Federatable<ApData>): void {
         if (remote) await c.data.store.deleteFollowersOfRemoteActor(remote.id);
         return;
       }
-      // Only the origin that owns an object may delete it.
-      if (objectId.origin !== del.actorId.origin) return;
-      await repo.deleteInboxItemsByObject(objectId.href);
+      // Only the copies received from this very actor are removed; other accounts
+      // (even on the same server) cannot delete them.
+      const remote = await repo.findRemoteActorByUri(del.actorId.href);
+      if (!remote || objectId.origin !== del.actorId.origin) return;
+      await repo.deleteInboxItemsByObjectAndActor(objectId.href, remote.id);
     })
     .on(Announce, async (c, announce) => {
       if (!announce.actorId || !announce.objectId) return;
@@ -330,7 +374,7 @@ export function registerFederation(federation: Federatable<ApData>): void {
       // A boost by someone a local user follows (e.g. an org re-publishing a member's article).
       const remote = await repoOf(c.data).findRemoteActorByUri(announce.actorId.href);
       if (!remote) return;
-      const object = await announce.getObject(c);
+      const object = await fetchAnnounced(c, announce.objectId);
       if (object instanceof Article || object instanceof Note) {
         await storeForFollowers(c, announce.actorId, object, 'Announce');
       }

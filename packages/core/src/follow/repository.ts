@@ -88,15 +88,13 @@ export interface FollowRepository {
   upsertRemoteActor(input: NewRemoteActor): Promise<RemoteActorRecord>;
 
   /** Insert or replace by (userId, objectUri). */
-  upsertInboxItem(input: NewInboxItem): Promise<InboxItemRecord>;
-  /** Updates every stored copy of the object; returns the number of rows. */
-  updateInboxItemsByObject(
-    objectUri: string,
-    patch: Partial<
-      Pick<InboxItemRecord, 'activityType' | 'url' | 'title' | 'summary' | 'contentHtml'>
-    >,
-  ): Promise<number>;
-  deleteInboxItemsByObject(objectUri: string): Promise<number>;
+  /**
+   * Stores the object for the user, or refreshes the copy received from the same actor.
+   * A copy that came from another actor is never overwritten (null is returned).
+   */
+  upsertInboxItem(input: NewInboxItem): Promise<InboxItemRecord | null>;
+  /** Removes the copies of an object that were received from this actor (never others'). */
+  deleteInboxItemsByObjectAndActor(objectUri: string, remoteActorId: Id): Promise<number>;
   /** Removes what a user received from an actor they no longer follow. */
   deleteInboxItemsOfActor(userId: Id, remoteActorId: Id): Promise<number>;
   /** Newest first (published date, then received date). */

@@ -5,14 +5,38 @@ import { repoOf, type ApData } from './types.ts';
 
 const NODEINFO_TTL_MS = 24 * 60 * 60 * 1000;
 
+/** Hostname as the URL parser normalizes it (lower case, punycode), without the root dot. */
+const hostnameOf = (url: URL): string => url.hostname.replace(/\.+$/, '');
+
+/** Scheme, port and letter case of the host do not distinguish one account from another. */
+const actorKey = (url: URL): string => `${hostnameOf(url)}${url.pathname}${url.search}`;
+
+type BlockEntry = { host: string } | { actor: string };
+
+/** A block list line: a host name (`example.com`, IDN allowed) or a full actor URI. */
+export function parseBlockEntry(entry: string): BlockEntry | null {
+  const value = entry.trim();
+  if (!value) return null;
+  try {
+    if (value.includes('://')) return { actor: actorKey(new URL(value)) };
+    // Parsing as a URL applies the same normalization the actor URI went through,
+    // and drops a port or path someone may have pasted along.
+    const host = hostnameOf(new URL(`https://${value.replace(/^(\*?\.)+/, '')}`));
+    return host ? { host } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** host or actor URI against a block list (hosts match their subdomains too). */
 export function matchesBlockList(actorUri: URL, list: readonly string[]): boolean {
-  const host = actorUri.host.toLowerCase();
-  return list.some((entry) => {
-    const value = entry.trim().toLowerCase();
-    if (!value) return false;
-    if (value.includes('://')) return value === actorUri.href.toLowerCase();
-    return host === value || host.endsWith(`.${value}`);
+  const host = hostnameOf(actorUri);
+  const actor = actorKey(actorUri);
+  return list.some((line) => {
+    const entry = parseBlockEntry(line);
+    if (!entry) return false;
+    if ('actor' in entry) return entry.actor === actor;
+    return host === entry.host || host.endsWith(`.${entry.host}`);
   });
 }
 

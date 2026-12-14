@@ -61,7 +61,10 @@ function mockFederation() {
 
   // The mock's own receiveActivity() hands listeners a context without URI routing;
   // this one borrows the routing of a regular mock context on our origin.
-  const receive = async (activity: Activity) => {
+  const receive = async (
+    activity: Activity,
+    lookupObject?: (id: URL | string) => Promise<unknown>,
+  ) => {
     const base = federation.createContext(new URL(ORIGIN), data);
     const inbox = createInboxContext<ApData>({
       data,
@@ -74,7 +77,8 @@ function mockFederation() {
         identifier === undefined ? base.getInboxUri() : base.getInboxUri(identifier)) as never,
       // The mock only routes actor URIs.
       parseUri: ((uri: URL | null) => {
-        const id = uri && /^\/ap\/articles\/([^/]+)$/.exec(uri.pathname)?.[1];
+        const id =
+          uri?.origin === ORIGIN ? /^\/ap\/articles\/([^/]+)$/.exec(uri.pathname)?.[1] : undefined;
         return id
           ? { type: 'object', class: Article, typeId: Article.typeId, values: { id } }
           : base.parseUri(uri);
@@ -82,6 +86,7 @@ function mockFederation() {
       sendActivity: ((...args: Parameters<typeof base.sendActivity>) =>
         base.sendActivity(...args)) as never,
       lookupNodeInfo: (async () => undefined) as never,
+      ...(lookupObject && { lookupObject: lookupObject as never }),
     });
     const listeners = (
       federation as unknown as {
@@ -150,6 +155,43 @@ describe('block list', () => {
     expect(matchesBlockList(actor, ['https://social.bad.example/users/x'])).toBe(true);
     expect(matchesBlockList(actor, ['good.example', ''])).toBe(false);
     expect(matchesBlockList(new URL('https://notbad.example/u'), ['bad.example'])).toBe(false);
+  });
+
+  it('is not bypassed by ports, a trailing dot, letter case or IDN spelling', () => {
+    const blocked = ['evil.example'];
+    for (const uri of [
+      'https://evil.example./users/x',
+      'https://EVIL.example:443/users/x',
+      'https://evil.example:8443/users/x',
+      'https://Sub.Evil.Example.:8443/users/x',
+    ]) {
+      expect(matchesBlockList(new URL(uri), blocked), uri).toBe(true);
+    }
+    // Entries are normalized the same way as actor URIs.
+    for (const entry of [
+      'evil.example.',
+      'EVIL.example:443',
+      ' *.Evil.Example ',
+      'evil.example/path',
+    ]) {
+      expect(matchesBlockList(new URL('https://evil.example/users/x'), [entry]), entry).toBe(true);
+    }
+    // IDN: unicode and punycode spellings are the same host, on either side.
+    const idn = new URL('https://bücher.example/users/x');
+    expect(idn.hostname).toBe('xn--bcher-kva.example');
+    expect(matchesBlockList(idn, ['bücher.example'])).toBe(true);
+    expect(matchesBlockList(idn, ['XN--BCHER-KVA.example.'])).toBe(true);
+    expect(matchesBlockList(new URL('https://xn--bcher-kva.example./u'), ['BÜCHER.example'])).toBe(
+      true,
+    );
+    expect(matchesBlockList(new URL('https://bucher.example/u'), ['bücher.example'])).toBe(false);
+
+    // Full actor URIs: same normalization, other accounts of the host stay allowed.
+    const entry = ['https://Social.Example.:443/users/Mallory'];
+    expect(matchesBlockList(new URL('https://social.example/users/Mallory'), entry)).toBe(true);
+    expect(matchesBlockList(new URL('https://social.example/users/alice'), entry)).toBe(false);
+    // Garbage entries match nothing.
+    expect(matchesBlockList(new URL('https://ok.example/u'), ['http://', '::', ' '])).toBe(false);
   });
 });
 
@@ -401,6 +443,177 @@ describe('inbox', () => {
       }),
     );
     expect(await h.services.follows.timeline(bob)).toEqual([]);
+  });
+
+  /** bob follows a remote actor (follow already accepted). */
+  async function bobFollows(uri: string, handle: string) {
+    const repo = h.services.context.repo;
+    const remote = await repo.upsertRemoteActor({
+      uri,
+      handle,
+      host: new URL(uri).host,
+      type: 'Person',
+      displayName: handle,
+      inboxUrl: `${uri}/inbox`,
+      sharedInboxUrl: null,
+      softwareName: null,
+      fetchedAt: new Date(),
+    });
+    await repo.insertFollow({
+      followerUserId: 'bob',
+      localBlogId: null,
+      remoteActorId: remote.id,
+      status: 'accepted',
+      activityUri: null,
+    });
+    return remote;
+  }
+
+  const DAVE = 'https://remote.example/users/dave';
+  const ARTICLE = 'https://remote.example/ap/articles/1';
+  const remoteArticle = (author: string, title: string, id = ARTICLE) =>
+    new Article({
+      id: new URL(id),
+      attribution: new URL(author),
+      name: title,
+      content: `<p>${title}</p>`,
+    });
+  const titles = async () => (await h.services.follows.timeline(bob)).map((item) => item.title);
+
+  it('does not let an actor publish, overwrite or delete in the name of another', async () => {
+    const { receive } = mockFederation();
+    await blogOf(bob, 'bob');
+    // bob follows both carol and dave, who live on the same server.
+    await bobFollows(REMOTE, 'carol');
+    await bobFollows(DAVE, 'dave');
+
+    // dave sends an article that claims carol as its author: dropped.
+    await receive(
+      new Create({
+        id: new URL('https://remote.example/activities/1'),
+        actor: new URL(DAVE),
+        object: remoteArticle(REMOTE, 'Forged'),
+      }),
+    );
+    expect(await titles()).toEqual([]);
+
+    // An object hosted elsewhere than its claimed author: dropped as well.
+    await receive(
+      new Create({
+        id: new URL('https://remote.example/activities/2'),
+        actor: new URL(DAVE),
+        object: remoteArticle(DAVE, 'Elsewhere', 'https://other.example/notes/1'),
+      }),
+    );
+    expect(await titles()).toEqual([]);
+
+    await receive(
+      new Create({
+        id: new URL('https://remote.example/activities/3'),
+        actor: new URL(REMOTE),
+        object: remoteArticle(REMOTE, 'Original'),
+      }),
+    );
+    expect(await titles()).toEqual(['Original']);
+
+    // dave reuses the id of carol's article for his own object: carol's copy stays.
+    for (const Type of [Create, Update]) {
+      await receive(
+        new Type({
+          id: new URL(`https://remote.example/activities/4-${Type.name}`),
+          actor: new URL(DAVE),
+          object: remoteArticle(DAVE, 'Defaced'),
+        }),
+      );
+    }
+    // ...and an Update that keeps carol as the author is not his to send either.
+    await receive(
+      new Update({
+        id: new URL('https://remote.example/activities/5'),
+        actor: new URL(DAVE),
+        object: remoteArticle(REMOTE, 'Defaced'),
+      }),
+    );
+    expect(await titles()).toEqual(['Original']);
+
+    // Same server, different account: dave cannot delete it.
+    await receive(
+      new Delete({
+        id: new URL('https://remote.example/activities/6'),
+        actor: new URL(DAVE),
+        object: new Tombstone({ id: new URL(ARTICLE) }),
+      }),
+    );
+    expect(await titles()).toEqual(['Original']);
+
+    // The author still can update and delete.
+    await receive(
+      new Update({
+        id: new URL('https://remote.example/activities/7'),
+        actor: new URL(REMOTE),
+        object: remoteArticle(REMOTE, 'Revised'),
+      }),
+    );
+    expect(await titles()).toEqual(['Revised']);
+    await receive(
+      new Delete({
+        id: new URL('https://remote.example/activities/8'),
+        actor: new URL(REMOTE),
+        object: new URL(ARTICLE),
+      }),
+    );
+    expect(await titles()).toEqual([]);
+  });
+
+  it('stores a boost from the fetched original, not from what the booster embedded', async () => {
+    const { receive } = mockFederation();
+    await blogOf(bob, 'bob');
+    await bobFollows(DAVE, 'dave');
+    const original = 'https://third.example/ap/articles/9';
+    const author = 'https://third.example/users/erin';
+    const lookups: string[] = [];
+    const served = new Map<string, Article>([
+      [original, remoteArticle(author, 'Real text', original)],
+      // Served under an id other than the one asked for.
+      ['https://third.example/alias', remoteArticle(author, 'Alias', original)],
+      // Hosted on one server, attributed to an account of another.
+      [
+        'https://third.example/ap/articles/10',
+        remoteArticle(REMOTE, 'Misattributed', 'https://third.example/ap/articles/10'),
+      ],
+    ]);
+    const lookup = async (id: URL | string) => {
+      lookups.push(String(id));
+      return served.get(String(id)) ?? null;
+    };
+    const boost = (n: number, object: Article | URL) =>
+      new Announce({
+        id: new URL(`https://remote.example/boosts/${n}`),
+        actor: new URL(DAVE),
+        object,
+      });
+
+    // The embedded copy says something else than the original: the original wins.
+    await receive(boost(1, remoteArticle(author, 'Tampered', original)), lookup);
+    expect(lookups).toEqual([original]);
+    let timeline = await h.services.follows.timeline(bob);
+    expect(timeline.map((i) => [i.title, i.activityType])).toEqual([['Real text', 'Announce']]);
+
+    await receive(boost(2, new URL('https://third.example/alias')), lookup);
+    await receive(boost(3, new URL('https://third.example/ap/articles/10')), lookup);
+    await receive(boost(4, new URL('https://third.example/missing')), lookup);
+    expect(await titles()).toEqual(['Real text']);
+
+    // Undo(Announce) takes the boost out of the timeline again.
+    await receive(
+      new Undo({
+        id: new URL('https://remote.example/undos/9'),
+        actor: new URL(DAVE),
+        object: boost(1, new URL(original)),
+      }),
+    );
+    timeline = await h.services.follows.timeline(bob);
+    expect(timeline).toEqual([]);
   });
 
   it('only counts likes and boosts of local articles', async () => {

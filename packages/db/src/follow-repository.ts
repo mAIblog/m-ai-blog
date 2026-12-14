@@ -175,8 +175,11 @@ export function createFollowRepository(db: AnyDatabase): FollowRepository {
         .values(input)
         .onConflictDoUpdate({
           target: [inboxItems.userId, inboxItems.objectUri],
+          // Only the actor the stored copy came from may replace it.
+          setWhere: input.remoteActorId
+            ? eq(inboxItems.remoteActorId, input.remoteActorId)
+            : isNull(inboxItems.remoteActorId),
           set: {
-            remoteActorId: input.remoteActorId,
             activityType: input.activityType,
             url: input.url,
             title: input.title,
@@ -186,22 +189,15 @@ export function createFollowRepository(db: AnyDatabase): FollowRepository {
           },
         })
         .returning();
-      return rows[0] as InboxItemRecord;
+      return (rows[0] as InboxItemRecord | undefined) ?? null;
     },
 
-    async updateInboxItemsByObject(objectUri, patch) {
-      const rows = await db
-        .update(inboxItems)
-        .set(patch)
-        .where(eq(inboxItems.objectUri, objectUri))
-        .returning({ id: inboxItems.id });
-      return rows.length;
-    },
-
-    async deleteInboxItemsByObject(objectUri) {
+    async deleteInboxItemsByObjectAndActor(objectUri, remoteActorId) {
       const rows = await db
         .delete(inboxItems)
-        .where(eq(inboxItems.objectUri, objectUri))
+        .where(
+          and(eq(inboxItems.objectUri, objectUri), eq(inboxItems.remoteActorId, remoteActorId)),
+        )
         .returning({ id: inboxItems.id });
       return rows.length;
     },
