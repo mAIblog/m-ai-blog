@@ -1,0 +1,377 @@
+Phaseごとにローカルでコミットしてください
+
+---
+
+<task-notification>
+<task-id>a1ad63648bd722405</task-id>
+<tool-use-id>repl_f2a27662-94a7-4aa5-930a-cbd34ddc55e6</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-sasapiyo-ghq-github-com-sasagar-m-ai-blog/af8fc394-474e-432c-884a-adf74ca07079/tasks/a1ad63648bd722405.output</output-file>
+<status>completed</status>
+<summary>Agent "P1 markdown renderer" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>`packages/markdown` (Zenn 互換の Markdown レンダラ) を新しく作りました。ローカルで型チェック・lint・テスト・ビルドがすべて通り、workerd 上でも動くことを確認しています。
+
+**色について(ユーザーさんのご要望)**
+`styles.css` の配色は、少しグレーがかった方向にしてあります。
+- 文字は真っ黒・真っ白を避けました。ライトは `#34373c`、ダークは `#c8cbd0` です。
+- message / alert / リンクなどのアクセントも彩度を落としています。
+- コードの配色はライトが github-light、ダークは灰色寄りの github-dark-dimmed です。
+- 色は先頭の CSS 変数(`--md-*`)にまとめたので、グレーの強さは後から一か所で調整できます。
+
+**作ったもの**
+- **方針:** zenn-markdown-html (MIT) をそのまま依存にはせず、必要な部分を移植しました。cheerio・sanitize-html(postcss)・Shiki 全部入りが重く、Workers 向きでないためです。
+- **`renderMarkdown(md, opts?)`:** `{html, toc, excerpt, warnings}` を返します。
+  - 対応記法: 見出しアンカー、`:::message` / `alert` / `:::details`(入れ子可)、``` ```js:path ``` ``` のファイル名と diff 記法、数式(KaTeX で SSR、`$$ (1)` の式番号付き)、脚注、タスクリスト、`=250x` の画像幅、`@[card]` と URL だけの行のリンクカード、`@[youtube]`、テーブル内の `&lt;br&gt;`
+  - リンクカードは `data-url` / `data-embed-type` を持つ置き場だけで、OGP は取りに行きません。
+  - `@[tweet]` など他の Zenn 埋め込みはリンクに置き換え、warning を出します。
+  - warnings には、数式エラー・不正な埋め込み・未対応言語・サニタイズで消したものを行番号付きで入れます。
+  - 生 HTML は無効にしてあります。
+  - プラグインは `opts.plugins` で追加できます。
+- **`parseFrontmatter(md)`:** title / emoji / type / topics / published / published_at を読み、型の誤りは例外ではなく warning で返します。レンダラは先頭の frontmatter を既定で取り除きます。
+- **Shiki(任意):** `@m-ai-blog/markdown/shiki` に分けたので、使わなければバンドルに入りません。shiki/core と JS 正規表現エンジンで WASM は使わず、指定の 14 言語を初回利用時に読み込みます。
+- **サニタイズ:** xss (js-xss) を使った許可リスト方式で、DOM なしで動きます。
+  - iframe は youtube-nocookie だけ通します。
+  - style 属性は許可したプロパティだけ残します。
+  - `javascript:` などの危ないスキームは落とします。
+
+**作った・変えたファイル**(すべて `/Users/sasapiyo/ghq/github.com/sasagar/m-ai-blog/packages/markdown/` の下)
+- `package.json`, `tsconfig.json`, `styles.css`
+- `src/index.ts`, `render.ts`, `frontmatter.ts`, `sanitize.ts`, `shiki.ts`, `toc.ts`, `types.ts`, `vendor.d.ts`
+- `src/plugins/` の container, code, math, embed, image, task-list, br, link-attributes
+- テスト 5 本: `src/*.test.ts`
+- `scripts/verify-workers.mjs`, `worker-entry.ts`, `worker-entry-core.ts`, `sample.ts`
+- 担当外では `pnpm-lock.yaml` だけが依存追加で更新されています。
+
+**検証コマンドと結果**
+- `pnpm exec tsc -p packages/markdown`: エラーなし
+- `pnpm exec vp check`(リポジトリ全体): フォーマット・lint・型エラーなし
+- `pnpm exec vp test`: 137 件すべて成功(うちこのパッケージが 81 件)
+- `pnpm build`: 成功
+- `pnpm --filter @m-ai-blog/markdown verify:workers`: 下表のとおり、どちらも workerd 上で warning なしに描画できました。esbuild で browser / worker 条件のバンドルを作り、wrangler も nodejs_compat も使わず Miniflare で動かしています。
+
+| 構成 | バンドル | gzip | 大きいもの |
+|---|---|---|---|
+| Shiki なし | 511 KiB | 166 KiB | katex 262 KiB、yaml 95 KiB |
+| Shiki あり | 1.6 MiB | 338 KiB | Shiki の言語定義 893 KiB |
+
+**未解決事項**
+- `@cloudflare/vitest-pool-workers` 0.23 は vitest ^4.1 が前提で、ここの vitest 5.1.2 では使えません。代わりに上の Miniflare スクリプトで確かめています。
+- ルート `package.json` の `typecheck` スクリプトに `packages/markdown` が入っていません。担当外なので触っていません。`vp check` の型チェックではカバーされています。
+- 数式の表示には、アプリ側で `katex/dist/katex.min.css` を読み込む必要があります。
+- 見出し id は Zenn と同じく日本語がパーセントエンコードされます(例: `%E8%A6%8B...`)。
+- 言語名なしの ```` ```diff ```` は Zenn に合わせて行の背景色だけで表し、diff 文法での色付けはしていません。</result>
+<usage><subagent_tokens>263921</subagent_tokens><tool_uses>262</tool_uses><duration_ms>908342</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a1763e969fd588082</task-id>
+<tool-use-id>repl_5b74bea6-d56b-40db-91f9-27a4b1fa48b8</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-sasapiyo-ghq-github-com-sasagar-m-ai-blog/af8fc394-474e-432c-884a-adf74ca07079/tasks/a1763e969fd588082.output</output-file>
+<status>completed</status>
+<summary>Agent "P1 core services and API" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>ご依頼の範囲（core のサービス層、server の API、db のマイグレーション追加）は実装を終えました。担当 3 パッケージでは型チェック・lint・テスト・ビルドがすべて通っています。ただしルートの `pnpm check` だけは、担当外の packages/markdown のフォーマット違反 16 件で失敗します。
+
+## 作ったもの
+- **packages/core**
+  - ポートを追加しました: `Repository`、`Renderer { render(md) → {html, excerpt} }`、`Clock`。`BlobStore` には `head` を足しました。
+  - `HookBus` を追加しました（`post:afterPublish` / `afterUpdate` / `afterDelete`）。ハンドラが失敗しても本処理は止めません。
+  - サービスを追加しました。テストでは差し替えられるように `createServices(deps)` で組み立てます。
+    - `BlogService`: ユーザー / Org のブログ作成、Org メンバー追加
+    - `PostService`: 下書き作成・更新（楽観ロック）、取得、一覧、レビュー依頼、承認（Web セッションのみ）、予約、取り消し、公開の実行、非公開、削除
+    - `RevisionService`: 公開版だけの履歴、jsdiff による行 / 文字単位の差分
+    - `SettingsService`: 上限（cap）を超える値は 400
+    - `AssetService`: multipart と 2 段階アップロード（1 回限りのトークン）
+    - `PublicService`: 公開読み取りと RSS / Atom
+  - 権限: ブログのオーナー（ユーザー）または Org のロール（owner / admin / editor / author）で判定します。author は自分の記事だけ編集でき、承認はできません。
+  - 承認は head が変わった時点で無効になります。公開ジョブ側でも、状態・head・有効な承認・予約時刻を再確認します。
+  - 操作はすべて audit_log に記録します。
+- **packages/db**
+  - Drizzle で `Repository` を実装しました（`createRepository`）。
+  - テスト用 DB（`@m-ai-blog/db/testing`）を追加しました。node:sqlite に Drizzle の sqlite-proxy をかぶせ、既存のマイグレーションをすべて適用します。
+  - 新規マイグレーション `0002_publish_flow.sql`（drizzle-kit で生成）を追加しました。
+    - `upload_tokens` 表（トークンはハッシュで保存）
+    - `instance_settings.publish_grace_minutes`（公開までの猶予、既定 10 分）
+    - `revisions.excerpt` と `revisions.published_at`
+- **packages/server**
+  - 指定の REST API 一式を追加しました。zod で入力を検証し、`DomainError` を HTTP ステータスに変換します。
+  - 下書き更新は `baseRevisionId` か `If-Match` が必須です。
+  - `/api/posts/:id/approve` は `requireWebSession`（agent トークンなら 403）とサービス層の両方でエージェントを拒否します。
+  - `PUT /api/uploads/:token`、`GET /media/*`（immutable キャッシュと ETag / 304）、`/feed.xml`（`?format=atom` で Atom）、`/@handle/feed.xml`、`/api/public/@handle[/:slug]` を追加しました。
+  - Queue コンシューマ `handleQueue` を実装しました。予約時刻前のメッセージはキューに積み直します（Queues の遅延上限 12 時間に対応）。
+  - 環境変数 `PUBLISH_MODE=immediate` で、承認と同時に公開します（開発用）。
+  - `createApp({ renderer, services, resolvePrincipal, hooks })` で差し替えられます。既定のレンダラは、HTML を全部エスケープする仮の `plainTextRenderer` です。
+
+## 変更したファイル
+- core: `src/{errors,principal,hooks,repository,util,feed}.ts`、`src/services/*.ts`（新規）、`src/ports.ts`、`src/index.ts`、テスト 2 本、`package.json`（diff 9.0.0 を追加）
+- db: `src/schema/{instance,content}.ts`、`src/repository.ts`、`src/testing/*`、`src/index.ts`、`package.json`（exports に `./testing` を追加）、`migrations/0002_publish_flow.sql` と meta
+- server: `src/{app,queue,index,env,types,adapters,renderer,services,http,schemas,testing}.ts`、`src/middleware/principal.ts`、`src/routes/*.ts`、`src/{services,api}.test.ts`、`package.json`（zod 4.6.7 を追加）
+
+## 実行した検証コマンドと結果
+- `pnpm typecheck`（core / db / server / web）: 通過
+- `pnpm exec vp check packages/core packages/db packages/server`: フォーマット・lint・型エラーなし
+- `pnpm test`: 11 ファイル、137 件すべて通過
+  - 必須とされた承認の無効化、楽観ロック、上限の切り詰め、権限、トークン 1 回限りを含みます。
+- `drizzle-kit check`: 問題なし。スキーマとマイグレーションの差分もなし。
+- `pnpm build`（waku build）: 成功
+- `pnpm db:migrate:local` でローカル D1 に 0002 を適用し、`wrangler dev` で /api/health、/feed.xml、/api/public、/media、/api/blogs の応答を確認しました。
+
+## 未解決事項
+- **packages/markdown の接続**: まだ差し込んでいません。apps/web 側で `createApp({ renderer })` に渡すか、server の既定レンダラを入れ替える必要があります。
+- **`PUBLISH_MODE`**: apps/web の wrangler の vars には入れていません（担当外のため）。
+- **agent トークン**: 認証は未実装です（Phase 2）。エージェントを判別する仕組み（`Principal.via='agent'`）と承認の拒否は実装済みです。
+- **Workflows**: 使っていません（Queue の遅延実行で代用）。cron による取りこぼし回収もありません。
+- **slug の再利用**: 論理削除した記事の slug は、そのまま使用済みとして残ります。
+- **ブログメンバーの閲覧**: 表示レベルに関係なく、メンバーは履歴と差分を見られる設計にしました（プレビュー用）。
+- 依頼文の冒頭にあった「色を少しグレーがかった感じに」は、今回のタスク（API 実装）とは無関係だったため対応していません。</result>
+<usage><subagent_tokens>225756</subagent_tokens><tool_uses>236</tool_uses><duration_ms>911551</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a9247276c7f661834</task-id>
+<tool-use-id>repl_b1aba2cb-5800-45f4-9432-40df9b1f1135</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-sasapiyo-ghq-github-com-sasagar-m-ai-blog/af8fc394-474e-432c-884a-adf74ca07079/tasks/a9247276c7f661834.output</output-file>
+<status>completed</status>
+<summary>Agent "P1 web: editor and approval UI" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>W2 (writing and approval UI) is done. Tests, lint, typecheck and build pass, and I ran signup → blog → draft → image upload → review request → approve → publish → public page end to end on local `wrangler dev`. `pnpm check` still fails, but only on formatting in 5 of W1's files. My files are formatted.
+
+## What was built
+Everything under `/dashboard` is behind a login guard. The server layout sends requests with no session cookie to `/login`, and the client shell checks `/api/me` and sends any 401 to `/login`.
+
+- **`/dashboard`**: your blogs, both personal and Org, with your role on each. Forms to create a personal blog and to create an Org.
+- **`/dashboard/blogs/:blogId`**:
+  - Post tabs for draft / awaiting approval / scheduled / published, with counts. Scheduled posts show time left.
+  - A "new post" button.
+  - The blog's revision display settings.
+  - For Org admins, a form to invite a member by email.
+- **`/dashboard/posts/:id`** (editor):
+  - Title, emoji, topics and slug fields. The slug locks once the post has been published.
+  - Toolbar: heading, bold, link, code, `:::message`, `:::details`, image. Images can also be dropped or pasted; they go to `/api/assets` and the Markdown is inserted.
+  - Live preview runs `packages/markdown` and Shiki in the browser, debounced.
+  - Autosave every 1.5 s with optimistic locking, and a save-status line. On a conflict a dialog shows the diff and offers "load the server version" or "overwrite with mine".
+  - Autosave is off for posts awaiting approval or scheduled, because saving sends them back to draft; you get a confirm instead.
+  - Per-post revision display setting.
+- **`/dashboard/posts/:id/review`**:
+  - Diff against the published version (title by character, body by line or word, unchanged lines collapsed) and a preview of the head revision.
+  - Change note and major/minor, review request and Approve. Approve is shown as web-session only and disabled for roles that can't approve.
+  - Withdraw a review request, cancel a scheduled publish, and a countdown that polls until the post is published.
+  - Whether a revision was written by a human or an AI is shown.
+- **`/dashboard/posts/:id/revisions`**: every version, including drafts, with a diff between any two, and "restore from this version", which creates a new revision.
+- **Revision display settings**: levels above the instance cap are shown but can't be picked. "Follow parent (currently: X)" shows the inherited value, with a note when a stored value is above the cap.
+
+## Changes to `packages/server` and core
+These were needed because the existing API couldn't do them:
+- **Change slug**: `PATCH /api/posts/:id` now takes `slug`. It doesn't create a revision, returns 409 `slug_taken` if the slug is in use, and 409 `slug_locked` once the post has been published. This adds `PostService#renameSlug`, and `updatePost` in `packages/db` now turns a uniqueness violation into a conflict.
+- **Invite by email**: `POST /api/blogs/:id/members` takes `email` as well as `userId`, and now returns `201 {userId}` (it used to return 204). This adds `Repository.findUserByEmail`.
+- Two API tests were added to `packages/server/src/api.test.ts`.
+
+## Files
+- New: everything in `/Users/sasapiyo/ghq/github.com/sasagar/m-ai-blog/apps/web/src/components/editor/` (UI, logic, `dashboard.css`, and 3 test files) and everything in `/Users/sasapiyo/ghq/github.com/sasagar/m-ai-blog/apps/web/src/pages/dashboard/`.
+- Changed: `packages/core/src/{repository.ts, services/post-service.ts, services/blog-service.ts}`, `packages/db/src/repository.ts`, `packages/server/src/{schemas.ts, routes/posts.ts, routes/blogs.ts, api.test.ts}`.
+- Shared files: `apps/web/package.json` only gained `@m-ai-blog/markdown` and `diff@9.0.0`. I didn't touch `wrangler.jsonc`.
+
+## Checks run
+- `pnpm test`: 212 tests passed, including 28 new UI logic tests.
+- `pnpm typecheck` and `vp lint`: no errors.
+- `pnpm build`: passes.
+- `pnpm check`: fails only on formatting in W1's files: `site-admin.tsx`, `post-page.ts`, `diff/[range].tsx`, `_layout.tsx`, `index.tsx`.
+- **API run** (`wrangler dev --port 8787`, local D1/R2/Queues): signup → create blog → draft → change slug → image upload (`/media` returns 200 image/png) → review request → approve (scheduled through the queue) → status becomes published → `/api/public/@h/slug` and the public page `/@h/slug` both return 200 with the title and image.
+- **Browser run** (Playwright): signed out, `/dashboard` goes to `/login`. After login I tested:
+  - editor toolbar, image upload and preview;
+  - review request → Approve → countdown;
+  - conflict dialog → overwrite;
+  - revision diff and restore.
+
+  Screenshots are in `/private/tmp/claude-501/s/199753936462/scratchpad/`.
+- Afterwards I stopped wrangler dev, the temporary `waku dev` and the browser, and deleted `.playwright-mcp/`.
+
+## Still open
+- **Commits**: the repo has no commits yet and W1 is editing at the same time, so I didn't commit. Your request was one local commit per phase, but the task I was given forbids committing.
+- **Local data**: test data is in the local D1 and R2 only. To get a 1-minute grace period I ran `UPDATE instance_settings SET publish_grace_minutes = 1` on the local D1. Running `db:migrate:local` also applied W1's `0003_site_theme.sql` locally.
+- **Build may break again**: while W1 was partway through edits, the build failed twice (unresolved import, missing renderer). It passes as of the last check.
+- **Small gaps**:
+  - After login the app goes to `/` rather than back to the dashboard. `auth-form.tsx` is outside my area, so there's no "next" parameter.
+  - KaTeX CSS isn't loaded in the preview.
+  - Word-level diff highlighting on Japanese text is approximate, because of how jsdiff splits words.</result>
+<usage><subagent_tokens>321149</subagent_tokens><tool_uses>448</tool_uses><duration_ms>1128646</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>aa45077d54028bd64</task-id>
+<tool-use-id>repl_ceac9b06-d16b-409d-979a-c94c75a9db66</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-sasapiyo-ghq-github-com-sasagar-m-ai-blog/af8fc394-474e-432c-884a-adf74ca07079/tasks/aa45077d54028bd64.output</output-file>
+<status>completed</status>
+<summary>Agent "P1 web: integration, public site, theming" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>W1 の範囲(統合・公開サイト・テーマ)は実装済みで、テスト・`vp check`・型チェック・ビルド・`wrangler dev` での確認がすべて通りました。テーマ zip のインポートから適用までも、ローカルで反映を確かめています。コミットはしていません(理由は末尾の「未解決事項」)。
+
+## 作ったもの
+- **markdown の接続**: `createMarkdownRenderer()`(Shiki 有効)を server の既定 Renderer にしました。katex の CSS は `@m-ai-blog/markdown/katex.css` で読み込みます。`styles.css` の主要な色は `--mb-color-*` を参照する形に変えました。`vp fmt` は実行しましたが、着手時点でフォーマット違反は残っていませんでした。
+- **ルート設定**: `typecheck` に markdown と theme を追加し、`wrangler.jsonc` に `PUBLISH_MODE: "immediate"` を足しました。
+- **`packages/theme`(新規)**:
+  - `theme.json` の zod スキーマと、`--mb-*` 変数への変換(ライト/ダークは `prefers-color-scheme` と `data-theme` の両方に対応)。
+  - theme.css のサニタイズ: 自前の軽量パーサで解析し直して `@layer theme` に閉じ込めます。`&lt;`、`expression()`、`behavior`、`javascript:`、エスケープで隠した `url(`、`image-set()` は除去します。url() は宣言したアセットだけ許可し、`@import` は宣言した CSS アセットだけを展開して取り込みます。
+  - fflate による zip の読み書き(サイズ・ファイル数の上限、パス検査あり)。
+  - 組み込みテーマ `default`(ブランド準拠)と `night`(ダーク固定・カード一覧)。
+- **DB**: `0003_site_theme.sql` を追加しました。`themes` と `site_assets` テーブルを新設し、`instance_settings` にキャッチコピー・ロゴ/ファビコン/OGP・適用中テーマ・上書き許可を、`blogs` にアクセント色・ヘッダー画像・アイコンの列を足しています。
+- **API**:
+  - `/api/site`: GET は公開、PUT は管理者。`/images/:kind` で画像のアップロードと削除。
+  - `/api/themes`: 一覧・インポート・エクスポート・プレビュー・適用・削除(管理者のみ)。
+  - `/api/blogs/:id/appearance`: ブログの見た目の上書き。
+  - `/media/site/*`: ロゴやテーマのアセットを配信します。
+- **apps/web**:
+  - `_root`: cookie から `data-theme` を付けます。
+  - `_layout`: テーマ CSS の注入、ライト/ダーク切替、ロゴ・ファビコン・OGP、管理者だけに効く `?theme-preview=`。
+  - 公開ページ: トップ(新着一覧)、`/@handle`、記事(目次、最終更新、更新履歴リンク)、`/revisions`、`/diff/a..b`。表示レベルが足りなければ 404 を返します。
+  - `/admin/site`: 基本情報、画像、テーマのインポート/プレビュー/適用/エクスポート、リビジョン表示の上限と既定値。
+  - ブランド素材と Barlow Condensed(OFL)を `public/` に配置しました。
+
+## 変更した既存ファイル
+- core: `repository.ts`(`extends SiteRepository` の 1 行)、`services/index.ts`、`index.ts`
+- db: `repository.ts`、`schema/{instance,actors,index}.ts`
+- server: `app.ts`、`services.ts`、`renderer.ts`、`index.ts`、`package.json`
+- markdown: `styles.css`、`render.ts`(vendor 型の参照 1 行)、`package.json`
+- apps/web: `package.json`(theme 依存の追記のみ)、`wrangler.jsonc`(vars の追記のみ)、`worker-configuration.d.ts`(cf-typegen で再生成)、`styles.css`、`pages/_layout.tsx`、`pages/index.tsx`
+- ルートの `package.json`
+
+新規ファイル:
+- `packages/theme/**`
+- `packages/core/src/site/**`
+- `packages/db/src/{schema/site.ts,site-repository.ts}`
+- `packages/server/src/routes/{site,themes}.ts`、`packages/server/src/site.test.ts`
+- `apps/web/src/{pages/_root.tsx,pages/@[handle]/**,pages/admin/site.tsx,components/site/**,lib/{site-server,format,toc,blog-page,post-page}.ts,styles/site.css}`
+
+## 検証
+- `pnpm test`: 18 ファイル・212 件すべて成功(theme 36 件、server の site 11 件、toc 1 件を追加)
+- `vp check`: フォーマット・lint・型チェックとも問題なし
+- `pnpm typecheck`: 成功
+- `pnpm build`: 成功
+- `wrangler dev --port 8791`(終了済み):
+  - `/`、`/@w1test`、記事、revisions、`diff/1..2`、フィード 2 本、`/admin/site`(管理者)、ブランド画像、フォントが 200。存在しない記事やブログ、範囲外の差分は 404。未ログインでの `/admin/site` は 307。
+  - テーマ zip: インポートで 201(外部 URL は警告を出して除去)、同じ ID の再インポートは 409。プレビューは管理者にだけ効きます。適用後はトップに新しい色と `data-list="cards"` が反映され、アセットは 200 で配信、エクスポートした zip にも 3 ファイルとも入っていました。
+  - ロゴのアップロードと削除、ブログのアクセント色の上書きも確認しました。適用テーマは最後に `default` へ戻してあります。
+
+## 未解決事項
+- **コミット**: ご指示は「Phase ごとにローカルでコミット」ですが、リポジトリにまだコミットが 1 つもなく、同じ作業ツリーでもう 1 人のエージェントが作業中です。混ざるのを避けるため、Phase の区切りでまとめてコミットしてもらう前提にしています。
+- **CSS 変数名のずれ**: もう 1 人のエージェントの `dashboard.css` が `--mb-color-fg`、`--mb-color-muted`、`--mb-color-accent-fg` を参照しています。実際の名前は `--mb-color-text`、`--mb-color-text-muted`、`--mb-color-accent-text` なので、そちらで合わせる必要があります。
+- **ローカル D1 の状態**: 0003 マイグレーションは、私が実行した時点で既にローカル D1 に適用済みでした。検証用にユーザー `w1admin@example.test`(管理者に昇格済み)と `@w1test` ブログ、それに記事が残っています。
+- **SVG 不可**: サイトのロゴ等に SVG はアップロードできません。自サイトのドメインから配信されるため、スクリプト混入を避ける目的で意図的に外しています。
+- **`pages.gen.ts`**: 新しいルートは `waku build` では再生成されませんでした(`waku dev` で生成されるはずです)。リンクは `&lt;a&gt;` にしているので、型チェックには影響しません。
+- **画面の見た目**: ブラウザでの目視確認はしていません。HTML とステータスコードの確認だけです。</result>
+<usage><subagent_tokens>327562</subagent_tokens><tool_uses>386</tool_uses><duration_ms>1300073</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<summary>Commit security review found: broken_access_control in packages/server/src/auth.ts</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>ad32f5f1be191402e</task-id>
+<tool-use-id>repl_60633515-f812-4416-a348-a56658a2a49e</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-sasapiyo-ghq-github-com-sasagar-m-ai-blog/af8fc394-474e-432c-884a-adf74ca07079/tasks/ad32f5f1be191402e.output</output-file>
+<status>completed</status>
+<summary>Agent "Phase 2 MCP OAuth suggestions" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>## Phase 2 (AI 連携) 完了報告
+
+Phase 2 はローカルでコミット済みで、push はしていません。typecheck・lint・テスト・build はすべて通り、wrangler dev 上で実際の MCP クライアントを使ったスモークテストも成功しました。
+
+コミットは 2 つに分けました。
+- `e1fdd30` **Enforce instance registration mode on sign-up**: Phase 1 で未コミットのまま残っていた修正です。最初の 1 人目を管理者にし、それ以降は `open` モードのときだけ自分で登録できるようにしています。Phase 2 とは関係ないので、先に別コミットにしました。
+- `ed0332a` **Phase 2: AI agent integration (OAuth 2.1 + MCP)**
+
+`.dev.vars` は gitignore されていて、コミットに含まれていないことを確認しました。
+
+### できたもの
+- **OAuth 2.1** (`@cloudflare/workers-oauth-provider`)
+  - 動的クライアント登録 (DCR)・PKCE・`.well-known` の 2 つのメタデータに対応しています。
+  - `/oauth/authorize` で Better Auth のログインを確認し、Waku の同意画面に進みます。同意画面ではエージェント名、許可する操作、対象ブログを選べます。`posts:publish` は既定でオフで、チェックすると警告が出ます。
+  - トークンは KV の `OAUTH_KV` に保存されます。
+  - 「接続中のエージェント」画面で一覧を見て、接続を解除できます。
+- **MCP サーバー `/mcp`**: ステートレスで、`createMcpHandler` と MCP SDK v2 を使っています。
+  - 依頼された 12 ツールを実装しました。
+  - スコープが足りないときやブログが許可されていないときは、`isError` で理由を返します。
+  - ツールのアノテーション、「信頼できない内容」の注記、プラグインがツールを追加できる core 側の登録口 (registry) もあります。
+- **エージェントによる公開**
+  - `posts:publish` スコープに加えて、ブログの「エージェント公開ポリシー」を満たす必要があります。ポリシーは、有効化・1 日の上限・許可トピック・猶予時間です。
+  - 公開は必ず予約になり、即時公開にはなりません。
+  - 承認 (approve) は Web のログインからしかできません。
+  - エージェントのクライアント ID を承認記録と `audit_log` に残します。
+- **修正提案**
+  - core に SuggestionService を追加し、API と、エディタで差分を見て採用・却下する画面を作りました。
+  - 採用すると新しいリビジョンができ、AI が関与した版として扱われます。
+  - 本文がその後変わって提案が古くなった場合は、`suggestion_stale` として採用を断ります。
+- **その他**
+  - ブログ設定にポリシーの画面と API を追加しました。
+  - エディタに AI 関与の表示を出します。
+  - 未公開版を見られる署名付きの一時 URL `/preview/:token` を作りました。ログイン不要で、noindex です。
+  - README に Claude Code の接続手順 (`claude mcp add --transport http m-ai-blog http://localhost:3000/mcp`) を書きました。
+
+### 確認したこと
+| コマンド | 結果 |
+|---|---|
+| `pnpm typecheck` | 成功 |
+| `pnpm check` | 成功 (警告 0) |
+| `pnpm test` | 23 ファイル・246 テスト成功 |
+| `pnpm build` | 成功 |
+| `wrangler d1 migrations apply DB --local --persist-to &lt;scratch&gt;` | 0004 まで適用 |
+| `wrangler dev --port 3000` + `node packages/server/scripts/mcp-smoke.ts` | 成功 |
+
+- テストで確かめたこと:
+  - OAuth の一連の流れ (DCR → 認可 → トークン → MCP 呼び出し)
+  - スコープ不足やブログ未許可での拒否
+  - エージェントから approve できないこと
+  - 公開ポリシー (無効・上限・トピック・猶予)
+  - 修正提案の採用・却下・古くなった提案の扱い
+  - プレビュー URL の改ざん検出と期限切れ
+  - 同意の拒否と接続の解除
+- スモークテストでは次の順に動くことを確認しました: サインアップ → ブログ作成 → DCR → 同意 → トークン発行 → `tools/list` → `create_draft` → `render_preview` (プレビュー URL がログインなしで 200) → `request_review` → `posts:publish` なしの `publish` が拒否される。
+- 同意画面と接続一覧の画面は Playwright で目視しました。その際、チェックボックスが文字の上にずれる崩れを見つけて直しています。
+
+### 主な変更ファイル
+- 追加
+  - `packages/core/src/agent/*`
+  - `packages/core/src/services/{suggestion,agent-policy,preview}-service.ts`
+  - `packages/server/src/{mcp,oauth}/*`, `packages/server/src/routes/agent.ts`
+  - `packages/server/scripts/mcp-smoke.ts`, `packages/server/test-shims/cloudflare-workers.ts`
+  - `packages/db/migrations/0004_agent_integration.sql`
+  - `apps/web/src/pages/{dashboard/agents/*,preview/[token].tsx}`、editor の各コンポーネント
+- 変更
+  - `post-service.ts` (`agentPublish` を追加)、db の schema と repository
+  - `app.ts`, `waku.server.tsx`, `wrangler.jsonc` (`OAUTH_KV` を追加), `vite.config.ts`, README
+
+### 未解決・注意点
+- **`agents` は 0.36.0 で止めています**。0.36.2 は pnpm の公開後待機期間 (`minimumReleaseAge`) を満たさないためです。MCP SDK はそれに合わせて 2.4.0 です。
+- **`wrangler dev` は 3000 番ポートで起動する必要があります**。認可サーバーと MCP の URL は `BETTER_AUTH_URL` (`http://localhost:3000`) から決まるので、README の手順にあるとおり `pnpm --filter @m-ai-blog/web start -- --port 3000` で起動してください。
+- **OAuth ライブラリと `agents` は動的 import にしました**。どちらも `cloudflare:workers` を読み込むため、Node で動く Waku の静的生成 (SSG) が失敗したからです。テストでは shim に差し替えています。
+- **エージェントの公開は `PUBLISH_MODE=immediate` でも即時にならず**、猶予時間のあとに公開される予約になります。意図した仕様です。
+- **`wrangler.jsonc` の `OAUTH_KV` の ID はダミー値です**。デプロイ前に本物の KV を作って差し替えてください。
+- **wrangler の CIMD に関する警告が出ます**。`global_fetch_strictly_public` フラグが未設定なので、URL をクライアント ID にする方式 (CIMD) は無効です。登録は DCR で動くので今は問題ありません。
+- **招待機能がまだないため**、2 人目以降のユーザーは `open` モードでないと登録できません。作業リストでは Phase 3 の項目になっています。
+
+デプロイ、`--remote` の操作、リモート D1 へのマイグレーションは一切していません。</result>
+<usage><subagent_tokens>196309</subagent_tokens><tool_uses>583</tool_uses><duration_ms>1304717</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<summary>Commit security review found 2 issues: race condition / policy quota bypass in packages/core/src/services/post-service.ts; race condition / privilege escalation in packages/server/src/auth.ts</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<summary>Commit security review found 2 issues: privilege-escalation / bootstrap takeover in packages/db/migrations/0006_invites_and_user_status.sql; authorization / unverified email binding in packages/db/src/membership-repository.ts</summary>
+</task-notification>

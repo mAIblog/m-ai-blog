@@ -1,0 +1,85 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9TP4M8X91Q8Y39RBVYYPB6D",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "package.json",
+    "packages/core/src/follow/follow-service.ts",
+    "packages/core/src/follow/index.ts",
+    "packages/core/src/follow/repository.ts",
+    "packages/core/src/hooks.ts",
+    "packages/core/src/index.ts",
+    "packages/core/src/ports.ts",
+    "packages/core/src/repository.ts",
+    "packages/core/src/services/context.ts",
+    "packages/core/src/services/index.ts",
+    "packages/core/src/services/post-service.ts",
+    "packages/db/src/follow-repository.ts",
+    "packages/db/src/repository.ts",
+    "packages/plugin-sdk/package.json",
+    "packages/plugin-sdk/src/database.ts",
+    "packages/plugin-sdk/src/define.ts",
+    "packages/plugin-sdk/src/host.ts",
+    "packages/plugin-sdk/src/index.ts",
+    "packages/plugin-sdk/src/schema-form.ts",
+    "packages/plugin-sdk/src/testing.ts",
+    "packages/plugin-sdk/src/types.ts",
+    "packages/plugin-sdk/tsconfig.json",
+    "packages/server/package.json",
+    "packages/server/src/app.test.ts",
+    "packages/server/src/app.ts",
+    "packages/server/src/env.ts",
+    "packages/server/src/follows.test.ts",
+    "packages/server/src/index.ts",
+    "packages/server/src/plugins.test.ts",
+    "packages/server/src/queue.ts",
+    "packages/server/src/renderer.ts",
+    "packages/server/src/routes/follows.ts",
+    "packages/server/src/routes/plugins.ts",
+    "packages/server/src/services.ts",
+    "plugins/activitypub/package.json",
+    "plugins/activitypub/tsconfig.json",
+    "pnpm-lock.yaml",
+    "vite.config.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0,
+    "subagent_tokens": {
+      "input_tokens": 8,
+      "cache_creation_tokens": 8324,
+      "cache_read_tokens": 1159636,
+      "output_tokens": 3978,
+      "api_call_count": 4
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 47,
+    "layers": {
+      "betterleaks": 3,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 10,
+      "credentialed_uri": 0,
+      "entropy": 37,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
