@@ -1,0 +1,55 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9TWTHGBN92BX7AYSBTZ2M55",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "apps/web/src/components/editor/agent-names.test.ts",
+    "apps/web/src/components/editor/agent-names.ts",
+    "apps/web/src/components/editor/blog-dashboard.tsx",
+    "apps/web/src/components/editor/dashboard.css",
+    "apps/web/src/components/editor/remote-editor.tsx",
+    "apps/web/src/components/editor/ui.tsx",
+    "packages/server/src/agent-flow.test.ts",
+    "packages/server/src/oauth/routes.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 6,
+    "cache_creation_tokens": 16727,
+    "cache_read_tokens": 1052001,
+    "output_tokens": 2312,
+    "api_call_count": 3,
+    "subagent_tokens": {
+      "input_tokens": 68,
+      "cache_creation_tokens": 110162,
+      "cache_read_tokens": 3219518,
+      "output_tokens": 17443,
+      "api_call_count": 33
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 124,
+    "layers": {
+      "betterleaks": 3,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 24,
+      "credentialed_uri": 0,
+      "entropy": 100,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
