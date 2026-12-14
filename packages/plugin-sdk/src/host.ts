@@ -6,9 +6,11 @@ import {
   type HookName,
   type Principal,
   type Services,
+  type TranslationPort,
 } from '@m-ai-blog/core';
 import type { MarkdownPlugin } from '@m-ai-blog/markdown';
 import { applyPluginMigrations } from './database.ts';
+import { mergeMessages, type MessageCatalog } from './messages.ts';
 import { settingsPanels } from './schema-form.ts';
 import type {
   AnyPlugin,
@@ -235,9 +237,16 @@ export class PluginRuntime {
           },
         });
       }
-      const federation = plugin.ports?.(ctx).federation;
-      if (federation && !services.context.federation) {
-        services.context.federation = this.#guardFederation(plugin, federation);
+      const ports = plugin.ports?.(ctx);
+      if (ports?.federation && !services.context.federation) {
+        services.context.federation = this.#guardFederation(plugin, ports.federation);
+      }
+      if (ports?.translations && !services.context.translations) {
+        const port = ports.translations;
+        services.context.translations = {
+          versionsOf: async (postId) =>
+            (await this.isEnabled(plugin.name)) ? port.versionsOf(postId) : [],
+        } satisfies TranslationPort;
       }
     }
   }
@@ -267,6 +276,14 @@ export class PluginRuntime {
       countReactions: async (postId) =>
         (await enabled()) ? port.countReactions(postId) : { likes: 0, announces: 0 },
     };
+  }
+
+  /** UI message catalogs of the enabled plugins, merged in plugin order. */
+  async messages(): Promise<MessageCatalog> {
+    const states = await this.#states();
+    return mergeMessages(
+      ...this.host.plugins.map((p) => (states.get(p.name)?.enabled ? p.messages : undefined)),
+    );
   }
 
   /** markdown-it plugins of the enabled plugins. */

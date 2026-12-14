@@ -1,6 +1,14 @@
 export { applyPluginMigrations, d1PluginDatabase } from './database.ts';
 export { defineConfig, definePlugin } from './define.ts';
 export {
+  createTranslator,
+  defineMessages,
+  mergeMessages,
+  type MessageCatalog,
+  type MessageParams,
+  type Translator,
+} from './messages.ts';
+export {
   PluginHost,
   PluginRuntime,
   type PluginBinding,

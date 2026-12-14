@@ -2,13 +2,83 @@ import {
   compareRevisionDisplayLevels,
   type PublicPost,
   type RevisionDisplayLevel,
+  type Services,
 } from '@m-ai-blog/core';
 import { getServices, orNull } from './site-server.ts';
 
-export async function loadPublicPost(handle: string, slug: string) {
+/** One published language version, as linked from a post page. */
+export interface LanguageVersion {
+  locale: string;
+  /** Path of the version: the source's slug, plus ?lang= for translations. */
+  path: string;
+  source: boolean;
+  current: boolean;
+}
+
+const languageName = (locale: string): string => {
+  try {
+    return new Intl.DisplayNames([locale], { type: 'language' }).of(locale) ?? locale;
+  } catch {
+    return locale;
+  }
+};
+
+export const languageLabel = (locale: string): string => `${languageName(locale)} (${locale})`;
+
+/**
+ * Published language versions of a post (i18n plugin). Translations are addressed as
+ * /@handle/<source slug>?lang=<locale>; without a published source, by their own slug.
+ */
+async function languageVersions(
+  services: Services,
+  handle: string,
+  postId: string,
+): Promise<Array<Omit<LanguageVersion, 'current'> & { postId: string; slug: string }>> {
+  const port = services.context.translations;
+  if (!port) return [];
+  const versions = await port.versionsOf(postId).catch((error: unknown) => {
+    console.error('translations lookup failed', error);
+    return [];
+  });
+  const posts = await Promise.all(versions.map((v) => services.context.repo.getPost(v.postId)));
+  const published = versions.flatMap((version, i) => {
+    const post = posts[i];
+    return post && !post.deletedAt && post.publishedRevisionId
+      ? [{ ...version, slug: post.slug }]
+      : [];
+  });
+  if (published.length < 2) return [];
+  const source = published.find((v) => v.source);
+  return published.map((v) => ({
+    postId: v.postId,
+    slug: v.slug,
+    locale: v.locale,
+    source: v.source,
+    path:
+      source && !v.source
+        ? `/@${handle}/${source.slug}?lang=${encodeURIComponent(v.locale)}`
+        : `/@${handle}/${v.slug}`,
+  }));
+}
+
+export async function loadPublicPost(handle: string, slug: string, lang?: string | null) {
   const services = getServices();
-  const post = await orNull(() => services.public.getPost(handle, slug));
-  if (!post) return null;
+  const requested = await orNull(() => services.public.getPost(handle, slug));
+  if (!requested) return null;
+  const versions = await languageVersions(services, handle, requested.id);
+  const wanted = lang
+    ? versions.find((v) => v.locale.toLowerCase() === lang.toLowerCase())
+    : undefined;
+  const post =
+    (wanted && wanted.postId !== requested.id
+      ? await orNull(() => services.public.getPost(handle, wanted.slug))
+      : null) ?? requested;
+  const languages: LanguageVersion[] = versions.map(({ locale, path, source, postId }) => ({
+    locale,
+    path,
+    source,
+    current: postId === post.id,
+  }));
   const blogId = (await services.context.repo.getPost(post.id))?.blogId;
   const { federation } = services.context;
   const [appearance, reactions] = await Promise.all([
@@ -16,7 +86,7 @@ export async function loadPublicPost(handle: string, slug: string) {
     // Likes and boosts from other servers; absent without a federation plugin.
     federation ? orNull(() => federation.countReactions(post.id)) : null,
   ]);
-  return { post, appearance, reactions };
+  return { post, appearance, reactions, languages };
 }
 
 export const atLeast = (post: PublicPost, level: RevisionDisplayLevel): boolean =>

@@ -214,6 +214,21 @@ draft ──request_review──▶ awaiting_approval ──approve(rev)──�
 | 3 | プラグイン SDK(Native)、ActivityPub プラグイン、フォローとマイページ |
 | 4 | i18n プラグイン、Sandboxed プラグイン、Vercel アダプタ、スクラップ / Book |
 
+### 8.1 進捗(2026-12-15 時点)
+- Phase 0〜3 は実装済み。Phase 4 は i18n プラグイン(最小)のみ実装済み。Sandboxed プラグイン、Vercel アダプタ、スクラップ / Book は未着手。
+- Workflows は使っていない。承認後の公開予約は Queue(`JOBS`)の遅延メッセージで実現している(12 時間を超える待ちは再投入)。
+- i18n プラグインの実装メモ:
+  - 各言語版は通常の記事(独自の slug、リビジョン、承認フロー)。プラグインのテーブル `i18n_post_locales(post_id, locale, translation_group_id)` で束ね、グループ ID は元記事の ID。
+  - 公開ページは `/@handle/<元の slug>?lang=<locale>`(Waku の `[slug]` の下に `[locale]` を置くと `revisions` などと衝突しやすいため、クエリを選んだ)。`hreflang` と `x-default` を出す。
+  - コアは `TranslationPort`(`versionsOf`)だけを知る。プラグインを無効にすると切り替えリンクが消え、各版は独立した記事として残る。
+  - サイトの UI 文言は日本語のみ。差し込み口として plugin-sdk に `messages`(プラグインごとのメッセージ辞書)と `createTranslator` を用意した。
+- slug の予約語(`remote`、`revisions`、`diff`、`feed` など `/@handle/` 配下のパスと重なるもの)は、作成時と変更時にコアで拒否する。既存の記事は対象外。
+
 ## 9. 未決事項
-- 公開ページの描画方式: 完全な SSR か、保存時に生成した HTML を KV/R2 から返すか
-- ActivityPub の扱い: コア同梱か、外せるプラグインか(本書は「既定で有効なプラグイン」として扱う)
+- 公開ページの描画方式: **決定**。完全な SSR(Waku の dynamic レンダリング)。Markdown → HTML は保存時に 1 回だけ行い、リビジョンに保存した HTML を返す。KV/R2 のキャッシュは負荷を見てから検討する。
+- ActivityPub の扱い: **決定**。「既定で有効なプラグイン」(`plugins/activitypub`)。無効にしてもコアの編集・承認は変わらない。
+- 一覧とフィードでの翻訳版の扱い: 現状は各言語版が別の記事として並ぶ。元記事だけを出して言語をまとめるかは未定。
+- ActivityPub の `contentMap` / `nameMap`: 翻訳版を 1 つの Article の多言語表現として配るか、別々の Article として配るか(現状は別々)。
+- Sandboxed プラグイン(Dynamic Workers)の RPC の範囲と権限モデル。
+- Vercel アダプタ(node-postgres)で D1 固有の機能(`plugin_migrations` の素の SQL など)をどう扱うか。
+- リアルタイム共同編集(DO + CRDT)を Waku の Worker とは別の Worker にする時期。

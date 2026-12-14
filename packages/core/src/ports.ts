@@ -118,6 +118,20 @@ export interface FederationPort {
   countReactions(postId: string): Promise<{ likes: number; announces: number }>;
 }
 
+/** One language version of a post (design §6 i18n plugin). */
+export interface TranslationVersion {
+  postId: string;
+  locale: string;
+  /** The post the other versions were translated from. */
+  source: boolean;
+}
+
+/** Translation groups of posts; provided by an i18n plugin. */
+export interface TranslationPort {
+  /** Every language version of the post's group, itself included; [] when it has none. */
+  versionsOf(postId: string): Promise<TranslationVersion[]>;
+}
+
 export interface Clock {
   now(): Date;
 }

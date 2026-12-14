@@ -194,6 +194,9 @@ importers:
       '@m-ai-blog/plugin-activitypub':
         specifier: workspace:*
         version: link:../../plugins/activitypub
+      '@m-ai-blog/plugin-i18n':
+        specifier: workspace:*
+        version: link:../../plugins/i18n
       '@m-ai-blog/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -400,6 +403,28 @@ importers:
       '@fedify/testing':
         specifier: 2.4.6
         version: 2.4.6(@fedify/fedify@2.4.6)
+      '@m-ai-blog/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@m-ai-blog/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+
+  plugins/i18n:
+    dependencies:
+      '@m-ai-blog/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@m-ai-blog/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
       '@m-ai-blog/db':
         specifier: workspace:*
         version: link:../../packages/db

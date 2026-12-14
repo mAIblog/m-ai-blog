@@ -8,7 +8,7 @@ import type {
   PostVisibility,
   RevisionRecord,
 } from '../repository.ts';
-import { contentHash, generateSlug, isValidSlug } from '../util.ts';
+import { contentHash, generateSlug, isReservedSlug, isValidSlug } from '../util.ts';
 import { DEFAULT_AGENT_POLICY, evaluateAgentPolicy, topicsOf } from '../agent/policy.ts';
 import { NotificationService } from '../notifications/notification-service.ts';
 import { audit } from './audit.ts';
@@ -110,9 +110,7 @@ export class PostService {
     const blog = await loadBlog(repo, input.blogId);
     await requireBlogCapability(repo, blog, principal, 'write');
     const slug = input.slug ?? generateSlug();
-    if (!isValidSlug(slug)) {
-      throw new DomainError('validation', 'invalid slug', { field: 'slug' });
-    }
+    assertUsableSlug(slug);
     const post = await repo.createPost({
       blogId: blog.id,
       ownerActorId: blog.actorId,
@@ -830,9 +828,7 @@ export class PostService {
     slug: string,
     baseRevisionId: Id,
   ): Promise<PostRecord> {
-    if (!isValidSlug(slug)) {
-      throw new DomainError('validation', 'invalid slug', { field: 'slug' });
-    }
+    assertUsableSlug(slug);
     if (post.publishedRevisionId || post.publishedAt) {
       throw new DomainError('invalid_state', 'slug cannot change after publishing', {
         reason: 'slug_locked',
@@ -896,6 +892,18 @@ export class PostService {
       contentHash: await contentHash(content),
       changeNote: null,
       changeKind: null,
+    });
+  }
+}
+
+function assertUsableSlug(slug: string): void {
+  if (!isValidSlug(slug)) {
+    throw new DomainError('validation', 'invalid slug', { field: 'slug' });
+  }
+  if (isReservedSlug(slug)) {
+    throw new DomainError('validation', 'this slug is reserved', {
+      field: 'slug',
+      reason: 'slug_reserved',
     });
   }
 }

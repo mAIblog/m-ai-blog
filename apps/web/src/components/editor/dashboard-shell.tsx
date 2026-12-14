@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'waku';
 import { api } from './api.ts';
 import { FederationContext } from './federation-context.ts';
+import { TranslationsContext } from './translations-context.ts';
 import { useResource } from './hooks.ts';
 import { authClient } from '../../lib/auth-client.ts';
 
@@ -38,9 +39,11 @@ function signOutButton() {
 export function DashboardShell({
   children,
   federation = false,
+  translations = false,
 }: {
   children: ReactNode;
   federation?: boolean;
+  translations?: boolean;
 }) {
   const me = useResource('me', () => api<Me>('/api/me'));
 
@@ -87,7 +90,9 @@ export function DashboardShell({
           {signOutButton()}
         </div>
       </div>
-      <FederationContext value={federation}>{children}</FederationContext>
+      <FederationContext value={federation}>
+        <TranslationsContext value={translations}>{children}</TranslationsContext>
+      </FederationContext>
     </div>
   );
 }

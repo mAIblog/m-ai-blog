@@ -438,6 +438,22 @@
     color: inherit;
   }
 
+  .post-langs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.9rem;
+    margin: 0.6rem 0 0;
+    font-size: 0.85rem;
+  }
+
+  .post-langs a {
+    color: var(--mb-color-text-muted);
+  }
+
+  .post-langs [aria-current='page'] {
+    font-weight: 600;
+  }
+
   .post-layout.has-toc {
     display: grid;
     gap: 2rem;

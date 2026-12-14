@@ -8,9 +8,11 @@ import type {
   HookPayloads,
   Principal,
   Services,
+  TranslationPort,
 } from '@m-ai-blog/core';
 import type { MarkdownPlugin } from '@m-ai-blog/markdown';
 import type { z } from 'zod';
+import type { MessageCatalog } from './messages.ts';
 
 /** SQL access for a plugin's own tables (D1 in production, node:sqlite in tests). */
 export interface PluginDatabase {
@@ -109,6 +111,8 @@ export type PluginHooks<Settings> = {
 /** Core ports a plugin can provide. */
 export interface PluginPorts {
   federation?: FederationPort;
+  /** Translation groups of posts (i18n). */
+  translations?: TranslationPort;
 }
 
 export interface PluginDefinition<Schema extends z.ZodType = z.ZodType> {
@@ -132,6 +136,11 @@ export interface PluginDefinition<Schema extends z.ZodType = z.ZodType> {
   /** markdown-it plugins applied after the built-in ones. */
   markdown?: MarkdownPlugin[];
   adminPanels?: AdminPanel[];
+  /**
+   * UI strings by locale (extension point; the site UI itself is Japanese only for now).
+   * Merged across enabled plugins by PluginRuntime.messages().
+   */
+  messages?: MessageCatalog;
   /** Handlers for `ctx.jobs.enqueue`. */
   jobs?: Record<string, (payload: unknown, ctx: PluginContext<z.output<Schema>>) => Promise<void>>;
   /** A dedicated platform queue (e.g. the federation delivery queue). */

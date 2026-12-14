@@ -1,5 +1,12 @@
 import type { HookBus } from '../hooks.ts';
-import type { BlobStore, Clock, FederationPort, JobQueue, Renderer } from '../ports.ts';
+import type {
+  BlobStore,
+  Clock,
+  FederationPort,
+  JobQueue,
+  Renderer,
+  TranslationPort,
+} from '../ports.ts';
 import type { Repository } from '../repository.ts';
 
 export const DEFAULT_UPLOAD_MIMES = [
@@ -40,4 +47,6 @@ export interface ServiceContext {
   config: ServiceConfig;
   /** Set by the plugin host once a plugin provides federation; null otherwise. */
   federation: FederationPort | null;
+  /** Set by the plugin host once a plugin provides translation groups; null otherwise. */
+  translations: TranslationPort | null;
 }

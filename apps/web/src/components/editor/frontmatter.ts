@@ -1,3 +1,5 @@
+import { isReservedSlug } from '@m-ai-blog/core';
+
 /** Editable frontmatter fields; unknown keys are kept as they are. */
 export interface FrontmatterFields {
   emoji: string;
@@ -53,6 +55,9 @@ const SLUG_PATTERN = /^[a-z0-9][a-z0-9_-]{0,98}[a-z0-9]$|^[a-z0-9]$/;
 
 /** Mirrors the server rule (packages/core SLUG_PATTERN); null when valid. */
 export function slugError(slug: string): string | null {
-  if (SLUG_PATTERN.test(slug)) return null;
-  return 'slug は半角英小文字・数字・ハイフン・アンダースコア (1〜100 文字、先頭と末尾は英数字) で指定してください';
+  if (!SLUG_PATTERN.test(slug)) {
+    return 'slug は半角英小文字・数字・ハイフン・アンダースコア (1〜100 文字、先頭と末尾は英数字) で指定してください';
+  }
+  if (isReservedSlug(slug)) return `「${slug}」はページの URL と重なるため使えません`;
+  return null;
 }

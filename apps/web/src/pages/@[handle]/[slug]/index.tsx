@@ -1,30 +1,35 @@
+import type { PageProps } from 'waku/router';
 import { requestNotFound } from 'waku/router/server';
 import { accentStyle } from '../../../lib/blog-page.ts';
 import { formatDate, isoDate } from '../../../lib/format.ts';
-import { atLeast, loadPublicPost, wasUpdated } from '../../../lib/post-page.ts';
+import { atLeast, languageLabel, loadPublicPost, wasUpdated } from '../../../lib/post-page.ts';
 import { requestUrl } from '../../../lib/site-server.ts';
 import { extractToc } from '../../../lib/toc.ts';
 
-export default async function PostPage({ handle, slug }: { handle: string; slug: string }) {
-  const loaded = await loadPublicPost(handle, slug);
+export default async function PostPage({ handle, slug, query }: PageProps<'/@[handle]/[slug]'>) {
+  const lang = new URLSearchParams(query).get('lang');
+  const loaded = await loadPublicPost(handle, slug, lang);
   if (!loaded) {
     requestNotFound();
     return null;
   }
-  const { post, appearance, reactions } = loaded;
+  const { post, appearance, reactions, languages } = loaded;
+  const current = languages.find((l) => l.current);
+  const xDefault = languages.find((l) => l.source);
   const reacted = reactions !== null && reactions.likes + reactions.announces > 0;
   const url = requestUrl();
   const base = `/@${post.author.handle}/${post.slug}`;
+  const canonical = new URL(current?.path ?? base, url.origin).toString();
   const toc = extractToc(post.html);
   const versions = post.revisionDisplay.history?.length ?? 0;
   const updated = atLeast(post, 'updated') && wasUpdated(post);
 
   return (
-    <article className="post" style={accentStyle(appearance)}>
+    <article className="post" style={accentStyle(appearance)} lang={current?.locale}>
       <title>{post.title}</title>
       <meta property="og:title" content={post.title} />
       <meta property="og:type" content="article" />
-      <meta property="og:url" content={new URL(base, url.origin).toString()} />
+      <meta property="og:url" content={canonical} />
       {post.excerpt && <meta property="og:description" content={post.excerpt} />}
       {post.excerpt && <meta name="description" content={post.excerpt} />}
       {post.publishedAt && (
@@ -33,7 +38,22 @@ export default async function PostPage({ handle, slug }: { handle: string; slug:
       {updated && (
         <meta property="article:modified_time" content={isoDate(post.revisionDisplay.updatedAt)} />
       )}
-      <link rel="canonical" href={new URL(base, url.origin).toString()} />
+      <link rel="canonical" href={canonical} />
+      {languages.map((l) => (
+        <link
+          key={l.locale}
+          rel="alternate"
+          hrefLang={l.locale}
+          href={new URL(l.path, url.origin).toString()}
+        />
+      ))}
+      {xDefault && (
+        <link
+          rel="alternate"
+          hrefLang="x-default"
+          href={new URL(xDefault.path, url.origin).toString()}
+        />
+      )}
       <link
         rel="alternate"
         type="application/rss+xml"
@@ -46,6 +66,21 @@ export default async function PostPage({ handle, slug }: { handle: string; slug:
           <a href={`/@${post.author.handle}`}>{appearance?.title ?? post.author.displayName}</a>
         </p>
         <h1 className="post-title">{post.title}</h1>
+        {languages.length > 1 && (
+          <nav className="post-langs" aria-label="ほかの言語">
+            {languages.map((l) =>
+              l.current ? (
+                <span key={l.locale} aria-current="page" lang={l.locale}>
+                  {languageLabel(l.locale)}
+                </span>
+              ) : (
+                <a key={l.locale} href={l.path} hrefLang={l.locale} lang={l.locale}>
+                  {languageLabel(l.locale)}
+                </a>
+              ),
+            )}
+          </nav>
+        )}
         <p className="post-meta">
           <a href={`/@${post.author.handle}`}>{post.author.displayName}</a>
           {post.writer && (

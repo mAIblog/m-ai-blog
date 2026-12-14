@@ -1,15 +1,56 @@
-# m-ai-blog
+# m-ai-blog (mAIblog)
 
-AI と推敲し、MCP で投稿でき、ブログ同士でフォローできるブログ基盤。設計は [docs/design.md](docs/design.md)。
+AI と推敲し、MCP で投稿でき、ブログ同士でフォローできる、Zenn ライクな個人・小規模チーム向けブログ基盤です。
+Cloudflare Workers (D1 / R2 / KV / Queues) の上で動きます。設計の詳細は [docs/design.md](docs/design.md)。
 
-## 構成
+## 機能
 
-| パス              | 内容                                                                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/web`        | Waku 1.0 rc (Cloudflare アダプタ + `@cloudflare/vite-plugin`)。`/api` `/mcp` `/oauth` `/.well-known` `/inbox` `/users/*` は `packages/server` に振り分ける |
-| `packages/server` | Hono アプリ (Waku 非依存)。`/api/health`、Better Auth (`/api/auth/*`)、セッションミドルウェア                                                              |
-| `packages/core`   | ドメイン型、ポート (BlobStore / JobQueue / KeyValueStore)、リビジョン表示設定の解決                                                                        |
-| `packages/db`     | Drizzle スキーマ (D1 / SQLite) とマイグレーション (`packages/db/migrations`)                                                                               |
+- **執筆と公開**: Zenn 互換 Markdown (数式、コードハイライト、メッセージ / アコーディオン、埋め込み)、R2 への画像アップロード、自動保存、追記のみのリビジョン、リビジョン間の差分。
+- **承認フロー**: 下書き → レビュー依頼 → 承認 (リビジョン単位) → 取り消し猶予つきの公開予約 → 公開。承認後に本文が変わると承認は無効になります。承認は Web のセッションからしかできません。
+- **リビジョン表示**: 公開ページに「最終更新」「更新履歴」「版の差分」を出すかを、インスタンス → ブログ → 記事の順に設定 (上限はインスタンスが決める)。
+- **AI エージェント (MCP)**: `/mcp` の MCP サーバーと OAuth 2.1 (動的クライアント登録 + PKCE)。下書きの作成・更新、修正提案、プレビュー、画像アップロード、レビュー依頼、(二重のオプトインで) 公開予約。
+- **ユーザーと Org**: 招待制 / 承認制 / 公開の登録方式、インスタンス管理者、Org (owner / admin / editor / author)。
+- **テーマ**: デザイントークン + CSS のテーマ (`theme.json`、zip でインポート / エクスポート)、サイト名・ロゴ・ファビコン・OGP 画像の差し替え、ブログごとのアクセントカラー。
+- **フィード**: インスタンスとブログごとの RSS / Atom。
+- **プラグイン (ネイティブ)**: フック、ゲート、ルート、独自テーブル、MCP ツール、Markdown 拡張、設定画面、ジョブ、ポート。
+  - `activitypub` (既定で有効): ブログを ActivityPub の Actor として公開し、記事を `Article` で配信。リモートのブログのフォロー、マイページの新着、サーバーをまたいだ Org への掲載と編集の委任。
+  - `i18n` (既定で有効): 記事の翻訳版 (言語ごとの版を翻訳グループで束ねる)、公開ページの言語切り替えと `hreflang`、MCP ツール `translate_post`。
+
+## アーキテクチャ
+
+```
+                 ブラウザ / MCP クライアント / 他の ActivityPub サーバー
+                                   │
+                    ┌──────────────▼───────────────┐
+                    │  Cloudflare Worker (1 つ)     │
+                    │  apps/web  (Waku 1.0 rc)      │
+                    │   └ waku.server.tsx           │
+                    │      ├ /api /mcp /oauth        │──┐
+                    │      │ /.well-known /inbox …   │  │ packages/server (Hono)
+                    │      │  → packages/server      │  │  ├ OAuth (workers-oauth-provider)
+                    │      └ それ以外 → Waku (RSC)   │  │  ├ MCP (createMcpHandler)
+                    └──────────────┬───────────────┘  │  ├ Better Auth
+                                   │                  │  └ PluginHost → plugins/*
+                                   ▼                  │
+                    packages/core (ドメイン・サービス・ポート) ◀─┘
+                       │            │             │
+             packages/db       packages/markdown  packages/theme
+             (Drizzle, D1)     (Zenn 互換)         (theme.json / CSS)
+                       │
+     D1 (DB) ─ R2 (MEDIA) ─ KV (KV, OAUTH_KV) ─ Queues (JOBS, FEDERATION_QUEUE)
+```
+
+| パス                  | 内容                                                                                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`            | Waku 1.0 rc (Cloudflare アダプタ + `@cloudflare/vite-plugin`)。公開ページ、ダッシュボード、管理画面。`mai.config.ts` で組み込むプラグインを決める |
+| `packages/server`     | Hono アプリ (Waku 非依存)。REST API、Better Auth、OAuth、MCP、フィード、Queue の処理、プラグインの組み込み                                        |
+| `packages/core`       | ドメインとサービス (記事、リビジョン、承認、提案、Org、フォロー、委任)、ポート、フック                                                            |
+| `packages/db`         | Drizzle スキーマ (D1 / SQLite) とマイグレーション (`packages/db/migrations`)                                                                      |
+| `packages/markdown`   | Zenn 互換 Markdown レンダラとサニタイズ                                                                                                           |
+| `packages/theme`      | テーマのスキーマ、CSS のサニタイズ、組み込みテーマ                                                                                                |
+| `packages/plugin-sdk` | `definePlugin` / `defineConfig`、プラグインホスト、メッセージ辞書                                                                                 |
+| `plugins/activitypub` | ActivityPub (Fedify)                                                                                                                              |
+| `plugins/i18n`        | 記事の翻訳版                                                                                                                                      |
 
 ## 必要なもの
 
@@ -18,7 +59,9 @@ AI と推敲し、MCP で投稿でき、ブログ同士でフォローできる�
 
 Vite+ (`vp`) と Wrangler はルートの devDependencies に入っているので、グローバルインストールは不要です (`pnpm exec vp ...` / `pnpm exec wrangler ...`)。
 
-## 初回セットアップ
+## ローカル開発
+
+### 初回セットアップ
 
 ```sh
 pnpm install
@@ -27,8 +70,9 @@ pnpm db:migrate:local                               # ローカル D1 にマイ�
 ```
 
 GitHub ログインを使うときは `apps/web/.dev.vars` に `GITHUB_CLIENT_ID` と `GITHUB_CLIENT_SECRET` を設定します (両方あるときだけ有効)。
+最初にサインアップしたユーザーがインスタンス管理者になります。
 
-## 開発
+### コマンド
 
 ```sh
 pnpm dev          # waku dev (workerd 上で動く。http://localhost:3000)
@@ -39,53 +83,18 @@ pnpm typecheck    # tsc でパッケージごとに型チェック
 pnpm build        # apps/web を waku build
 ```
 
-ビルド結果をローカルの Wrangler で動かす:
+ビルド結果をローカルの Wrangler で動かすときは、`BETTER_AUTH_URL` (既定 `http://localhost:3000`) と同じポートで起動します:
 
 ```sh
 pnpm build
-pnpm --filter @m-ai-blog/web start   # wrangler dev (http://localhost:8787)
+pnpm --filter @m-ai-blog/web start -- --port 3000   # wrangler dev (ローカルのみ)
 ```
 
-## AI エージェント (MCP) をつなぐ
+- `apps/web/wrangler.jsonc` の `PUBLISH_MODE: "immediate"` はローカル用で、承認の直後に公開します。
+- ページを追加・削除したら `pnpm dev` を一度起動すると `apps/web/src/pages.gen.ts` (ルートの型) が再生成されます。
+- `videos/` は独立したプロジェクトで、ルートの `vp check` の対象外です。
 
-`/mcp` は MCP サーバー (Streamable HTTP、ステートレス) です。認可は OAuth 2.1 (動的クライアント登録 + PKCE) で、
-ブラウザでログインして同意画面 (`/dashboard/agents/consent`) から許可する操作と対象ブログを選びます。
-接続の一覧と解除はダッシュボードの「接続中のエージェント」(`/dashboard/agents`) にあります。
-
-Claude Code から (ローカル):
-
-```sh
-claude mcp add --transport http m-ai-blog http://localhost:3000/mcp
-# Claude Code で /mcp → m-ai-blog → Authenticate。ブラウザで同意すると接続されます
-```
-
-- スコープ: `posts:read` (必須) / `drafts:write` / `assets:write` / `review:request` / `posts:publish`。
-  `posts:publish` は同意画面で既定オフです。さらにブログ設定の「エージェント公開ポリシー」(既定オフ、1 日の上限、許可トピック、猶予時間) を満たしたときだけ、承認なしで公開を**予約**できます。
-- 承認 (approve) と修正提案の採用・却下は Web のセッションからしかできません。
-- OAuth のクライアント・グラント・トークンは KV の `OAUTH_KV` に保存されます。
-- 発行者 (issuer) と MCP のリソース URL は `BETTER_AUTH_URL` (未設定ならリクエストのオリジン) から決まります。
-  ビルド結果を `wrangler dev` で試すときは `BETTER_AUTH_URL` と同じポートで起動してください:
-  `pnpm --filter @m-ai-blog/web start -- --port 3000`。
-- `/preview/:token` は未公開リビジョンの署名付き一時 URL です (ログイン不要、noindex)。署名鍵は `PREVIEW_SECRET`、未設定なら `BETTER_AUTH_SECRET` を使います。
-
-実際の MCP クライアントで一通り確かめるスモークテスト (起動中のローカル worker に対して実行。サインアップできる状態の DB が必要です):
-
-```sh
-node packages/server/scripts/mcp-smoke.ts http://localhost:3000
-```
-
-## プラグインと連合 (ActivityPub)
-
-- ネイティブプラグインは `apps/web/mai.config.ts` に並べてビルド時に組み込みます (`packages/plugin-sdk` の `definePlugin`: フック、ルート、独自マイグレーション、MCP ツール、Markdown 拡張、設定スキーマ)。
-  有効 / 無効と設定はインスタンス管理者が `/admin/plugins` で切り替えます。プラグインの独自テーブルは初回利用時に作られます (`plugin_migrations` で管理)。
-- `plugins/activitypub` (既定で有効) は Fedify でブログを Actor (ユーザー = Person、Org = Group) として公開し、記事を `Article` で配信します。
-  フォローと新着は `/me` (マイページ)、ブログページにフォローボタンとフォロワー数があります。
-- 配送と受信は Queue `FEDERATION_QUEUE` (`m-ai-blog-federation`) を使います。デプロイ前に作成してください。
-- サーバーをまたいだ Org への掲載 (Offer → Accept → Group の Announce) と、記事単位の編集の委任 (HTTP Signatures、`/api/federated/posts/:id`) も同じプラグインが担います。
-  著者側は記事の「連携・委任」タブ、Org 側はブログの「ほかのサーバーとの連携」から使います。
-- ローカルの 2 インスタンスで連合・掲載・委任編集を試す手順は [docs/federation-dev.md](docs/federation-dev.md)。
-
-## DB スキーマを変えたとき
+### DB スキーマを変えたとき
 
 ```sh
 pnpm db:generate        # drizzle-kit generate → packages/db/migrations
@@ -93,11 +102,197 @@ pnpm db:migrate:local   # wrangler d1 migrations apply DB --local
 ```
 
 `apps/web/wrangler.jsonc` のバインディングを変えたら `pnpm --filter @m-ai-blog/web cf-typegen` で `worker-configuration.d.ts` を更新します。
+プラグインの独自テーブルは Drizzle のマイグレーションには含めず、プラグインの `migrations` で初回利用時に作られます (`plugin_migrations` で管理)。
+
+## 本番デプロイ (Cloudflare)
+
+以下は手順の説明です。実行するとリモートのリソースが作られ、課金対象になることがあります。
+
+1. リソースを作る (名前は `wrangler.jsonc` に合わせる):
+
+   ```sh
+   cd apps/web
+   pnpm exec wrangler d1 create m-ai-blog                 # → database_id を wrangler.jsonc の d1_databases に
+   pnpm exec wrangler r2 bucket create m-ai-blog-media
+   pnpm exec wrangler kv namespace create KV              # → id を kv_namespaces の KV に
+   pnpm exec wrangler kv namespace create OAUTH_KV        # → id を kv_namespaces の OAUTH_KV に
+   pnpm exec wrangler queues create m-ai-blog-jobs
+   pnpm exec wrangler queues create m-ai-blog-federation  # 名前に "federation" を含めること
+   ```
+
+2. `apps/web/wrangler.jsonc` を本番用にする:
+   - D1 / KV の ID をプレースホルダから実際の ID に置き換える。
+   - `vars.BETTER_AUTH_URL` を公開 URL (例: `https://blog.example.com`) にする。Actor の URL、OAuth の issuer、MCP のリソース URL はここから決まるので、公開後は変えないでください。
+   - `vars.PUBLISH_MODE` を削除する (承認後の公開予約を Queue で処理する)。
+   - 独自ドメインを使うなら `routes` を追加する。
+
+3. シークレットを登録する:
+
+   ```sh
+   pnpm exec wrangler secret put BETTER_AUTH_SECRET     # 32 文字以上のランダムな文字列
+   pnpm exec wrangler secret put PREVIEW_SECRET         # 任意 (未設定なら BETTER_AUTH_SECRET)
+   pnpm exec wrangler secret put GITHUB_CLIENT_ID       # 任意 (GitHub ログイン)
+   pnpm exec wrangler secret put GITHUB_CLIENT_SECRET   # 任意
+   ```
+
+   `FEDERATION_ALLOW_PRIVATE_ADDRESS` は開発専用です。本番では設定しないでください。
+
+4. リモートの D1 にマイグレーションを適用する (本番のスキーマを変更します):
+
+   ```sh
+   pnpm exec wrangler d1 migrations apply DB --remote
+   ```
+
+5. ビルドしてデプロイする:
+
+   ```sh
+   pnpm build
+   pnpm exec wrangler deploy
+   ```
+
+6. 公開 URL でサインアップし (最初のユーザーが管理者)、`/admin/site` でサイト名などを、`/admin/plugins` でプラグインを設定します。
+
+## AI エージェント (MCP) をつなぐ
+
+`/mcp` は MCP サーバー (Streamable HTTP、ステートレス) です。認可は OAuth 2.1 (動的クライアント登録 + PKCE) で、
+ブラウザでログインして同意画面 (`/dashboard/agents/consent`) から許可する操作と対象ブログを選びます。
+接続の一覧と解除はダッシュボードの「接続中のエージェント」(`/dashboard/agents`) にあります。
+
+Claude Code から:
+
+```sh
+claude mcp add --transport http m-ai-blog https://blog.example.com/mcp   # ローカルなら http://localhost:3000/mcp
+# Claude Code で /mcp → m-ai-blog → Authenticate。ブラウザで同意すると接続されます
+```
+
+- 主なツール: `list_blogs` `list_posts` `get_post` `create_draft` `update_draft` `suggest_edits` `render_preview` `request_upload_url` / `finalize_asset` `request_review` `publish`。
+  プラグインのツール: `translate_post` (i18n)、`list_remote_grants` `get_remote_post` `update_remote_draft` (activitypub)。
+- スコープ: `posts:read` (必須) / `drafts:write` / `assets:write` / `review:request` / `posts:publish`。
+  `posts:publish` は同意画面で既定オフです。さらにブログ設定の「エージェント公開ポリシー」(既定オフ、1 日の上限、許可トピック、猶予時間) を満たしたときだけ、承認なしで公開を**予約**できます。
+- 承認 (approve) と修正提案の採用・却下は Web のセッションからしかできません。
+- OAuth のクライアント・グラント・トークンは KV の `OAUTH_KV` に保存されます。
+- `/preview/:token` は未公開リビジョンの署名付き一時 URL です (ログイン不要、noindex)。
+
+実際の MCP クライアントで一通り確かめるスモークテスト (起動中のローカル worker に対して実行。サインアップできる状態の DB が必要です):
+
+```sh
+node packages/server/scripts/mcp-smoke.ts http://localhost:3000
+```
+
+## 翻訳 (i18n プラグイン)
+
+- 記事ごとに言語 (BCP 47 の言語タグ) を持ち、同じ記事の各言語版を翻訳グループで束ねます。翻訳版も通常の記事なので、リビジョンと承認フローはそのまま使えます。
+- 記事の「翻訳」タブで、記事の言語を設定し、「翻訳版を作成」で元記事の本文を複製した下書きを作ります (slug は `<元の slug>-<言語>`)。
+- 公開ページ: 翻訳版は `/@handle/<元の slug>?lang=<言語>` で表示し、言語の切り替えリンクと `<link rel="alternate" hreflang>` (`x-default` は元記事) を出します。
+- MCP: `translate_post(post_id, locale)` が翻訳の下書きを作り (既にあればそれを返し)、元の本文を返します。翻訳そのものはエージェントが行い、`update_draft` で本文を書きます。
+- 使える言語と既定の言語は `/admin/plugins` で設定します。サイトの UI 文言は日本語のみです (文言の差し込み口として `plugin-sdk` に `messages` / `createTranslator` があります)。
+
+## プラグインの書き方
+
+ネイティブプラグインはビルド時に組み込みます。`plugins/<name>` にパッケージを作り、`apps/web/mai.config.ts` に並べます。
+有効 / 無効と設定はインスタンス管理者が `/admin/plugins` で切り替えます。
+
+```ts
+// plugins/hello/src/index.ts
+import { definePlugin } from '@m-ai-blog/plugin-sdk';
+import { Hono } from 'hono';
+import { z } from 'zod';
+
+export const hello = definePlugin({
+  name: 'hello',
+  version: '0.1.0',
+  title: 'Hello',
+  defaultEnabled: true,
+  settingsSchema: z.object({
+    greeting: z.string().max(40).default('こんにちは').meta({ title: 'あいさつ' }),
+  }),
+  migrations: [{ id: '0001_init', statements: ['CREATE TABLE hello_log (post_id TEXT NOT NULL)'] }],
+  hooks: {
+    // 公開のあと (失敗しても公開は取り消されない)
+    'post:afterPublish': async ({ post }, ctx) => {
+      await ctx.db.run('INSERT INTO hello_log (post_id) VALUES (?)', [post.id]);
+    },
+    // 公開の前のゲート (拒否すると公開予約のまま止まる)
+    'post:beforePublish': async ({ revision }) =>
+      revision.title.includes('WIP') ? { allow: false, reason: 'wip_title' } : undefined,
+  },
+  // /api/plugins/hello/* は常にこのプラグインに届く
+  routes: {
+    app: (ctx) =>
+      new Hono().get('/api/plugins/hello/greeting', async (c) =>
+        c.json({ greeting: (await ctx.settings()).greeting }),
+      ),
+  },
+  mcpTools: [
+    {
+      name: 'hello',
+      description: 'Says hello',
+      requiredScope: 'posts:read',
+      inputSchema: z.object({ name: z.string() }),
+      handler: async (input: { name: string }) => ({ message: `hello, ${input.name}` }),
+    },
+  ],
+  messages: { ja: { 'hello.title': 'あいさつ' }, en: { 'hello.title': 'Greeting' } },
+});
+```
+
+```ts
+// apps/web/mai.config.ts
+import { defineConfig } from '@m-ai-blog/plugin-sdk';
+import { activityPub } from '@m-ai-blog/plugin-activitypub';
+import { i18n } from '@m-ai-blog/plugin-i18n';
+import { hello } from '@m-ai-blog/plugin-hello';
+
+export default defineConfig({ plugins: [activityPub, i18n, hello] });
+```
+
+ほかに `markdown` (markdown-it プラグイン)、`adminPanels`、`jobs` (Queue 経由の遅延実行)、`queue` (専用 Queue)、`ports` (連合や翻訳など、コアが使うポートの実装) を定義できます。型は `packages/plugin-sdk/src/types.ts` を見てください。
+
+## テーマの作り方
+
+テーマは「デザイントークン + CSS」で、JavaScript は含みません。`theme.json` (必須)、`theme.css` (任意)、`assets/` (任意) を zip にまとめ、`/admin/site` からインポートします。適用前にプレビューできます。
+
+```json
+{
+  "id": "sakura",
+  "name": "Sakura",
+  "version": "1.0.0",
+  "author": "you",
+  "license": "MIT",
+  "description": "桜色のアクセント",
+  "scheme": "auto",
+  "tokens": {
+    "color": {
+      "light": { "bg": "#fffafb", "text": "#2b2d31", "accent": "#d6336c", "link": "#b02a5b" },
+      "dark": { "bg": "#1d1a1c", "text": "#e6e1e3", "accent": "#f783ac", "link": "#faa2c1" }
+    },
+    "font": { "heading": "\"Sakura Sans\", system-ui, sans-serif" },
+    "radius": { "md": "10px" },
+    "contentWidth": "44rem"
+  },
+  "layout": { "list": "cards", "header": "centered" },
+  "assets": [
+    {
+      "path": "assets/sakura-sans.woff2",
+      "type": "font",
+      "font": { "family": "Sakura Sans", "weight": "400 700" }
+    }
+  ]
+}
+```
+
+- 色のトークン: `bg` `surface` `text` `textMuted` `heading` `border` `accent` `accentText` `link` `linkHover` `codeBg` (省略した値は既定テーマの値)。
+- `layout.list`: `list` / `cards` / `magazine`、`layout.header`: `simple` / `centered`、`scheme`: `auto` / `light-only` / `dark-only`。
+- トークンは CSS カスタムプロパティ (`--mb-color-bg` など) として出力されます。`theme.css` は `@layer theme` に閉じ込められ、外部 URL は使えません (宣言したアセットだけ参照できます)。
 
 ## メモ
 
-- `wrangler.jsonc` の D1 / KV (`KV`, `OAUTH_KV`) の ID はローカル用のプレースホルダです。デプロイ前に実際の ID に置き換えてください。
 - `@cloudflare/vite-plugin` は v1 系 (1.72.x) に固定しています。v2 は `cloudflare.config.ts` と `cf` CLI 前提で、Waku 1.0.0-rc.6 の Cloudflare アダプタ (wrangler 設定を前提にした build) と組み合わせられないためです。
 - `waku` と `react` はバージョンを完全に固定しています (design.md §1.1)。
 - `agents` は pnpm の `minimumReleaseAge` を満たす 0.36.0 に固定しています。`@modelcontextprotocol/server` / `client` はその peer に合わせて 2.4.0 です。
 - `@cloudflare/workers-oauth-provider` と `agents/mcp/server` はトップレベルで `cloudflare:workers` を読むため、サーバー側では動的 import しています (Waku の SSG が Node で動くため)。テストでは `packages/server/test-shims/cloudflare-workers.ts` に差し替えています。
+- ローカルの 2 インスタンスで連合・掲載・委任編集を試す手順は [docs/federation-dev.md](docs/federation-dev.md)。
+
+## ライセンス
+
+[MIT](LICENSE)。同梱のフォント Barlow Condensed (`apps/web/public/fonts`) は SIL Open Font License 1.1 です ([OFL-BarlowCondensed.txt](apps/web/public/fonts/OFL-BarlowCondensed.txt)、[docs/brand](docs/brand/README.md))。

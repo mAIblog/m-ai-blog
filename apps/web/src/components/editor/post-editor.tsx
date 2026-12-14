@@ -145,12 +145,17 @@ function EditorForm({ initial }: { initial: PostData }) {
         } catch (inner) {
           dispatch({ type: 'save_error', message: errorMessage(inner) });
         }
-      } else if (isApiError(e) && (e.reason === 'slug_taken' || e.reason === 'slug_locked')) {
+      } else if (
+        isApiError(e) &&
+        (e.reason === 'slug_taken' || e.reason === 'slug_locked' || e.reason === 'slug_reserved')
+      ) {
         rejectedSlugRef.current = typeof payload.slug === 'string' ? payload.slug : null;
         setSlugMessage(
           e.reason === 'slug_taken'
             ? 'この slug はすでに使われています'
-            : '公開済みの記事の slug は変更できません',
+            : e.reason === 'slug_reserved'
+              ? 'この slug はページの URL と重なるため使えません'
+              : '公開済みの記事の slug は変更できません',
         );
         dispatch({ type: 'save_error', message: 'slug を保存できませんでした' });
       } else {

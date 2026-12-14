@@ -9,13 +9,15 @@ export default defineConfig({
       '**/worker-configuration.d.ts',
       'pnpm-lock.yaml',
       'docs/**',
+      // videos/ is an independent project with its own tooling.
+      'videos/**',
     ],
     singleQuote: true,
     semi: true,
     printWidth: 100,
   },
   lint: {
-    ignorePatterns: ['**/dist/**', '**/migrations/**', '**/worker-configuration.d.ts'],
+    ignorePatterns: ['**/dist/**', '**/migrations/**', '**/worker-configuration.d.ts', 'videos/**'],
     plugins: ['typescript', 'unicorn', 'oxc'],
     options: {
       typeAware: true,

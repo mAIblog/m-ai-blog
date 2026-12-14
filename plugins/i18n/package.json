@@ -1,0 +1,19 @@
+{
+  "name": "@m-ai-blog/plugin-i18n",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@m-ai-blog/core": "workspace:*",
+    "@m-ai-blog/plugin-sdk": "workspace:*",
+    "hono": "5.0.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@m-ai-blog/db": "workspace:*",
+    "@m-ai-blog/server": "workspace:*"
+  }
+}

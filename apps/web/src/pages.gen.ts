@@ -4,8 +4,6 @@
 import type { PathsForPages, GetConfigResponse, SearchCodecsForPages } from 'waku/router';
 
 // prettier-ignore
-import type { getConfig as File_HandleRemoteId_getConfig } from './pages/@[handle]/remote/[id]';
-// prettier-ignore
 import type { getConfig as File_HandleSlugDiffRange_getConfig } from './pages/@[handle]/[slug]/diff/[range]';
 // prettier-ignore
 import type { getConfig as File_HandleSlugIndex_getConfig } from './pages/@[handle]/[slug]/index';
@@ -14,7 +12,13 @@ import type { getConfig as File_HandleSlugRevisions_getConfig } from './pages/@[
 // prettier-ignore
 import type { getConfig as File_HandleIndex_getConfig } from './pages/@[handle]/index';
 // prettier-ignore
+import type { getConfig as File_HandleRemoteId_getConfig } from './pages/@[handle]/remote/[id]';
+// prettier-ignore
+import type { getConfig as File_AdminPlugins_getConfig } from './pages/admin/plugins';
+// prettier-ignore
 import type { getConfig as File_AdminSite_getConfig } from './pages/admin/site';
+// prettier-ignore
+import type { getConfig as File_AdminUsers_getConfig } from './pages/admin/users';
 // prettier-ignore
 import type { getConfig as File_DashboardAgentsConsent_getConfig } from './pages/dashboard/agents/consent';
 // prettier-ignore
@@ -34,11 +38,15 @@ import type { getConfig as File_DashboardPostsIdRevisions_getConfig } from './pa
 // prettier-ignore
 import type { getConfig as File_DashboardPostsIdSyndication_getConfig } from './pages/dashboard/posts/[id]/syndication';
 // prettier-ignore
+import type { getConfig as File_DashboardPostsIdTranslations_getConfig } from './pages/dashboard/posts/[id]/translations';
+// prettier-ignore
 import type { getConfig as File_DashboardRemoteGrantId_getConfig } from './pages/dashboard/remote/[grantId]';
 // prettier-ignore
 import type { getConfig as File_Index_getConfig } from './pages/index';
 // prettier-ignore
 import type { getConfig as File_Login_getConfig } from './pages/login';
+// prettier-ignore
+import type { getConfig as File_Me_getConfig } from './pages/me';
 // prettier-ignore
 import type { getConfig as File_PreviewToken_getConfig } from './pages/preview/[token]';
 // prettier-ignore
@@ -50,12 +58,14 @@ import type { getConfig as File_DashboardLayout_getConfig } from './pages/dashbo
 
 // prettier-ignore
 type Page =
-| ({ path: '/@[handle]/remote/[id]' } & GetConfigResponse<typeof File_HandleRemoteId_getConfig>)
 | ({ path: '/@[handle]/[slug]/diff/[range]' } & GetConfigResponse<typeof File_HandleSlugDiffRange_getConfig>)
 | ({ path: '/@[handle]/[slug]' } & GetConfigResponse<typeof File_HandleSlugIndex_getConfig>)
 | ({ path: '/@[handle]/[slug]/revisions' } & GetConfigResponse<typeof File_HandleSlugRevisions_getConfig>)
 | ({ path: '/@[handle]' } & GetConfigResponse<typeof File_HandleIndex_getConfig>)
+| ({ path: '/@[handle]/remote/[id]' } & GetConfigResponse<typeof File_HandleRemoteId_getConfig>)
+| ({ path: '/admin/plugins' } & GetConfigResponse<typeof File_AdminPlugins_getConfig>)
 | ({ path: '/admin/site' } & GetConfigResponse<typeof File_AdminSite_getConfig>)
+| ({ path: '/admin/users' } & GetConfigResponse<typeof File_AdminUsers_getConfig>)
 | ({ path: '/dashboard/agents/consent' } & GetConfigResponse<typeof File_DashboardAgentsConsent_getConfig>)
 | ({ path: '/dashboard/agents' } & GetConfigResponse<typeof File_DashboardAgentsIndex_getConfig>)
 | ({ path: '/dashboard/blogs/[blogId]/federation' } & GetConfigResponse<typeof File_DashboardBlogsBlogIdFederation_getConfig>)
@@ -65,9 +75,11 @@ type Page =
 | ({ path: '/dashboard/posts/[id]/review' } & GetConfigResponse<typeof File_DashboardPostsIdReview_getConfig>)
 | ({ path: '/dashboard/posts/[id]/revisions' } & GetConfigResponse<typeof File_DashboardPostsIdRevisions_getConfig>)
 | ({ path: '/dashboard/posts/[id]/syndication' } & GetConfigResponse<typeof File_DashboardPostsIdSyndication_getConfig>)
+| ({ path: '/dashboard/posts/[id]/translations' } & GetConfigResponse<typeof File_DashboardPostsIdTranslations_getConfig>)
 | ({ path: '/dashboard/remote/[grantId]' } & GetConfigResponse<typeof File_DashboardRemoteGrantId_getConfig>)
 | ({ path: '/' } & GetConfigResponse<typeof File_Index_getConfig>)
 | ({ path: '/login' } & GetConfigResponse<typeof File_Login_getConfig>)
+| ({ path: '/me' } & GetConfigResponse<typeof File_Me_getConfig>)
 | ({ path: '/preview/[token]' } & GetConfigResponse<typeof File_PreviewToken_getConfig>)
 | ({ path: '/signup' } & GetConfigResponse<typeof File_Signup_getConfig>);
 

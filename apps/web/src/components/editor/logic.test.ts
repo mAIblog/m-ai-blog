@@ -124,6 +124,8 @@ describe('frontmatter fields', () => {
     expect(slugError('my-post_1')).toBeNull();
     expect(slugError('-bad')).not.toBeNull();
     expect(slugError('Upper')).not.toBeNull();
+    expect(slugError('revisions')).not.toBeNull();
+    expect(slugError('remote')).not.toBeNull();
   });
 });
 

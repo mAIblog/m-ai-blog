@@ -41,7 +41,42 @@ const RESERVED_HANDLES = new Set([
   'users',
 ]);
 
+/**
+ * Slugs that collide with paths under /@handle/ (public pages, feeds, ActivityPub). Only new
+ * and renamed slugs are checked; existing posts keep theirs.
+ */
+export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
+  'about',
+  'api',
+  'atom',
+  'atom.xml',
+  'diff',
+  'drafts',
+  'edit',
+  'feed',
+  'feed.xml',
+  'followers',
+  'following',
+  'inbox',
+  'index',
+  'media',
+  'members',
+  'new',
+  'outbox',
+  'posts',
+  'preview',
+  'remote',
+  'revisions',
+  'rss',
+  'rss.xml',
+  'settings',
+  'tags',
+  'topics',
+]);
+
 export const isValidSlug = (slug: string): boolean => SLUG_PATTERN.test(slug);
+
+export const isReservedSlug = (slug: string): boolean => RESERVED_SLUGS.has(slug.toLowerCase());
 
 export const isValidHandle = (handle: string): boolean =>
   HANDLE_PATTERN.test(handle) && !RESERVED_HANDLES.has(handle.toLowerCase());

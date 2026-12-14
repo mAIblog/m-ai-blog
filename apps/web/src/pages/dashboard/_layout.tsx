@@ -12,10 +12,14 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     requestRedirect('/login?next=%2Fdashboard');
     return null;
   }
+  const services = getServices();
   return (
     <>
       <title>ダッシュボード</title>
-      <DashboardShell federation={getServices().follows.federationEnabled}>
+      <DashboardShell
+        federation={services.follows.federationEnabled}
+        translations={services.context.translations !== null}
+      >
         {children}
       </DashboardShell>
     </>
