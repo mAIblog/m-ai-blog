@@ -11,7 +11,8 @@ export default async function PostPage({ handle, slug }: { handle: string; slug:
     requestNotFound();
     return null;
   }
-  const { post, appearance } = loaded;
+  const { post, appearance, reactions } = loaded;
+  const reacted = reactions !== null && reactions.likes + reactions.announces > 0;
   const url = requestUrl();
   const base = `/@${post.author.handle}/${post.slug}`;
   const toc = extractToc(post.html);
@@ -92,9 +93,17 @@ export default async function PostPage({ handle, slug }: { handle: string; slug:
         <div className="md-body" dangerouslySetInnerHTML={{ __html: post.html }} />
       </div>
 
-      {atLeast(post, 'history') && versions > 1 && (
+      {((atLeast(post, 'history') && versions > 1) || reacted) && (
         <footer className="post-foot">
-          <a href={`${base}/revisions`}>この記事の更新履歴を見る</a>
+          {reacted && reactions && (
+            <p className="post-reactions" aria-label="ほかのサーバーからの反応">
+              <span>いいね {reactions.likes}</span>
+              <span>ブースト {reactions.announces}</span>
+            </p>
+          )}
+          {atLeast(post, 'history') && versions > 1 && (
+            <a href={`${base}/revisions`}>この記事の更新履歴を見る</a>
+          )}
         </footer>
       )}
     </article>

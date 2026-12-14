@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'waku';
 import { api } from './api.ts';
+import { FederationContext } from './federation-context.ts';
 import { useResource } from './hooks.ts';
 import { authClient } from '../../lib/auth-client.ts';
 
@@ -34,7 +35,13 @@ function signOutButton() {
 }
 
 /** Client-side login guard: /api/me answers 401 without a session, which redirects to /login. */
-export function DashboardShell({ children }: { children: ReactNode }) {
+export function DashboardShell({
+  children,
+  federation = false,
+}: {
+  children: ReactNode;
+  federation?: boolean;
+}) {
   const me = useResource('me', () => api<Me>('/api/me'));
 
   if (!me.data) {
@@ -80,7 +87,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           {signOutButton()}
         </div>
       </div>
-      {children}
+      <FederationContext value={federation}>{children}</FederationContext>
     </div>
   );
 }

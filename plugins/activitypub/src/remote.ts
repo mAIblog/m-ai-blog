@@ -91,6 +91,12 @@ async function softwareNameOf(c: Context<ApData>, origin: string): Promise<strin
   }
 }
 
+/** The actor's page for humans: an http(s) `url`, when it names one. */
+function profileUrlOf(actor: Actor): string | null {
+  const link = actor.url instanceof URL ? actor.url : (actor.url?.href ?? null);
+  return link && /^https?:$/.test(link.protocol) ? link.href : null;
+}
+
 /** Stores (or refreshes) a remote actor; NodeInfo tells whether its server runs the same software. */
 export async function saveRemoteActor(
   c: Context<ApData>,
@@ -113,6 +119,7 @@ export async function saveRemoteActor(
     host: actor.id.host,
     type: getActorTypeName(actor),
     displayName: actor.name?.toString() ?? null,
+    url: profileUrlOf(actor),
     inboxUrl: actor.inboxId?.href ?? null,
     sharedInboxUrl: actor.endpoints?.sharedInbox?.href ?? null,
     softwareName,

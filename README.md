@@ -81,7 +81,9 @@ node packages/server/scripts/mcp-smoke.ts http://localhost:3000
 - `plugins/activitypub` (既定で有効) は Fedify でブログを Actor (ユーザー = Person、Org = Group) として公開し、記事を `Article` で配信します。
   フォローと新着は `/me` (マイページ)、ブログページにフォローボタンとフォロワー数があります。
 - 配送と受信は Queue `FEDERATION_QUEUE` (`m-ai-blog-federation`) を使います。デプロイ前に作成してください。
-- ローカルの 2 インスタンスで連合を試す手順は [docs/federation-dev.md](docs/federation-dev.md)。
+- サーバーをまたいだ Org への掲載 (Offer → Accept → Group の Announce) と、記事単位の編集の委任 (HTTP Signatures、`/api/federated/posts/:id`) も同じプラグインが担います。
+  著者側は記事の「連携・委任」タブ、Org 側はブログの「ほかのサーバーとの連携」から使います。
+- ローカルの 2 インスタンスで連合・掲載・委任編集を試す手順は [docs/federation-dev.md](docs/federation-dev.md)。
 
 ## DB スキーマを変えたとき
 

@@ -8,6 +8,8 @@ export interface RemoteActorRecord {
   host: string;
   type: string | null;
   displayName: string | null;
+  /** Profile page for humans (the actor's `url`); falls back to `uri` when unknown. */
+  url: string | null;
   inboxUrl: string | null;
   sharedInboxUrl: string | null;
   /** NodeInfo software.name of the actor's server (lower case), when known. */

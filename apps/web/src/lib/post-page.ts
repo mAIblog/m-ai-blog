@@ -10,8 +10,13 @@ export async function loadPublicPost(handle: string, slug: string) {
   const post = await orNull(() => services.public.getPost(handle, slug));
   if (!post) return null;
   const blogId = (await services.context.repo.getPost(post.id))?.blogId;
-  const appearance = blogId ? await orNull(() => services.site.getBlogAppearance(blogId)) : null;
-  return { post, appearance };
+  const { federation } = services.context;
+  const [appearance, reactions] = await Promise.all([
+    blogId ? orNull(() => services.site.getBlogAppearance(blogId)) : null,
+    // Likes and boosts from other servers; absent without a federation plugin.
+    federation ? orNull(() => federation.countReactions(post.id)) : null,
+  ]);
+  return { post, appearance, reactions };
 }
 
 export const atLeast = (post: PublicPost, level: RevisionDisplayLevel): boolean =>

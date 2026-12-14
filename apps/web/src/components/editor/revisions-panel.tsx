@@ -152,6 +152,14 @@ function RevisionsBody({
                   </td>
                   <td>
                     <AuthorKindBadge kind={r.authorKind} clientId={r.agentClientId} />
+                    {r.authorActorUri && (
+                      <div className="dash-small dash-muted">
+                        委任:{' '}
+                        <a href={r.authorActorUri} rel="noopener noreferrer nofollow">
+                          {new URL(r.authorActorUri).host}
+                        </a>
+                      </div>
+                    )}
                   </td>
                   <td className="dash-small">{formatDateTime(r.createdAt)}</td>
                   <td>

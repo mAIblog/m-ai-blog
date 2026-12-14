@@ -1,5 +1,5 @@
 import type { PageProps } from 'waku/router';
-import { BlogDashboard } from '../../../components/editor/blog-dashboard.tsx';
+import { BlogDashboard } from '../../../../components/editor/blog-dashboard.tsx';
 
 export default async function BlogDashboardPage({
   blogId,

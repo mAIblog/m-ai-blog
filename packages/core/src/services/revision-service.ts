@@ -19,7 +19,12 @@ export interface EffectiveRevisionDisplay extends ResolvedRevisionDisplay {
 }
 
 export type RevisionEditor =
-  | { kind: 'human'; name: string; handle: string | null }
+  | {
+      kind: 'human';
+      name: string;
+      handle: string | null;
+      /** `@user@host` of a remote member. */ remote?: string;
+    }
   | { kind: 'agent'; clientId: string | null };
 
 export interface PublishedVersion {
@@ -166,7 +171,7 @@ export class RevisionService {
         version.editor =
           rev.authorKind === 'agent'
             ? { kind: 'agent', clientId: rev.agentClientId }
-            : (editors.get(rev.authorUserId ?? '') ?? {
+            : (editors.get(rev.authorUserId ?? rev.authorActorUri ?? '') ?? {
                 kind: 'human',
                 name: 'unknown',
                 handle: null,
@@ -190,6 +195,20 @@ export class RevisionService {
     const userIds = [
       ...new Set(revisions.flatMap((r) => (r.authorUserId ? [r.authorUserId] : []))),
     ];
+    // Remote members (delegated edits) are shown by their fediverse address.
+    const remoteUris = [
+      ...new Set(revisions.flatMap((r) => (r.authorActorUri ? [r.authorActorUri] : []))),
+    ];
+    const remotes = await Promise.all(
+      remoteUris.map(async (uri): Promise<[Id, RevisionEditor]> => {
+        const remote = await repo.findRemoteActorByUri(uri);
+        const address = remote?.handle ? `@${remote.handle}@${remote.host}` : uri;
+        return [
+          uri,
+          { kind: 'human', name: remote?.displayName ?? address, handle: null, remote: address },
+        ];
+      }),
+    );
     const entries = await Promise.all(
       userIds.map(async (userId): Promise<[Id, RevisionEditor]> => {
         const actor = await repo.findActorByUserId(userId);
@@ -199,7 +218,7 @@ export class RevisionService {
         return [userId, { kind: 'human', name: user?.name ?? 'unknown', handle: null }];
       }),
     );
-    return new Map(entries);
+    return new Map([...entries, ...remotes]);
   }
 }
 

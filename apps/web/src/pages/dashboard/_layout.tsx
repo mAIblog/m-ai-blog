@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { getRequest, requestRedirect } from 'waku/router/server';
 import { DashboardShell } from '../../components/editor/dashboard-shell.tsx';
 import { hasSessionCookie } from '../../components/editor/session-cookie.ts';
+import { getServices } from '../../lib/site-server.ts';
 import '../../components/editor/dashboard.css';
 
 // Server-side guard: without a session cookie go straight to /login. The cookie is
@@ -14,7 +15,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   return (
     <>
       <title>ダッシュボード</title>
-      <DashboardShell>{children}</DashboardShell>
+      <DashboardShell federation={getServices().follows.federationEnabled}>
+        {children}
+      </DashboardShell>
     </>
   );
 }

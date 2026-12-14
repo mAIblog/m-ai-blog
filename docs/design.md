@@ -198,6 +198,12 @@ draft ──request_review──▶ awaiting_approval ──approve(rev)──�
 - **ブラウザと AI エージェント**: B のメンバーのブラウザや MCP クライアントは actor の鍵を持たないので、必ず B のサーバーを経由して代理で署名させる。
 - **監査**: A は編集ごとに「署名した actor、Org、付与 ID、リビジョン」を `audit_log` に残す。
 
+実装メモ (Phase 3C):
+- 所属確認は Org の Actor URI に `/members` を付けた OrderedCollection (メンバーの Actor URI の一覧) で行う。同じソフトウェア同士の取り決めで、付与の作成時に相手が同じソフトウェアの Group であることを確かめる。
+- Fedify の文書ローダーは取得結果をキャッシュするので、鍵の取り直しとメンバー一覧の取得にはキャッシュしないローダーを使う (鍵は検証失敗時に 1 回だけ)。
+- B が A の API を呼ぶ先は、付与を出した Actor と同じオリジンの `/api/federated/posts/<id>` に限り、公開アドレスの https だけを許してリダイレクトには従わない (SSRF 対策)。
+- 付与の通知は `Offer{object: 付与の文書}`、取り消しは `Undo{Offer}`、Org からの返上は `Reject{Offer}`。権限の正本は常に A の `edit_grants`。
+
 ## 8. ロードマップ
 
 | Phase | 内容 |

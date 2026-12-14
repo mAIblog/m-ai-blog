@@ -61,6 +61,34 @@ function describe(n: NotificationJson): { text: string; href: string | null } {
         text: `「${str(d.title)}」が公開されました`,
         href: n.subjectId ? `/dashboard/posts/${n.subjectId}` : null,
       };
+    case 'delegated_edit':
+      return {
+        text: `「${str(d.title)}」が委任先のメンバーによって編集されました (r${typeof d.revisionNumber === 'number' ? d.revisionNumber : '?'})`,
+        href: n.subjectId ? `/dashboard/posts/${n.subjectId}/revisions` : null,
+      };
+    case 'syndication_request':
+      return {
+        text: `${str(d.authorName)} (${str(d.authorHandle)}) から「${str(d.title)}」の掲載申請が届きました`,
+        href: n.blogId ? `/dashboard/blogs/${n.blogId}/federation` : null,
+      };
+    case 'syndication_accepted':
+    case 'syndication_rejected':
+    case 'syndication_withdrawn':
+      return {
+        text: `「${str(d.title)}」: ${str(d.orgName)} (${str(d.orgHandle)}) が${
+          n.kind === 'syndication_accepted'
+            ? '掲載しました'
+            : n.kind === 'syndication_rejected'
+              ? '掲載を見送りました'
+              : '掲載を取り下げました'
+        }`,
+        href: n.subjectId ? `/dashboard/posts/${n.subjectId}/syndication` : null,
+      };
+    case 'edit_grant_received':
+      return {
+        text: `${str(d.grantorName)} (${str(d.grantorHandle)}) から「${str(d.title)}」の編集を任されました`,
+        href: str(d.grantId) ? `/dashboard/remote/${str(d.grantId)}` : null,
+      };
     default:
       return { text: str(d.message) || n.kind, href: null };
   }

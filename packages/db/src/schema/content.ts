@@ -58,6 +58,8 @@ export const revisions = sqliteTable(
     parentId: text().references((): AnySQLiteColumn => revisions.id),
     authorKind: text({ enum: ['human', 'agent'] }).notNull(),
     authorUserId: text().references(() => users.id, { onDelete: 'set null' }),
+    // remote member who wrote it through a delegated edit (design §7.2); authorUserId is null then
+    authorActorUri: text(),
     agentClientId: text(),
     title: text().notNull(),
     bodyMd: text().notNull(),

@@ -1,5 +1,6 @@
 import type { FederationPort } from '@m-ai-blog/core';
 import { definePlugin, type PluginContext } from '@m-ai-blog/plugin-sdk';
+import { createRemoteTools } from './mcp.ts';
 import { migrations } from './migrations.ts';
 import { ApStore } from './store.ts';
 import { PLUGIN_NAME, PLUGIN_VERSION, settingsSchema, type ApSettings } from './settings.ts';
@@ -37,7 +38,14 @@ export const activityPub = definePlugin({
       description: 'インスタンス全体でブロックするホスト。',
       fields: ['blockedHosts'],
     },
+    {
+      id: 'delegation',
+      title: '編集の委任',
+      description: 'ほかのサーバーの Org に記事の編集を委任したときの確認。',
+      fields: ['memberCacheSeconds'],
+    },
   ],
+  mcpTools: (ctx) => createRemoteTools(ctx),
   hooks: {
     'post:afterPublish': async ({ post }, ctx) => (await runtimeOf(ctx)).publish(post),
     'post:afterUpdate': async ({ post, revision }, ctx) =>
@@ -60,6 +68,8 @@ export const activityPub = definePlugin({
       '/users',
       '/inbox',
       '/ap',
+      // Delegated edit API for members of remote orgs (HTTP Signatures, design §7.2).
+      '/api/federated',
       '/nodeinfo',
       '/.well-known/webfinger',
       '/.well-known/nodeinfo',
@@ -84,6 +94,14 @@ export const activityPub = definePlugin({
       listFollowers: async (actorId, options) => (await port()).listFollowers(actorId, options),
       // Shown on every blog page: answered from the store without loading Fedify.
       countFollowers: (actorId) => new ApStore(ctx.db).countFollowers(actorId),
+      listSyndicatedArticles: async (orgActorId, options) =>
+        (await port()).listSyndicatedArticles(orgActorId, options),
+      getSyndicatedArticle: async (orgActorId, id) =>
+        (await port()).getSyndicatedArticle(orgActorId, id),
+      countReactions: async (postId) => {
+        const counts = await new ApStore(ctx.db).countReactions(postId);
+        return { likes: counts.like, announces: counts.announce };
+      },
     };
     return { federation };
   },

@@ -375,6 +375,9 @@ importers:
       '@fedify/vocab':
         specifier: 2.4.6
         version: 2.4.6
+      '@fedify/vocab-runtime':
+        specifier: 2.4.6
+        version: 2.4.6
       '@m-ai-blog/core':
         specifier: workspace:*
         version: link:../../packages/core

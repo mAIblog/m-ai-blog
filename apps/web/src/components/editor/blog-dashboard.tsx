@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Link, useRouter } from 'waku';
 import { api, errorMessage } from './api.ts';
+import { useFederation } from './federation-context.ts';
 import { ROLE_LABELS } from './dashboard-home.tsx';
 import {
   STATUS_LABELS,
@@ -62,6 +63,7 @@ function PostRow({ row, handle, now }: { row: PostSummaryJson; handle: string; n
 export function BlogDashboard({ blogId }: { blogId: string }) {
   const router = useRouter();
   const now = useNow(1000);
+  const federation = useFederation();
   const mine = useResource('my-blogs', () => api<{ blogs: MyBlogJson[] }>('/api/blogs'));
   const posts = useResource(`posts:${blogId}`, () =>
     api<{ posts: PostSummaryJson[] }>(
@@ -104,6 +106,12 @@ export function BlogDashboard({ blogId }: { blogId: string }) {
           <span className="dash-muted dash-small">
             @{entry.actor.handle} ・ {entry.actor.kind === 'org' ? 'Org' : '個人'} ・{' '}
             {ROLE_LABELS[entry.role]}
+            {federation && entry.actor.kind === 'org' && (
+              <>
+                {' ・ '}
+                <Link to={`/dashboard/blogs/${blogId}/federation`}>ほかのサーバーとの連携</Link>
+              </>
+            )}
           </span>
         </div>
         <button

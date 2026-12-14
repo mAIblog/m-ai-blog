@@ -47,6 +47,16 @@ export interface UpdateDraftInput extends Partial<DraftContent> {
   slug?: string;
 }
 
+/** A verified member of a remote org acting under an edit grant (design §7.2 option C). */
+export interface DelegateActor {
+  /** Actor that signed the request. */
+  actorUri: string;
+  orgActorUri: string;
+  grantId: Id;
+  /** The local user who created the grant (records approvals of delegated publishes). */
+  grantedByUserId: Id | null;
+}
+
 export interface ChangeMeta {
   changeNote?: string | null;
   changeKind?: ChangeKind | null;
@@ -109,7 +119,7 @@ export class PostService {
       authorUserId: principal.userId,
       slug,
     });
-    const revision = await this.#insertRevision(principal, post, null, {
+    const revision = await this.#insertRevision(authorOf(principal), post, null, {
       title: input.title,
       bodyMd: input.bodyMd,
       frontmatter: input.frontmatter,
@@ -138,14 +148,54 @@ export class PostService {
     const { post, blog } = await this.#loadPost(postId);
     const access = await getBlogAccess(repo, blog, principal.userId);
     assertCanWritePost(access, post, principal);
+    return this.#appendRevision(post, blog, input, {
+      author: authorOf(principal, options.assistedBy),
+      principal,
+    });
+  }
 
+  /**
+   * A draft update by a member of a remote org under an edit grant (design §7.2). The
+   * caller (DelegationService) has verified the signature and the grant. The slug stays.
+   */
+  async delegatedUpdateDraft(
+    delegate: DelegateActor,
+    postId: Id,
+    input: Omit<UpdateDraftInput, 'slug'>,
+  ): Promise<PostWithRevision & { created: boolean }> {
+    const { post, blog } = await this.#loadPost(postId);
+    return this.#appendRevision(
+      post,
+      blog,
+      { ...input },
+      {
+        author: {
+          authorKind: 'human',
+          authorUserId: null,
+          agentClientId: null,
+          authorActorUri: delegate.actorUri,
+        },
+        principal: null,
+        delegate,
+      },
+    );
+  }
+
+  async #appendRevision(
+    post: PostRecord,
+    blog: BlogRecord,
+    input: UpdateDraftInput,
+    by: { author: RevisionAuthor; principal: Principal | null; delegate?: DelegateActor },
+  ): Promise<PostWithRevision & { created: boolean }> {
+    const { repo } = this.#ctx;
+    const postId = post.id;
     if (post.headRevisionId !== input.baseRevisionId) {
       throw staleBase(post.headRevisionId);
     }
     const head = await this.#requireRevision(post.headRevisionId);
     let current = post;
-    if (input.slug !== undefined && input.slug !== post.slug) {
-      current = await this.#renameSlug(principal, post, input.slug, input.baseRevisionId);
+    if (by.principal && input.slug !== undefined && input.slug !== post.slug) {
+      current = await this.#renameSlug(by.principal, post, input.slug, input.baseRevisionId);
     }
     if (
       input.title === undefined &&
@@ -165,7 +215,7 @@ export class PostService {
 
     let revision: RevisionRecord;
     try {
-      revision = await this.#insertRevision(principal, post, head, next, options.assistedBy);
+      revision = await this.#insertRevision(by.author, post, head, next);
     } catch (error) {
       if (isDomainError(error) && error.code === 'conflict') {
         const latest = await repo.getPost(postId);
@@ -184,16 +234,51 @@ export class PostService {
       throw staleBase(latest?.headRevisionId ?? null);
     }
     await repo.invalidateApprovals(post.id, this.#ctx.clock.now());
-    await audit(this.#ctx, principal, {
+    await audit(this.#ctx, by.principal, {
       blogId: blog.id,
-      action: 'post.update_draft',
+      action: by.delegate ? 'post.delegated_update_draft' : 'post.update_draft',
       targetType: 'post',
       targetId: post.id,
       revisionId: revision.id,
       revisionHash: revision.contentHash,
-      metadata: post.status === 'draft' ? null : { previousStatus: post.status },
+      ...delegateAudit(by.delegate),
+      metadata: {
+        ...(post.status !== 'draft' && { previousStatus: post.status }),
+        ...(by.delegate && { orgActorUri: by.delegate.orgActorUri, baseRevisionId: head.id }),
+      },
     });
+    if (by.delegate) {
+      const delegate = by.delegate;
+      await this.#notifySafely(async () => {
+        await this.#notifications.notify({
+          userIds: await this.#stakeholders(post, blog),
+          kind: 'delegated_edit',
+          blogId: blog.id,
+          subjectType: 'post',
+          subjectId: post.id,
+          data: {
+            title: revision.title,
+            revisionId: revision.id,
+            revisionNumber: revision.number,
+            actorUri: delegate.actorUri,
+            orgActorUri: delegate.orgActorUri,
+          },
+        });
+      });
+    }
     return { post: updated, revision, created: true };
+  }
+
+  /** The post's author and everyone who may approve in its blog. */
+  async #stakeholders(post: PostRecord, blog: BlogRecord): Promise<Id[]> {
+    const approvers = await approversOf(this.#ctx.repo, blog);
+    return post.authorUserId ? [post.authorUserId, ...approvers] : approvers;
+  }
+
+  /** The head of a post for a verified delegate (no draft-access check: the grant is the access). */
+  async delegatedGet(postId: Id): Promise<PostWithRevision> {
+    const { post } = await this.#loadPost(postId);
+    return { post, revision: await this.#requireRevision(post.headRevisionId) };
   }
 
   /** head requires draft access; published is public. */
@@ -255,6 +340,27 @@ export class PostService {
     const { post, blog } = await this.#loadPost(postId);
     const access = await getBlogAccess(repo, blog, principal.userId);
     assertCanWritePost(access, post, principal);
+    return this.#submitForReview(post, blog, input, { principal });
+  }
+
+  /** Review request by a member of a remote org under an edit grant. */
+  async delegatedRequestReview(
+    delegate: DelegateActor,
+    postId: Id,
+    input: { revisionId: Id; note?: string | null } & ChangeMeta,
+  ): Promise<PostRecord> {
+    const { post, blog } = await this.#loadPost(postId);
+    return this.#submitForReview(post, blog, input, { principal: null, delegate });
+  }
+
+  async #submitForReview(
+    post: PostRecord,
+    blog: BlogRecord,
+    input: { revisionId: Id; note?: string | null } & ChangeMeta,
+    by: { principal: Principal | null; delegate?: DelegateActor },
+  ): Promise<PostRecord> {
+    const { repo } = this.#ctx;
+    const { principal, delegate } = by;
     if (post.headRevisionId !== input.revisionId) throw staleBase(post.headRevisionId);
     if (post.status !== 'draft') {
       throw new DomainError('invalid_state', `cannot request review from ${post.status}`);
@@ -271,21 +377,28 @@ export class PostService {
     if (!updated) throw new DomainError('conflict', 'post changed concurrently');
     await audit(this.#ctx, principal, {
       blogId: blog.id,
-      action: 'post.request_review',
+      action: delegate ? 'post.delegated_request_review' : 'post.request_review',
       targetType: 'post',
       targetId: post.id,
       revisionId: revision.id,
       revisionHash: revision.contentHash,
-      metadata: input.note ? { note: input.note } : null,
+      ...delegateAudit(delegate),
+      metadata:
+        input.note || delegate
+          ? {
+              ...(input.note && { note: input.note }),
+              ...(delegate && { orgActorUri: delegate.orgActorUri }),
+            }
+          : null,
     });
     await this.#notifySafely(async () => {
       const reviewers = await approversOf(repo, blog);
       await this.#notifications.notify({
         userIds: reviewers,
         kind: 'review_requested',
-        actorUserId: principal.userId,
+        actorUserId: principal?.userId ?? null,
         // An agent asking on behalf of its user should still reach that user.
-        includeActor: principal.via === 'agent',
+        includeActor: principal?.via === 'agent',
         blogId: blog.id,
         subjectType: 'post',
         subjectId: post.id,
@@ -293,11 +406,74 @@ export class PostService {
           title: revision.title,
           revisionId: revision.id,
           note: input.note ?? null,
-          agentClientId: agentClientIdOf(principal),
+          agentClientId: principal ? agentClientIdOf(principal) : null,
+          ...(delegate && { actorUri: delegate.actorUri, orgActorUri: delegate.orgActorUri }),
         },
       });
     });
     return updated;
+  }
+
+  /**
+   * Publish by a member of a remote org whose grant includes `publish`: the author approved
+   * in advance by granting it, so the approval is recorded in the granting user's name. Like
+   * agent publishing it is never immediate: the post is scheduled after the grace period.
+   */
+  async delegatedPublish(
+    delegate: DelegateActor,
+    postId: Id,
+    input: { revisionId: Id } & ChangeMeta,
+  ): Promise<ApproveResult> {
+    const { repo, clock } = this.#ctx;
+    const { post, blog } = await this.#loadPost(postId);
+    if (!delegate.grantedByUserId) {
+      throw new DomainError('forbidden', 'the user who granted publishing no longer exists', {
+        reason: 'grantor_missing',
+      });
+    }
+    if (post.headRevisionId !== input.revisionId) throw staleBase(post.headRevisionId);
+    if (post.status !== 'draft' && post.status !== 'awaiting_approval') {
+      throw new DomainError('invalid_state', `cannot publish from ${post.status}`);
+    }
+    if (post.publishedRevisionId === input.revisionId) {
+      throw new DomainError('invalid_state', 'revision is already published');
+    }
+    const settings = await repo.getInstanceSettings();
+    const now = clock.now();
+    const scheduledAt = new Date(now.getTime() + settings.publishGraceMinutes * 60_000);
+    const revision = await this.#applyChangeMeta(input.revisionId, input);
+    const approval = await repo.insertApproval({
+      blogId: blog.id,
+      revisionId: revision.id,
+      approvedBy: delegate.grantedByUserId,
+    });
+    const updated = await repo.updatePost(
+      post.id,
+      { status: 'scheduled', scheduledAt },
+      { headRevisionId: revision.id, status: ['draft', 'awaiting_approval'] },
+    );
+    if (!updated) {
+      await repo.invalidateApprovals(post.id, now);
+      throw new DomainError('conflict', 'post changed concurrently', { reason: 'approval_stale' });
+    }
+    await audit(this.#ctx, null, {
+      blogId: blog.id,
+      action: 'post.delegated_publish',
+      targetType: 'post',
+      targetId: post.id,
+      revisionId: revision.id,
+      revisionHash: revision.contentHash,
+      ...delegateAudit(delegate),
+      metadata: {
+        orgActorUri: delegate.orgActorUri,
+        scheduledAt: scheduledAt.toISOString(),
+        approvalId: approval.id,
+      },
+    });
+    return {
+      approval,
+      ...(await this.#dispatchPublish(updated, revision.id, scheduledAt, now, { agent: true })),
+    };
   }
 
   /**
@@ -695,21 +871,17 @@ export class PostService {
   }
 
   async #insertRevision(
-    principal: Principal,
+    author: RevisionAuthor,
     post: PostRecord,
     parent: RevisionRecord | null,
     content: DraftContent,
-    assistedBy?: string | null,
   ): Promise<RevisionRecord> {
     return this.#ctx.repo.insertRevision({
       blogId: post.blogId,
       postId: post.id,
       number: (parent?.number ?? 0) + 1,
       parentId: parent?.id ?? null,
-      authorKind: principal.via === 'agent' ? 'agent' : 'human',
-      authorUserId: principal.userId,
-      // A human applying an agent's suggestion keeps the agent recorded for AI-involvement display.
-      agentClientId: agentClientIdOf(principal) ?? assistedBy ?? null,
+      ...author,
       title: content.title,
       bodyMd: content.bodyMd,
       frontmatterJson: content.frontmatter ?? null,
@@ -719,6 +891,22 @@ export class PostService {
     });
   }
 }
+
+type RevisionAuthor = Pick<
+  RevisionRecord,
+  'authorKind' | 'authorUserId' | 'agentClientId' | 'authorActorUri'
+>;
+
+// A human applying an agent's suggestion keeps the agent recorded for AI-involvement display.
+const authorOf = (principal: Principal, assistedBy?: string | null): RevisionAuthor => ({
+  authorKind: principal.via === 'agent' ? 'agent' : 'human',
+  authorUserId: principal.userId,
+  agentClientId: agentClientIdOf(principal) ?? assistedBy ?? null,
+  authorActorUri: null,
+});
+
+const delegateAudit = (delegate: DelegateActor | undefined) =>
+  delegate ? { actorUserId: null, actorUri: delegate.actorUri, grantId: delegate.grantId } : {};
 
 function staleBase(headRevisionId: Id | null): DomainError {
   return new DomainError('conflict', 'base revision is not the current head', {

@@ -54,22 +54,35 @@ export function UserAdmin({ viewerId }: { viewerId: string }) {
   const [pendingCount, setPendingCount] = useState(0);
   const [status, setStatus] = useState<Status>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const query = filter === 'all' ? '' : `?status=${filter}`;
-      const res = await adminCall<{ users: UserJson[]; pendingCount: number }>(
-        `/api/admin/users${query}`,
-      );
-      setUsers(res.users);
-      setPendingCount(res.pendingCount);
-    } catch (error) {
-      setStatus({ kind: 'error', text: (error as Error).message });
-    }
+  const fetchUsers = useCallback(() => {
+    const query = filter === 'all' ? '' : `?status=${filter}`;
+    return adminCall<{ users: UserJson[]; pendingCount: number }>(`/api/admin/users${query}`);
   }, [filter]);
 
+  const show = (res: { users: UserJson[]; pendingCount: number }) => {
+    setUsers(res.users);
+    setPendingCount(res.pendingCount);
+  };
+  const fail = (error: unknown) => setStatus({ kind: 'error', text: (error as Error).message });
+
+  const load = () => fetchUsers().then(show, fail);
+
   useEffect(() => {
-    void load();
-  }, [load]);
+    let current = true;
+    fetchUsers().then(
+      (res) => {
+        if (!current) return;
+        setUsers(res.users);
+        setPendingCount(res.pendingCount);
+      },
+      (error: unknown) => {
+        if (current) setStatus({ kind: 'error', text: (error as Error).message });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [fetchUsers]);
 
   const act = async (label: string, run: () => Promise<unknown>) => {
     try {
@@ -220,23 +233,34 @@ export function UserAdmin({ viewerId }: { viewerId: string }) {
   );
 }
 
+const fetchInvites = () => adminCall<{ invites: InviteJson[] }>('/api/admin/invites');
+
 function InvitePanel() {
   const [invites, setInvites] = useState<InviteJson[] | null>(null);
   const [created, setCreated] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      setInvites((await adminCall<{ invites: InviteJson[] }>('/api/admin/invites')).invites);
-    } catch (error) {
-      setStatus({ kind: 'error', text: (error as Error).message });
-    }
-  }, []);
+  const load = () =>
+    fetchInvites().then(
+      (res) => setInvites(res.invites),
+      (error: unknown) => setStatus({ kind: 'error', text: (error as Error).message }),
+    );
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let current = true;
+    fetchInvites().then(
+      (res) => {
+        if (current) setInvites(res.invites);
+      },
+      (error: unknown) => {
+        if (current) setStatus({ kind: 'error', text: (error as Error).message });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
 
   const create = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();

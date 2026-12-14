@@ -20,6 +20,7 @@ import { buildCreate, buildDelete, buildUpdate, loadPublishedPost } from './obje
 import { isBlocked, recipientOf, saveRemoteActor } from './remote.ts';
 import { PLUGIN_VERSION, type ApSettings } from './settings.ts';
 import { ApStore, type FollowerWithActor } from './store.ts';
+import { SyndicationService } from './syndication-service.ts';
 import type { ApData } from './types.ts';
 
 interface ApEnv {
@@ -40,6 +41,7 @@ const toRemoteRecord = (row: FollowerWithActor): RemoteActorRecord => ({
   host: row.host,
   type: row.type,
   displayName: row.displayName,
+  url: row.url,
   inboxUrl: row.inboxUrl,
   sharedInboxUrl: row.sharedInboxUrl,
   softwareName: row.softwareName,
@@ -54,6 +56,7 @@ export class ApRuntime {
   /** Local development only: talk to private addresses and plain http peers. */
   readonly allowPrivateAddress: boolean;
   readonly #queue: WorkersMessageQueue | null;
+  #syndication: SyndicationService | null = null;
 
   constructor(
     plugin: PluginContext<ApSettings>,
@@ -73,6 +76,12 @@ export class ApRuntime {
 
   get store(): ApStore {
     return this.data.store;
+  }
+
+  /** Cross-server org publishing and delegated editing (design §7.1 - §7.3). */
+  get syndication(): SyndicationService {
+    this.#syndication ??= new SyndicationService(this);
+    return this.#syndication;
   }
 
   /** Context for work outside a request (hooks, jobs); needs the canonical origin. */
@@ -126,9 +135,13 @@ export class ApRuntime {
     const entry = await loadPublishedPost(this.data, postId);
     if (!entry) return 'nothing';
     const c = this.context();
-    await c.sendActivity({ identifier: entry.actor.id }, 'followers', await buildUpdate(c, entry), {
+    const update = await buildUpdate(c, entry);
+    await c.sendActivity({ identifier: entry.actor.id }, 'followers', update, {
       preferSharedInbox: true,
     });
+    // Orgs that list the post (or still decide on it) keep their copy current (design §7.1).
+    const orgs = await this.syndication.placementRecipients(postId, ['pending', 'accepted']);
+    if (orgs.length > 0) await c.sendActivity({ identifier: entry.actor.id }, orgs, update);
     return 'sent';
   }
 
@@ -136,12 +149,14 @@ export class ApRuntime {
     await this.store.clearPendingUpdate(post.id);
     const c = this.context();
     const at = this.plugin.services.context.clock.now();
-    await c.sendActivity(
-      { identifier: post.ownerActorId },
-      'followers',
-      buildDelete(c, post.id, post.ownerActorId, at),
-      { preferSharedInbox: true },
-    );
+    const del = buildDelete(c, post.id, post.ownerActorId, at);
+    await c.sendActivity({ identifier: post.ownerActorId }, 'followers', del, {
+      preferSharedInbox: true,
+    });
+    // Orgs that list the post take it down with the original.
+    const orgs = await this.syndication.placementRecipients(post.id, ['pending', 'accepted']);
+    if (orgs.length > 0) await c.sendActivity({ identifier: post.ownerActorId }, orgs, del);
+    await this.syndication.closePlacements(post.id);
   }
 
   // ---- followers of local actors ----
@@ -264,6 +279,13 @@ export class ApRuntime {
           createdAt: new Date(row.createdAt),
         })),
       countFollowers: (actorId) => this.store.countFollowers(actorId),
+      listSyndicatedArticles: (orgActorId, options) =>
+        this.syndication.listedArticles(orgActorId, options?.limit),
+      getSyndicatedArticle: (orgActorId, id) => this.syndication.listedArticle(orgActorId, id),
+      countReactions: async (postId) => {
+        const counts = await this.store.countReactions(postId);
+        return { likes: counts.like, announces: counts.announce };
+      },
     };
   }
 

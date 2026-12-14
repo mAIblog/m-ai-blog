@@ -43,4 +43,67 @@ export const migrations: PluginMigration[] = [
       )`,
     ],
   },
+  {
+    // Cross-server org publishing and delegated editing (design §7.1 - §7.3).
+    id: '0002_syndication',
+    statements: [
+      // Author side: a local post offered to / listed by a remote org.
+      `CREATE TABLE ap_placements (
+        id TEXT PRIMARY KEY NOT NULL,
+        post_id TEXT NOT NULL,
+        actor_id TEXT NOT NULL,
+        remote_actor_id TEXT NOT NULL,
+        org_uri TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        offered_by_user_id TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+      'CREATE UNIQUE INDEX ap_placements_post_org_unique ON ap_placements (post_id, org_uri)',
+      // Org side: an article a remote author offered to a local org, and its copy.
+      `CREATE TABLE ap_submissions (
+        id TEXT PRIMARY KEY NOT NULL,
+        org_actor_id TEXT NOT NULL,
+        remote_actor_id TEXT NOT NULL,
+        offer_uri TEXT NOT NULL,
+        object_uri TEXT NOT NULL,
+        author_uri TEXT NOT NULL,
+        url TEXT,
+        title TEXT,
+        summary TEXT,
+        content_html TEXT,
+        published_at INTEGER,
+        object_updated_at INTEGER,
+        status TEXT NOT NULL DEFAULT 'pending',
+        decided_by_user_id TEXT,
+        decided_at INTEGER,
+        created_at INTEGER NOT NULL
+      )`,
+      'CREATE UNIQUE INDEX ap_submissions_org_object_unique ON ap_submissions (org_actor_id, object_uri)',
+      'CREATE INDEX ap_submissions_object_idx ON ap_submissions (object_uri)',
+      // Org side: edit grants received from remote authors (the author's server is the authority).
+      `CREATE TABLE ap_remote_grants (
+        id TEXT PRIMARY KEY NOT NULL,
+        grant_uri TEXT NOT NULL UNIQUE,
+        offer_uri TEXT NOT NULL,
+        org_actor_id TEXT NOT NULL,
+        grantor_uri TEXT NOT NULL,
+        api_url TEXT NOT NULL,
+        post_url TEXT,
+        title TEXT,
+        operations_json TEXT NOT NULL,
+        allowed_members_json TEXT,
+        expires_at INTEGER NOT NULL,
+        revoked_at INTEGER,
+        created_at INTEGER NOT NULL
+      )`,
+      'CREATE INDEX ap_remote_grants_org_idx ON ap_remote_grants (org_actor_id)',
+      // Author side: members of grantee orgs, cached for a short time (design §7.3).
+      `CREATE TABLE ap_member_cache (
+        org_uri TEXT PRIMARY KEY NOT NULL,
+        members_json TEXT NOT NULL,
+        fetched_at INTEGER NOT NULL
+      )`,
+    ],
+  },
 ];

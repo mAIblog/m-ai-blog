@@ -17,6 +17,8 @@ export interface RemoteActorView {
   handle: string | null;
   host: string;
   displayName: string | null;
+  /** Profile page to link to (the actor's `url`, or its URI when it has none). */
+  url: string;
   type: string | null;
   softwareName: string | null;
   /** The remote server runs the same software (NodeInfo). */
@@ -103,6 +105,7 @@ export const toRemoteActorView = (actor: RemoteActorRecord): RemoteActorView => 
   handle: actor.handle,
   host: actor.host,
   displayName: actor.displayName,
+  url: actor.url ?? actor.uri,
   type: actor.type,
   softwareName: actor.softwareName,
   sameSoftware: actor.softwareName === SOFTWARE_NAME,

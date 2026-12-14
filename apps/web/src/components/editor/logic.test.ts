@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
+import { singleSuggestion } from './remote-edit.ts';
 import { initialSaveState, saveLabel, saveReducer, shouldAutosave } from './autosave.ts';
 import { buildDiffRows, collapseRows, diffStats, diffTitle } from './diff-lines.ts';
 import { effectiveNote, inheritedLevel, levelOptions, parseLevelValue } from './display-options.ts';
@@ -150,5 +151,38 @@ describe('format helpers', () => {
   it('labels the author kind', () => {
     expect(authorLabel({ authorKind: 'agent', agentClientId: 'claude' })).toBe('AI (claude)');
     expect(authorLabel({ authorKind: 'human', agentClientId: null })).toBe('人間');
+  });
+});
+
+describe('singleSuggestion', () => {
+  const apply = (before: string, after: string) => {
+    const s = singleSuggestion(before, after);
+    return s ? before.slice(0, s.rangeStart) + s.replacement + before.slice(s.rangeEnd) : before;
+  };
+
+  it('is null without a change', () => {
+    expect(singleSuggestion('same', 'same')).toBeNull();
+  });
+
+  it('covers only what changed', () => {
+    expect(singleSuggestion('one two three', 'one 2 three')).toEqual({
+      rangeStart: 4,
+      rangeEnd: 7,
+      replacement: '2',
+    });
+  });
+
+  it('round-trips insertions, deletions and repeated text', () => {
+    for (const [before, after] of [
+      ['abc', 'abXc'],
+      ['abXc', 'abc'],
+      ['aaa', 'aaaa'],
+      ['aaaa', 'aa'],
+      ['', 'new'],
+      ['old', ''],
+      ['abab', 'ab'],
+    ] as const) {
+      expect(apply(before, after)).toBe(after);
+    }
   });
 });

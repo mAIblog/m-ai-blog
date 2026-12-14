@@ -15,30 +15,32 @@ import {
   isActor,
   Like,
   Note,
+  Offer,
   Reject,
   Undo,
   Update,
   type Actor,
   type Object as ApObject,
 } from '@fedify/vocab';
+export { isOwnObject } from './content.ts';
 import { approversOf, SOFTWARE_NAME } from '@m-ai-blog/core';
-import { sanitizeHtml } from '@m-ai-blog/markdown';
+import { contentOf, fetchAnnounced, isOwnObject } from './content.ts';
 import { buildActor, buildArticle, buildCreate, loadPublishedPost } from './objects.ts';
 import { isBlocked, saveRemoteActor } from './remote.ts';
+import {
+  handleOffer,
+  handleOfferDecision,
+  handleUndoAnnounce,
+  handleUndoOffer,
+  refreshSubmissions,
+  removeSubmissions,
+} from './syndication.ts';
 import { PLUGIN_VERSION } from './settings.ts';
 import type { KeyKind } from './store.ts';
 import { repoOf, type ApData } from './types.ts';
 
 export const FOLLOW_PATH = '/ap/follows/';
 const OUTBOX_LIMIT = 50;
-const MAX_CONTENT_CHARS = 200_000;
-
-const stripTags = (html: string): string =>
-  html
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
 /** Follow activity ids of this instance are `<origin>/ap/follows/<follow id>`. */
 export function followIdFromUri(c: { canonicalOrigin: string }, uri: URL | null): string | null {
   if (!uri || uri.origin !== c.canonicalOrigin || !uri.pathname.startsWith(FOLLOW_PATH)) {
@@ -67,56 +69,6 @@ async function ensureKeys(data: ApData, actorId: string) {
     stored = await data.store.getKeys(actorId);
   }
   return stored;
-}
-
-/**
- * An object may be stored on behalf of `actor` only when that actor is its sole author
- * and the object lives on the actor's own server. Neither check alone is enough: servers
- * host many accounts, and attributedTo is just a claim inside the payload.
- */
-export function isOwnObject(object: ApObject, actor: URL): boolean {
-  if (!object.id || object.id.origin !== actor.origin) return false;
-  const authors = object.attributionIds;
-  return authors.length > 0 && authors.every((author) => author.href === actor.href);
-}
-
-/**
- * The object of an Announce, fetched from where it lives: what the announcing actor
- * embedded is not trusted. It must have exactly one author, on the same server as the
- * object, and neither the object nor its author may be blocked (a boost is not a way
- * around the block list).
- */
-async function fetchAnnounced(
-  c: InboxContext<ApData>,
-  objectId: URL,
-): Promise<{ object: Article | Note; author: URL } | null> {
-  if (await isBlocked(c.data, objectId)) return null;
-  let object: ApObject | null;
-  try {
-    object = await c.lookupObject(objectId);
-  } catch {
-    return null;
-  }
-  if (!(object instanceof Article || object instanceof Note)) return null;
-  if (object.id?.href !== objectId.href) return null;
-  const [author, ...others] = object.attributionIds;
-  if (!author || others.length > 0 || author.origin !== objectId.origin) return null;
-  if (await isBlocked(c.data, author)) return null;
-  return { object, author };
-}
-
-function contentOf(object: ApObject, objectId: URL) {
-  const html = (object.content?.toString() ?? '').slice(0, MAX_CONTENT_CHARS);
-  const summary = object.summary ? stripTags(object.summary.toString()).slice(0, 500) : null;
-  const link = object.url instanceof URL ? object.url : (object.url?.href ?? null);
-  return {
-    url: link && /^https?:$/.test(link.protocol) ? link.href : objectId.href,
-    title: object.name ? stripTags(object.name.toString()).slice(0, 300) : null,
-    summary: summary || null,
-    // Remote HTML is never trusted: sanitize before it is stored.
-    contentHtml: html ? sanitizeHtml(html).html : null,
-    publishedAt: object.published ? new Date(object.published.epochMilliseconds) : null,
-  };
 }
 
 /**
@@ -344,16 +296,25 @@ export function registerFederation(federation: Federatable<ApData>): void {
         if (remote) {
           await c.data.store.deleteFollowerByPair(target.identifier, remote.id, object.id?.href);
         }
+      } else if (object instanceof Offer) {
+        // An author takes a listing request or an edit grant back.
+        if (object.actorId?.href === undo.actorId.href) {
+          await handleUndoOffer(c, undo.actorId, object);
+        }
       } else if ((object instanceof Like || object instanceof Announce) && object.id) {
         await c.data.store.removeReactionByActivity(object.id.href, undo.actorId.href);
         if (object instanceof Announce && object.objectId) {
           // The boost also leaves the timelines it was shown in (the booster's rows only).
           const remote = await repo.findRemoteActorByUri(undo.actorId.href);
           if (remote) await repo.deleteBoostedInboxItems(object.objectId.href, remote.id);
+          // An org that listed a local post took it down.
+          await handleUndoAnnounce(c, undo.actorId, object);
         }
       }
     })
     .on(Accept, async (c, accept) => {
+      // An org accepted an article offered from here (design §7.1).
+      if (await handleOfferDecision(c, accept)) return;
       // A remote actor accepted a Follow sent from here.
       const followId = followIdFromUri(c, accept.objectId);
       if (!followId || !accept.actorId) return;
@@ -365,6 +326,7 @@ export function registerFederation(federation: Federatable<ApData>): void {
       await repo.updateFollow(follow.id, { status: 'accepted' });
     })
     .on(Reject, async (c, reject) => {
+      if (await handleOfferDecision(c, reject)) return;
       const followId = followIdFromUri(c, reject.objectId);
       if (!followId || !reject.actorId) return;
       const repo = repoOf(c.data);
@@ -373,6 +335,9 @@ export function registerFederation(federation: Federatable<ApData>): void {
       const remote = await repo.getRemoteActor(follow.remoteActorId);
       if (remote?.uri !== reject.actorId.href) return;
       await repo.deleteFollow(follow.id);
+    })
+    .on(Offer, async (c, offer) => {
+      await handleOffer(c, offer);
     })
     .on(Create, async (c, create) => {
       if (!create.actorId || (await isBlocked(c.data, create.actorId))) return;
@@ -387,6 +352,7 @@ export function registerFederation(federation: Federatable<ApData>): void {
       if (object instanceof Article || object instanceof Note) {
         if (!isOwnObject(object, update.actorId)) return;
         await storeAuthored(c, update.actorId, object, 'Update');
+        await refreshSubmissions(c, update.actorId, object, update);
       } else if (isActor(object) && object.id?.href === update.actorId.href) {
         // Profile change of an actor we already know.
         if (await repoOf(c.data).findRemoteActorByUri(object.id.href)) {
@@ -409,6 +375,7 @@ export function registerFederation(federation: Federatable<ApData>): void {
       // those of another account on the same server.
       if (objectId.origin !== del.actorId.origin) return;
       await repo.deleteInboxItemsByAuthor(objectId.href, del.actorId.href);
+      await removeSubmissions(c, objectId.href, del.actorId.href);
     })
     .on(Announce, async (c, announce) => {
       if (!announce.actorId || !announce.objectId) return;
@@ -427,7 +394,26 @@ export function registerFederation(federation: Federatable<ApData>): void {
       const remote = await repoOf(c.data).findRemoteActorByUri(announce.actorId.href);
       if (!remote) return;
       const original = await fetchAnnounced(c, announce.objectId);
-      if (original) await storeBoosted(c, announce.actorId, original);
+      if (original) {
+        await storeBoosted(c, announce.actorId, original);
+        return;
+      }
+      // FEP-1b12: a group forwards an Update of something it boosted. The embedded
+      // activity only names the object; the content comes from the object's own server.
+      const inner = await announce.getObject({
+        documentLoader: c.documentLoader,
+        contextLoader: c.contextLoader,
+        crossOrigin: 'trust',
+        suppressError: true,
+      });
+      if (!(inner instanceof Update) || !inner.objectId) return;
+      const revised = await fetchAnnounced(c, inner.objectId);
+      if (!revised?.object.id) return;
+      await repoOf(c.data).updateInboxItemsByAuthor(
+        revised.object.id.href,
+        revised.author.href,
+        contentOf(revised.object, revised.object.id),
+      );
     })
     .on(Like, async (c, like) => {
       if (!like.actorId || !like.objectId) return;

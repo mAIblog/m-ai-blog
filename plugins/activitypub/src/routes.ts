@@ -5,6 +5,7 @@ import type { PluginContext, PluginRequestEnv } from '@m-ai-blog/plugin-sdk';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { buildActor, buildArticle } from './objects.ts';
+import { registerSyndicationRoutes } from './routes-syndication.ts';
 import { getApRuntime } from './runtime.ts';
 import { PLUGIN_NAME, type ApSettings } from './settings.ts';
 
@@ -124,6 +125,8 @@ export async function createRoutes(plugin: PluginContext<ApSettings>) {
     }
     return c.json(await runtime.store.countReactions(post.id));
   });
+
+  registerSyndicationRoutes(app, runtime, sessionOf);
 
   // ---- content negotiation: /@handle and /@handle/slug as ActivityPub objects ----
   const negotiated = async (c: Context<Env>) => {

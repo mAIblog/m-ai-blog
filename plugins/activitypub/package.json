@@ -11,6 +11,7 @@
     "@fedify/fedify": "2.4.6",
     "@fedify/hono": "2.4.6",
     "@fedify/vocab": "2.4.6",
+    "@fedify/vocab-runtime": "2.4.6",
     "@m-ai-blog/core": "workspace:*",
     "@m-ai-blog/markdown": "workspace:*",
     "@m-ai-blog/plugin-sdk": "workspace:*",

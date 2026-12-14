@@ -1,5 +1,6 @@
 export * from './admin/index.ts';
 export * from './agent/index.ts';
+export * from './delegation/index.ts';
 export * from './domain.ts';
 export * from './errors.ts';
 export * from './feed.ts';

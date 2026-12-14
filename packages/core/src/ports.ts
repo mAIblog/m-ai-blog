@@ -72,6 +72,22 @@ export interface RemoteFollower {
   createdAt: Date;
 }
 
+/** A copy of a remote article that a local org lists; the original stays canonical. */
+export interface SyndicatedArticle {
+  id: string;
+  objectUri: string;
+  /** The article's page on its author's server (rel=canonical). */
+  url: string;
+  title: string | null;
+  summary: string | null;
+  /** Remote HTML; sanitized when stored, sanitize again before rendering. */
+  contentHtml: string | null;
+  publishedAt: Date | null;
+  updatedAt: Date | null;
+  listedAt: Date;
+  author: { uri: string; name: string; handle: string | null; host: string; url: string };
+}
+
 /**
  * Federation (remote follows). Provided by a plugin (ActivityPub); null when no plugin
  * provides it, in which case only same-instance follows work.
@@ -92,6 +108,14 @@ export interface FederationPort {
   }): Promise<void>;
   listFollowers(actorId: string, options?: { limit?: number }): Promise<RemoteFollower[]>;
   countFollowers(actorId: string): Promise<number>;
+  /** Remote articles a local org re-publishes (design §7.1), newest first. */
+  listSyndicatedArticles(
+    orgActorId: string,
+    options?: { limit?: number },
+  ): Promise<SyndicatedArticle[]>;
+  getSyndicatedArticle(orgActorId: string, id: string): Promise<SyndicatedArticle | null>;
+  /** Likes and boosts a published local post received from remote actors. */
+  countReactions(postId: string): Promise<{ likes: number; announces: number }>;
 }
 
 export interface Clock {

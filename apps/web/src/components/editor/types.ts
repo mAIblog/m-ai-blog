@@ -51,6 +51,8 @@ export interface RevisionJson {
   parentId: string | null;
   authorKind: 'human' | 'agent';
   authorUserId: string | null;
+  /** Member of a remote org who wrote the revision through a delegated edit. */
+  authorActorUri?: string | null;
   agentClientId: string | null;
   title: string;
   bodyMd: string;

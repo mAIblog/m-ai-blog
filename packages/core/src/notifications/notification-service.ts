@@ -42,8 +42,10 @@ export class NotificationService {
       (id) => input.includeActor || id !== actor,
     );
     if (recipients.length === 0) return [];
+    const createdAt = this.#ctx.clock.now();
     const rows: NewNotification[] = recipients.map((userId) => ({
       userId,
+      createdAt,
       kind: input.kind,
       actorUserId: actor,
       blogId: input.blogId ?? null,

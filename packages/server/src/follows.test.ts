@@ -60,6 +60,7 @@ function fakeFederation(): FederationPort & { sent: string[] } {
         host: 'remote.example',
         type: 'Person',
         displayName: `Carol (${query})`,
+        url: 'https://remote.example/@carol',
         inboxUrl: 'https://remote.example/users/carol/inbox',
         sharedInboxUrl: null,
         softwareName: 'maiblog',
@@ -78,6 +79,15 @@ function fakeFederation(): FederationPort & { sent: string[] } {
     },
     async countFollowers() {
       return 2;
+    },
+    async listSyndicatedArticles() {
+      return [];
+    },
+    async getSyndicatedArticle() {
+      return null;
+    },
+    async countReactions() {
+      return { likes: 0, announces: 0 };
     },
   };
 }

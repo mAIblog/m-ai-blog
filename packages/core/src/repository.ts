@@ -14,6 +14,7 @@ import type { MembershipRepository, UserStatus } from './admin/repository.ts';
 import type { NotificationRepository } from './notifications/repository.ts';
 import type { SiteRepository } from './site/repository.ts';
 import type { FollowRepository } from './follow/repository.ts';
+import type { EditGrantRepository } from './delegation/repository.ts';
 
 // Persistence port for the service layer. packages/db implements it with Drizzle.
 
@@ -89,6 +90,8 @@ export interface RevisionRecord {
   parentId: Id | null;
   authorKind: AuthorKind;
   authorUserId: Id | null;
+  /** Remote member who wrote the revision through a delegated edit (design §7.2). */
+  authorActorUri: string | null;
   agentClientId: string | null;
   title: string;
   bodyMd: string;
@@ -176,7 +179,11 @@ export interface UploadTokenRecord {
 export interface AuditEntry {
   blogId: Id | null;
   actorUserId: Id | null;
+  /** Remote actor that signed a delegated request. */
+  actorUri?: string | null;
   agentClientId?: string | null;
+  /** Edit grant the action was authorized by. */
+  grantId?: Id | null;
   action: string;
   targetType?: string | null;
   targetId?: string | null;
@@ -231,7 +238,12 @@ export type RevisionPatch = Partial<
 >;
 
 export interface Repository
-  extends SiteRepository, NotificationRepository, MembershipRepository, FollowRepository {
+  extends
+    SiteRepository,
+    NotificationRepository,
+    MembershipRepository,
+    FollowRepository,
+    EditGrantRepository {
   getInstanceSettings(): Promise<InstanceSettingsRecord>;
   updateInstanceSettings(patch: Partial<InstanceSettingsRecord>): Promise<InstanceSettingsRecord>;
 

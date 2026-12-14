@@ -19,6 +19,7 @@ const remoteActorColumns = {
   host: remoteActors.host,
   type: remoteActors.type,
   displayName: remoteActors.displayName,
+  url: remoteActors.url,
   inboxUrl: remoteActors.inboxUrl,
   sharedInboxUrl: remoteActors.sharedInboxUrl,
   softwareName: remoteActors.softwareName,
@@ -158,6 +159,7 @@ export function createFollowRepository(db: AnyDatabase): FollowRepository {
             host: input.host,
             type: input.type,
             displayName: input.displayName,
+            url: input.url,
             inboxUrl: input.inboxUrl,
             sharedInboxUrl: input.sharedInboxUrl,
             // Keep what an earlier NodeInfo lookup found when this one has no answer.

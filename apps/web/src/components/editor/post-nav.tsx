@@ -1,17 +1,21 @@
 'use client';
 
 import { Link } from 'waku';
+import { useFederation } from './federation-context.ts';
 import { publicPostPath } from './format.ts';
 import type { PostJson } from './types.ts';
 import { StatusBadge } from './ui.tsx';
 
-export type PostTab = 'edit' | 'review' | 'revisions';
+export type PostTab = 'edit' | 'review' | 'revisions' | 'syndication';
 
 const TABS: Array<{ tab: PostTab; label: string; suffix: string }> = [
   { tab: 'edit', label: '編集', suffix: '' },
   { tab: 'review', label: 'レビュー・承認', suffix: '/review' },
   { tab: 'revisions', label: 'リビジョン', suffix: '/revisions' },
 ];
+
+// Cross-server publishing and delegated editing; only on instances that federate.
+const FEDERATION_TAB = { tab: 'syndication', label: '連携・委任', suffix: '/syndication' } as const;
 
 export function PostNav({
   post,
@@ -22,6 +26,7 @@ export function PostNav({
   current: PostTab;
   handle?: string | null;
 }) {
+  const tabs = useFederation() ? [...TABS, FEDERATION_TAB] : TABS;
   return (
     <div className="dash-form" style={{ gap: '0.5rem' }}>
       <div className="dash-row">
@@ -36,7 +41,7 @@ export function PostNav({
         )}
       </div>
       <nav className="dash-tabs" aria-label="記事">
-        {TABS.map(({ tab, label, suffix }) => (
+        {tabs.map(({ tab, label, suffix }) => (
           <Link
             key={tab}
             to={`/dashboard/posts/${post.id}${suffix}`}

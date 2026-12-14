@@ -71,6 +71,13 @@
       "when": 1797266893480,
       "tag": "0009_inbox_item_author_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797267574926,
+      "tag": "0010_delegation_and_actor_url",
+      "breakpoints": true
     }
   ]
 }

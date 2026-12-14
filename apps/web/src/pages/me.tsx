@@ -13,7 +13,7 @@ const remoteHandle = (actor: RemoteActorView) =>
 function RemoteActor({ actor }: { actor: RemoteActorView }) {
   return (
     <>
-      <a href={actor.uri} rel="noopener noreferrer nofollow">
+      <a href={actor.url} rel="noopener noreferrer nofollow">
         {actor.displayName ?? actor.handle ?? actor.host}
       </a>{' '}
       <span className="muted small">{remoteHandle(actor)}</span>

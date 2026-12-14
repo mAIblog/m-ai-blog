@@ -17,9 +17,17 @@ export default async function BlogPage({ handle }: { handle: string }) {
     orNull(() => services.site.getBlogAppearance(profile.blog.id)),
     getViewer(),
   ]);
-  const [followState, ownActor] = await Promise.all([
+  const { federation } = services.context;
+  const [followState, ownActor, syndicated] = await Promise.all([
     services.follows.followState(viewer?.userId ?? null, profile.blog.id),
     viewer ? services.context.repo.findActorByUserId(viewer.userId) : null,
+    // Remote articles the org lists (design §7.1); shown on the first page.
+    federation && profile.actor.kind === 'org' && page === 1
+      ? orNull(async () => {
+          const blog = await services.context.repo.getBlog(profile.blog.id);
+          return blog ? federation.listSyndicatedArticles(blog.actorId, { limit: 50 }) : [];
+        })
+      : null,
   ]);
   // Nobody follows their own blog: show the follower count only.
   const ownBlog = ownActor?.handle === profile.actor.handle;
@@ -86,6 +94,30 @@ export default async function BlogPage({ handle }: { handle: string }) {
           publishedAt: p.publishedAt,
         }))}
       />
+      {syndicated && syndicated.length > 0 && (
+        <section className="syndicated" aria-labelledby="syndicated-title">
+          <h2 id="syndicated-title" className="section-title">
+            ほかのサーバーから掲載
+          </h2>
+          <PostList
+            empty=""
+            items={syndicated.map((article) => ({
+              id: article.id,
+              href: `${base}/remote/${article.id}`,
+              title: article.title ?? '(無題)',
+              excerpt: article.summary,
+              publishedAt: article.publishedAt,
+              remoteAuthor: {
+                name: article.author.name,
+                address: article.author.handle
+                  ? `@${article.author.handle}@${article.author.host}`
+                  : article.author.host,
+                url: article.author.url,
+              },
+            }))}
+          />
+        </section>
+      )}
       <nav className="pager" aria-label="ページ">
         {page > 1 && <a href={page === 2 ? base : `${base}?page=${page - 1}`}>← 新しい記事</a>}
         {profile.posts.length === PAGE_SIZE_DEFAULT && (

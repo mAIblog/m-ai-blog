@@ -127,8 +127,8 @@ export interface PluginDefinition<Schema extends z.ZodType = z.ZodType> {
   routes?: PluginRoutes<z.output<Schema>>;
   /** SQL for the plugin's own tables. */
   migrations?: PluginMigration[];
-  /** Extra MCP tools (core AgentToolRegistry). */
-  mcpTools?: AnyAgentTool[];
+  /** Extra MCP tools (core AgentToolRegistry); a function when they need the plugin context. */
+  mcpTools?: AnyAgentTool[] | ((ctx: PluginContext<z.output<Schema>>) => AnyAgentTool[]);
   /** markdown-it plugins applied after the built-in ones. */
   markdown?: MarkdownPlugin[];
   adminPanels?: AdminPanel[];

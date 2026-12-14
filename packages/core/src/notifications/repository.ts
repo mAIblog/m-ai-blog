@@ -25,7 +25,10 @@ export interface NotificationRecord {
   createdAt: Date;
 }
 
-export type NewNotification = Omit<NotificationRecord, 'id' | 'readAt' | 'createdAt'>;
+export type NewNotification = Omit<NotificationRecord, 'id' | 'readAt' | 'createdAt'> & {
+  /** The service clock's time; paging by `before` relies on it. */
+  createdAt?: Date;
+};
 
 export interface NotificationListQuery {
   userId: Id;

@@ -86,6 +86,74 @@ API だけで流す場合 (Cookie はインスタンスごとに別に持つ):
 | 集約時間の変更 | `PUT /api/instance/plugins/activitypub` `{settings:{updateDebounceSeconds:5}}` |
 | 承認制 / ブロック (ブログ単位) | `PUT /api/plugins/activitypub/blogs/:blogId/settings` `{manuallyApprovesFollowers,blocked}` |
 
+## Org への掲載と編集の委任 (design §7.1 - §7.3)
+
+フォローに加えて、サーバーをまたいだ「Org への掲載」と「編集の委任」を同じ 2 インスタンスで試せます。
+A (`localhost:3000`) が著者のサーバー、B (`localhost:3001`) が Org のサーバーです。
+
+### やり取りされるもの
+
+| 操作 | アクティビティ / リクエスト |
+| --- | --- |
+| A の著者が記事の掲載を申請 | `Offer{object: Article, target: Org}` (A → B の Org の inbox) |
+| B の編集者が掲載 / 見送り | `Accept{Offer}` + `Announce{object: Article, audience: Org}` (FEP-1b12) / `Reject{Offer}` |
+| A が記事を更新 / 削除 | `Update` / `Delete` を掲載先の Org にも配送。B は複製を更新し `Announce{Update}` をフォロワーへ、削除なら `Undo{Announce}` |
+| B が掲載を取り下げ / A が申請を取り下げ | `Undo{Announce}` / `Undo{Offer}` |
+| A の著者が編集を委任 / 取り消し | `Offer{object: <A>/ap/grants/<id>}` / `Undo{Offer}`。B は grant の文書 (`EditGrant`) を A から取得して保存 |
+| B のメンバーが委任で編集 | B のサーバーがメンバー本人の Actor 鍵で HTTP Signature を付け、A の `/api/federated/posts/:id` を呼ぶ |
+
+委任編集 API (A 側、`plugins/activitypub/src/routes-syndication.ts`):
+
+- `GET /api/federated/posts/:id` / `PUT …/draft` / `POST …/suggestions` / `POST …/review` / `POST …/publish`
+- ヘッダー `Mai-Org-Actor: <Org の Actor URI>` で、どの Org のメンバーとして来たかを名乗る。
+- 署名は draft-cavage (Fedify `verifyRequest`)。`(request-target)` `host` `date` `mai-org-actor`、本文があれば `digest`、
+  `If-Match` があればそれも署名対象に含まれていなければ 401。`Date` は ±5 分。
+- 書き込みは `If-Match: "<head の revision id>"` が必須 (無ければ 428、古ければ 409)。同じリクエストの再送は 409 になり、リビジョンは増えません。
+- 署名者が Org のメンバーかどうかは、B が公開する `<Org の Actor URI>/members` (OrderedCollection、同じソフトウェア同士の取り決め) で確かめます。
+  結果は `/admin/plugins` の「Org メンバー一覧のキャッシュ (秒)」(既定 300) だけ保持されるので、外されたメンバーは最長その時間だけ通ります。
+- 認可は `packages/core/src/delegation/authorize.ts` の純粋関数 `authorizeDelegatedEdit(grant, request)`。
+  拒否は 403 + `details.reason` (`grant_revoked` / `grant_expired` / `not_org_member` / `member_not_allowed` / `operation_not_granted` / `grant_mismatch`)。
+- 委任編集は A の承認フローに乗ります。`publish` を任されていなければレビュー依頼までです。
+- 監査ログ (`audit_log`) に、署名した Actor (`actor_uri`)、grant (`grant_id`)、リビジョン、Org (`metadata.orgActorUri`) が残ります。
+  リビジョンの作成者は B のメンバーの Actor (`revisions.author_actor_uri`) です。
+
+B から A の API を呼ぶ前には毎回、接続先が「grant を出した Actor と同じオリジンの `/api/federated/posts/<id>`」であること、
+https であること、公開アドレスであること (Fedify の `validatePublicUrl`) を確かめ、リダイレクトには従いません。
+`FEDERATION_ALLOW_PRIVATE_ADDRESS=true` のときだけ http とプライベートアドレスを許します (オリジンとパスの確認は残ります)。
+
+### 確認の流れ
+
+準備と起動は上と同じです (フォローは不要)。B の `bob` は個人ブログ (委任編集の署名に使う Actor) と Org を作っておきます。
+
+1. A の `alice` で記事を公開する。記事の「連携・委任」タブ (`/dashboard/posts/<id>/syndication`) で
+   `@team@localhost:3001` に掲載を申請する。
+2. B の `bob` のダッシュボードに通知が届く。Org のブログ →「ほかのサーバーとの連携」(`/dashboard/blogs/<blogId>/federation`) が承認画面。
+   「掲載する」を押すと A 側の表示が「掲載中」になり、A の記事ページにブースト数が出ます。
+3. B の `/@team` の「ほかのサーバーから掲載」に記事が並ぶ。複製ページ (`/@team/remote/<id>`) は `rel=canonical` が A の記事を指します。
+4. A で記事を更新して再公開すると (集約時間の後)、B の複製も新しい内容になります。A で公開を取り下げると B の掲載も消えます。
+5. A の「連携・委任」タブで `@team@localhost:3001` に「編集」を委任する。
+6. B の承認画面の「編集を任された記事」から委任編集画面 (`/dashboard/remote/<grantId>`) を開き、本文を変えて保存する。
+   A の「リビジョン」タブに新しい版が「委任: localhost:3001」付きで現れ、公開中の版はそのままです。
+   B から「レビューを依頼」すると A は承認待ちになります。
+7. A で委任を「取り消す」と、B からの次の保存は 403 (`grant_revoked`) になり、B の画面も「取り消し済み」になります。
+
+API だけで流す場合 (どれも `/api/plugins/activitypub` の下、Cookie のセッションが必要):
+
+| 側 | 操作 | リクエスト |
+| --- | --- | --- |
+| A | 申請 / 一覧 / 取り下げ | `POST /posts/:postId/placements` `{org}` / `GET /posts/:postId/syndication` / `DELETE /placements/:id` |
+| A | 委任 / 取り消し | `POST /posts/:postId/grants` `{org,operations,expiresInDays,allowedMembers?}` / `DELETE /grants/:id` |
+| B | 申請の一覧 / 掲載 / 見送り / 取り下げ | `GET /blogs/:blogId/submissions` / `POST /submissions/:id/accept` / `…/reject` / `DELETE /submissions/:id` |
+| B | 委任の一覧 / 記事を開く | `GET /remote-grants?blogId=` / `GET /remote-grants/:id` |
+| B | 保存 / 提案 / レビュー依頼 / 公開 | `PUT /remote-grants/:id/draft` `{baseRevisionId,title,bodyMd}` / `POST …/suggestions` / `…/review` / `…/publish` `{revisionId}` |
+| B | 委任を返上 | `DELETE /remote-grants/:id` |
+
+B 側の MCP ツール (Org のブログへのアクセスを許可した接続で使えます): `list_remote_grants` / `get_remote_post` / `update_remote_draft`。
+
+ポート 3000 / 3001 がふさがっているときは、ポートと `BETTER_AUTH_URL` をそろえて別の番号にすれば同じように動きます。
+ほかの作業が `pnpm build` で `dist/` を書き換えると起動中の `wrangler dev` が巻き込まれるので、
+その場合は `dist/server` と `dist/public` を別の場所に写して `wrangler dev -c <写し>/server/wrangler.json` で起動します。
+
 ## うまくいかないとき
 
 - フォローが「承認待ち」のまま: 相手側のログに `POST /users/<id>/inbox 202` と `QUEUE m-ai-blog-federation` が出ているか確認します。
@@ -99,6 +167,11 @@ API だけで流す場合 (Cookie はインスタンスごとに別に持つ):
 配送 (Create / 集約された Update / Delete)、inbox (Follow / Undo / Accept / Create / Update / Delete / Announce / Like)、
 なりすまし対策、ブロックリスト、WebFinger / NodeInfo / content negotiation を検証します。
 
+`plugins/activitypub/src/syndication.test.ts` は 1 プロセス内に 2 インスタンス (`http://a.test` と `http://b.test`) を立て、`fetch` をオリジンで振り分けて
+実際の Fedify 同士で、掲載 (Offer / Accept / Announce / Update / Delete / Undo) と委任編集 (署名、メンバー確認、grant、±5 分、If-Match、
+リプレイ、鍵ローテーション、取り消し後の 403、監査ログ、接続先の検証、MCP ツール) を通します。
+認可の純粋関数は `packages/core/src/delegation/authorize.test.ts`。
+
 ```sh
-pnpm exec vp test run plugins/activitypub
+pnpm exec vp test run plugins/activitypub packages/core/src/delegation
 ```

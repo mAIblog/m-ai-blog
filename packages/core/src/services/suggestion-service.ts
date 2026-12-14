@@ -11,7 +11,7 @@ import {
   loadBlog,
   requireSessionPrincipal,
 } from './permissions.ts';
-import type { PostService, PostWithRevision } from './post-service.ts';
+import type { DelegateActor, PostService, PostWithRevision } from './post-service.ts';
 
 export const MAX_SUGGESTIONS_PER_CALL = 50;
 const MAX_REPLACEMENT_LENGTH = 100_000;
@@ -46,6 +46,29 @@ export class SuggestionService {
     const { revision, post, blog } = await this.#loadRevision(revisionId);
     const access = await getBlogAccess(repo, blog, principal.userId);
     assertCanWritePost(access, post, principal);
+    return this.#insert({ revision, post, blog }, items, { principal });
+  }
+
+  /** Suggestions by a member of a remote org under an edit grant (design §7.2). */
+  async delegatedCreate(
+    delegate: DelegateActor,
+    revisionId: Id,
+    items: SuggestionInput[],
+  ): Promise<SuggestionRecord[]> {
+    if (items.length === 0 || items.length > MAX_SUGGESTIONS_PER_CALL) {
+      throw new DomainError('validation', `1..${MAX_SUGGESTIONS_PER_CALL} suggestions per call`);
+    }
+    return this.#insert(await this.#loadRevision(revisionId), items, { principal: null, delegate });
+  }
+
+  async #insert(
+    target: { revision: RevisionRecord; post: PostRecord; blog: BlogRecord },
+    items: SuggestionInput[],
+    by: { principal: Principal | null; delegate?: DelegateActor },
+  ): Promise<SuggestionRecord[]> {
+    const { repo } = this.#ctx;
+    const { revision, post, blog } = target;
+    const { principal, delegate } = by;
     const body = revision.bodyMd;
     const rows = items.map((item, index) => {
       const range =
@@ -77,20 +100,28 @@ export class SuggestionService {
         originalText,
         replacement: item.replacement,
         comment: item.comment ?? null,
-        authorKind: principal.via === 'agent' ? ('agent' as const) : ('human' as const),
-        authorUserId: principal.userId,
-        agentClientId: agentClientIdOf(principal),
+        authorKind: principal?.via === 'agent' ? ('agent' as const) : ('human' as const),
+        authorUserId: principal?.userId ?? null,
+        agentClientId: principal ? agentClientIdOf(principal) : null,
       };
     });
     const created = await repo.insertSuggestions(rows);
     await audit(this.#ctx, principal, {
       blogId: blog.id,
-      action: 'suggestion.create',
+      action: delegate ? 'suggestion.delegated_create' : 'suggestion.create',
       targetType: 'post',
       targetId: post.id,
       revisionId: revision.id,
       revisionHash: revision.contentHash,
-      metadata: { count: created.length },
+      ...(delegate && {
+        actorUserId: null,
+        actorUri: delegate.actorUri,
+        grantId: delegate.grantId,
+      }),
+      metadata: {
+        count: created.length,
+        ...(delegate && { orgActorUri: delegate.orgActorUri }),
+      },
     });
     return created;
   }

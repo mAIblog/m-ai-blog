@@ -213,6 +213,23 @@
   border-color: currentcolor;
 }
 
+.dash-badge[data-state='pending'] {
+  color: var(--dash-warn);
+  border-color: currentcolor;
+}
+
+.dash-badge[data-state='accepted'],
+.dash-badge[data-state='active'] {
+  color: var(--dash-ok);
+  border-color: currentcolor;
+}
+
+.dash-badge[data-state='revoked'],
+.dash-badge[data-state='rejected'] {
+  color: var(--dash-danger);
+  border-color: currentcolor;
+}
+
 .dash-badge[data-kind='agent'] {
   color: #6a5a8a;
   border-color: currentcolor;
@@ -568,4 +585,67 @@
   align-items: baseline;
   color: inherit;
   font-size: 0.95rem;
+}
+
+/* Cross-server publishing / delegated editing */
+.dash fieldset.dash-field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.dash fieldset.dash-field legend {
+  padding: 0;
+  margin-bottom: 0.25rem;
+}
+
+.dash-form label.dash-check {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  color: var(--dash-fg);
+  font-size: 0.92rem;
+}
+
+.dash-check input {
+  flex: none;
+}
+
+/* Two panels side by side when there is room, each as tall as its own content. */
+.dash-pair {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  align-items: start;
+}
+
+/* Status and buttons of a list row: one line, wrapping (not the stacked text column). */
+.dash-list li > .dash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.dash .remote-textarea {
+  width: 100%;
+  min-height: 22rem;
+  resize: vertical;
+}
+
+.dash-list li > div:first-child {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Post tabs stay on one line and scroll sideways on narrow screens. */
+.dash-tabs {
+  overflow-x: auto;
+}
+
+.dash-tabs > * {
+  flex: none;
+  white-space: nowrap;
 }

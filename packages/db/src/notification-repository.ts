@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNull, lt, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import type { NotificationRecord, NotificationRepository } from '@m-ai-blog/core';
 import * as schema from './schema/index.ts';
 import type { AnyDatabase } from './repository.ts';
@@ -26,7 +26,8 @@ export function createNotificationRepository(db: AnyDatabase): NotificationRepos
         .select()
         .from(notifications)
         .where(and(...conditions))
-        .orderBy(desc(notifications.createdAt), desc(notifications.id))
+        // rowid breaks ties of the same millisecond in insertion order (ids are random).
+        .orderBy(desc(notifications.createdAt), desc(sql`${notifications}.rowid`))
         .limit(query.limit);
       return rows.map(toNotification);
     },

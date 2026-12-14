@@ -509,6 +509,39 @@
     font-size: 0.9rem;
   }
 
+  .post-reactions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.1rem;
+    margin: 0 0 0.75rem;
+    color: var(--mb-color-text-muted);
+    font-size: 0.85rem;
+  }
+
+  /* ---- articles listed from other servers ---- */
+
+  .syndicated {
+    margin-top: 3rem;
+  }
+
+  .syndicated .section-title {
+    margin: 0 0 1rem;
+    font-size: 1.05rem;
+    color: var(--mb-color-text-muted);
+  }
+
+  .post-item-remote {
+    overflow-wrap: anywhere;
+  }
+
+  .syndicated-note {
+    margin: 1rem 0 0;
+    padding: 0.6rem 0.8rem;
+    border-left: 3px solid var(--mb-color-border);
+    color: var(--mb-color-text-muted);
+    font-size: 0.85rem;
+  }
+
   /* ---- revisions / diff ---- */
 
   .revision-list {

@@ -1,5 +1,6 @@
 import {
   DomainError,
+  type AnyAgentTool,
   type FederationPort,
   type GateName,
   type HookName,
@@ -44,6 +45,9 @@ const federationDisabled = (): DomainError =>
   new DomainError('invalid_state', 'federation is not enabled on this instance', {
     reason: 'federation_disabled',
   });
+
+const mcpToolsOf = (plugin: AnyPlugin, ctx: PluginContext): AnyAgentTool[] =>
+  typeof plugin.mcpTools === 'function' ? plugin.mcpTools(ctx) : (plugin.mcpTools ?? []);
 
 /** The plugins built into a deployment (from mai.config.ts). Environment independent. */
 export class PluginHost {
@@ -218,7 +222,7 @@ export class PluginRuntime {
           });
         }
       }
-      for (const tool of plugin.mcpTools ?? []) {
+      for (const tool of mcpToolsOf(plugin, ctx)) {
         services.agentTools.register({
           ...tool,
           handler: async (input: never, toolCtx) => {
@@ -256,6 +260,12 @@ export class PluginRuntime {
       listFollowers: async (actorId, options) =>
         (await enabled()) ? port.listFollowers(actorId, options) : [],
       countFollowers: async (actorId) => ((await enabled()) ? port.countFollowers(actorId) : 0),
+      listSyndicatedArticles: async (orgActorId, options) =>
+        (await enabled()) ? port.listSyndicatedArticles(orgActorId, options) : [],
+      getSyndicatedArticle: async (orgActorId, id) =>
+        (await enabled()) ? port.getSyndicatedArticle(orgActorId, id) : null,
+      countReactions: async (postId) =>
+        (await enabled()) ? port.countReactions(postId) : { likes: 0, announces: 0 },
     };
   }
 
@@ -333,7 +343,7 @@ export class PluginRuntime {
         provides: {
           hooks: Object.keys(plugin.hooks ?? {}),
           routes: PluginHost.pathsOf(plugin),
-          mcpTools: (plugin.mcpTools ?? []).map((t) => t.name),
+          mcpTools: mcpToolsOf(plugin, this.context(plugin)).map((t) => t.name),
           markdown: plugin.markdown?.length ?? 0,
           migrations: plugin.migrations?.length ?? 0,
         },

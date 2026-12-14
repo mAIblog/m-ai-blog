@@ -13,6 +13,8 @@ export const remoteActors = sqliteTable(
     host: text().notNull(),
     type: text(),
     displayName: text(),
+    // human-readable profile page (the actor's `url`), when it has one
+    url: text(),
     inboxUrl: text(),
     sharedInboxUrl: text(),
     publicKeyPem: text(),

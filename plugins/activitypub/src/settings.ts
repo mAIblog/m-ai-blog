@@ -10,6 +10,11 @@ export const settingsSchema = z.object({
     title: 'ブロックするホスト',
     description: 'ここに書いたホストからのフォローや投稿は受け付けません (1 行に 1 つ)。',
   }),
+  memberCacheSeconds: z.number().int().min(0).max(3600).default(300).meta({
+    title: 'Org メンバー一覧のキャッシュ (秒)',
+    description:
+      '編集を委任した相手の Org のメンバー一覧を覚えておく時間。相手側でメンバーを外してから、こちらで編集を断るようになるまでの最大の遅れです。',
+  }),
 });
 
 export type ApSettings = z.output<typeof settingsSchema>;
