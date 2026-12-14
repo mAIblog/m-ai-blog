@@ -1,0 +1,69 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9TQ4BTR56K662ZQ9B1TWQJY",
+  "session_id": "af8fc394-474e-432c-884a-adf74ca07079",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-14T16:45:49.090584Z",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "packages/core/src/follow/repository.ts",
+    "packages/db/migrations/0008_inbox_item_author.sql",
+    "packages/db/migrations/meta/0008_snapshot.json",
+    "packages/db/migrations/meta/_journal.json",
+    "packages/db/src/follow-repository.ts",
+    "packages/db/src/schema/federation.ts",
+    "packages/server/src/follows.test.ts",
+    "plugins/activitypub/src/activitypub.test.ts",
+    "plugins/activitypub/src/federation.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5-2",
+  "turn_id": "e1b694d67354",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 4,
+    "cache_creation_tokens": 3456,
+    "cache_read_tokens": 545162,
+    "output_tokens": 1351,
+    "api_call_count": 2,
+    "subagent_tokens": {
+      "input_tokens": 32,
+      "cache_creation_tokens": 41025,
+      "cache_read_tokens": 2833360,
+      "output_tokens": 18403,
+      "api_call_count": 15
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 294,
+    "cache_creation_tokens": 251687,
+    "cache_read_tokens": 20505926,
+    "output_tokens": 106139,
+    "api_call_count": 127,
+    "subagent_tokens": {
+      "input_tokens": 1282,
+      "cache_creation_tokens": 3156971,
+      "cache_read_tokens": 116315602,
+      "output_tokens": 1003992,
+      "api_call_count": 638
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 48,
+    "layers": {
+      "betterleaks": 3,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 10,
+      "credentialed_uri": 0,
+      "entropy": 38,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
