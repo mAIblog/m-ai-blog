@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_ef14506c-ebac-42de-96c2-2d575e764a80",
+  "agent_id": "acbcfdc722b7c4f74",
+  "subagent_type": "general-purpose",
+  "task_description": "Phase 4 i18n plugin and polish",
+  "token_usage": {
+    "input_tokens": 166,
+    "cache_creation_tokens": 274350,
+    "cache_read_tokens": 16029643,
+    "output_tokens": 74557,
+    "api_call_count": 283
+  },
+  "started_at": "2026-12-15T02:33:17.152252+09:00",
+  "completed_at": "2026-12-15T02:47:12.041459+09:00"
+}
