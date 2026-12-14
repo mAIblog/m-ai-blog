@@ -27,6 +27,16 @@ interface ApEnv {
   KV?: KVNamespace;
   FEDERATION_QUEUE?: Queue;
   FEDERATION_ALLOW_PRIVATE_ADDRESS?: string;
+  /** Optional egress for signed delegated calls (a service binding, or an adapter's fetcher). */
+  FEDERATION_EGRESS?: EgressFetcher;
+}
+
+/**
+ * Port for outbound delegated calls. Workers use the global fetch, which cannot reach
+ * private addresses; other adapters pass one that checks the connected IP (DNS rebinding).
+ */
+export interface EgressFetcher {
+  fetch(input: Request, init?: RequestInit): Promise<Response>;
 }
 
 export const UPDATE_JOB = 'flush-update';
@@ -55,17 +65,27 @@ export class ApRuntime {
   readonly data: ApData;
   /** Local development only: talk to private addresses and plain http peers. */
   readonly allowPrivateAddress: boolean;
+  /** Sends signed delegated calls; see `EgressFetcher`. */
+  readonly fetch: EgressFetcher['fetch'];
   readonly #queue: WorkersMessageQueue | null;
   #syndication: SyndicationService | null = null;
 
   constructor(
     plugin: PluginContext<ApSettings>,
     federation: Federation<ApData>,
-    options: { allowPrivateAddress?: boolean; queue?: WorkersMessageQueue } = {},
+    options: {
+      allowPrivateAddress?: boolean;
+      queue?: WorkersMessageQueue;
+      egress?: EgressFetcher;
+    } = {},
   ) {
     this.plugin = plugin;
     this.federation = federation;
     this.allowPrivateAddress = options.allowPrivateAddress ?? false;
+    const { egress } = options;
+    this.fetch = egress
+      ? (input, init) => egress.fetch(input, init)
+      : (input, init) => fetch(input, init);
     this.data = {
       plugin,
       store: new ApStore(plugin.db),
@@ -328,7 +348,11 @@ async function build(plugin: PluginContext<ApSettings>): Promise<ApRuntime> {
     allowPrivateAddress,
     userAgent: { software: `maiblog/${PLUGIN_VERSION}` },
   });
-  return new ApRuntime(plugin, federation, { allowPrivateAddress, ...(queue && { queue }) });
+  return new ApRuntime(plugin, federation, {
+    allowPrivateAddress,
+    ...(queue && { queue }),
+    ...(env.FEDERATION_EGRESS && { egress: env.FEDERATION_EGRESS }),
+  });
 }
 
 /** One runtime (and one Fedify federation) per environment. */

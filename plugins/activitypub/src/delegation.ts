@@ -213,6 +213,13 @@ export const DELEGATED_API_PATH = '/api/federated/posts/';
  * its API URL is only used when it is the delegated edit API on the grantor's own origin,
  * over https, at a public address (the same check Fedify applies to documents it loads).
  * `allowPrivate` is the FEDERATION_ALLOW_PRIVATE_ADDRESS switch of local development.
+ *
+ * The address is resolved here and again by the fetch that follows, so a host could answer
+ * differently the second time (DNS rebinding). On Cloudflare Workers that gains nothing:
+ * outbound fetch leaves through Cloudflare's network and cannot reach loopback or private
+ * addresses of the deployment. A runtime that connects from inside a private network
+ * (Node, Vercel, ...) must not rely on this check alone: it supplies an egress fetch that
+ * validates the address it actually connects to (see `ApRuntime.fetch`).
  */
 export async function safeRemoteUrl(
   apiUrl: string,

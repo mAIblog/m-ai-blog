@@ -225,6 +225,7 @@
 }
 
 .dash-badge[data-state='revoked'],
+.dash-badge[data-state='invalid'],
 .dash-badge[data-state='rejected'] {
   color: var(--dash-danger);
   border-color: currentcolor;

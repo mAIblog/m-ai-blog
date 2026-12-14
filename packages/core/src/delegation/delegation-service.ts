@@ -1,10 +1,11 @@
 import type { ChangeKind, EditGrantOperation, Id } from '../domain.ts';
 import { DomainError, notFound } from '../errors.ts';
 import type { Principal } from '../principal.ts';
-import type { PostRecord, RevisionRecord, SuggestionRecord } from '../repository.ts';
+import type { BlogRecord, PostRecord, RevisionRecord, SuggestionRecord } from '../repository.ts';
 import { audit } from '../services/audit.ts';
 import type { ServiceContext } from '../services/context.ts';
 import {
+  getBlogAccess,
   loadBlog,
   requireBlogCapability,
   requireSessionPrincipal,
@@ -152,6 +153,20 @@ export class DelegationService {
     return this.#ctx.repo.getEditGrant(grantId);
   }
 
+  /**
+   * A grant carries its creator's rights, so it only counts while the creator could still
+   * create it: an active user with approve rights on the blog. Checked on every request,
+   * since roles, membership and accounts change after a grant is made.
+   */
+  async grantorEligible(grant: EditGrantRecord, blog?: BlogRecord): Promise<boolean> {
+    const { repo } = this.#ctx;
+    if (!grant.createdByUserId) return false;
+    const user = await repo.getUser(grant.createdByUserId);
+    if (!user || user.status !== 'active') return false;
+    const access = await getBlogAccess(repo, blog ?? (await loadBlog(repo, grant.blogId)), user.id);
+    return access.capabilities.has('approve');
+  }
+
   /** Immediate: the next delegated request is refused. Revoking twice is a no-op. */
   async revokeGrant(principal: Principal, grantId: Id): Promise<EditGrantRecord> {
     requireSessionPrincipal(principal, 'revoking edit access');
@@ -200,7 +215,8 @@ export class DelegationService {
   ): Promise<{ post: PostRecord; grant: EditGrantRecord; delegate: DelegateActor }> {
     const { repo, clock } = this.#ctx;
     const post = await this.#loadPost(request.postId);
-    const decision = authorizeWithGrants(await repo.listEditGrantsByPost(post.id), {
+    const grants = await repo.listEditGrantsByPost(post.id);
+    const asked = {
       postId: post.id,
       orgActorUri: verified.orgActorUri,
       signerActorUri: verified.signerActorUri,
@@ -208,7 +224,18 @@ export class DelegationService {
       action: request.action,
       ifMatch: request.ifMatch ?? null,
       now: clock.now(),
-    });
+    };
+    let decision = authorizeWithGrants(grants, asked);
+    if (decision.allowed) {
+      // Only grants whose creator still has the rights count; another one may cover the request.
+      const blog = await loadBlog(repo, post.blogId);
+      const backed: EditGrantRecord[] = [];
+      for (const grant of grants) {
+        if (await this.grantorEligible(grant, blog)) backed.push(grant);
+      }
+      decision = authorizeWithGrants(backed, asked);
+      if (!decision.allowed) decision = { allowed: false, reason: 'grantor_lacks_permission' };
+    }
     if (!decision.allowed || !decision.grant) {
       const reason = decision.allowed ? 'grant_mismatch' : decision.reason;
       await audit(this.#ctx, null, {

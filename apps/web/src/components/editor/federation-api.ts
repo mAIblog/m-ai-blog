@@ -5,7 +5,7 @@ import { api } from './api.ts';
 export const AP_API = '/api/plugins/activitypub';
 
 export type GrantOperation = 'suggest' | 'edit' | 'publish';
-export type GrantState = 'active' | 'expired' | 'revoked';
+export type GrantState = 'active' | 'expired' | 'revoked' | 'invalid';
 
 export const OPERATION_LABELS: Record<GrantOperation, string> = {
   suggest: '提案',
@@ -17,6 +17,7 @@ export const GRANT_STATE_LABELS: Record<GrantState, string> = {
   active: '有効',
   expired: '期限切れ',
   revoked: '取り消し済み',
+  invalid: '無効 (付与者の権限なし)',
 };
 
 interface RemoteActorJson {
@@ -117,6 +118,8 @@ const REASONS: Record<string, string> = {
     '委任された編集はあなた自身の名前で署名されます。先に個人ブログを作成してください。',
   grant_revoked: 'この委任は取り消されました。',
   grant_expired: 'この委任は期限が切れています。',
+  grantor_lacks_permission:
+    'この委任を付与した人が権限を失ったため、いまは使えません。相手のブログの編集者に付与し直してもらってください。',
   not_org_member: '相手のサーバーが、あなたを Org のメンバーとして確認できませんでした。',
   member_not_allowed: 'この委任は一部のメンバーに限られています。',
   operation_not_granted: 'この操作は委任されていません。',

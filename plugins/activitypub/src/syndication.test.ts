@@ -24,7 +24,15 @@ interface Instance {
   api(path: string, init?: RequestInit & { user?: string }): Promise<Response>;
 }
 
-const env = { FEDERATION_ALLOW_PRIVATE_ADDRESS: 'true' };
+/** Set by a test to stand in for the adapter-supplied egress of delegated calls. */
+let egress: ((request: Request, init?: RequestInit) => Promise<Response>) | null = null;
+const env = {
+  FEDERATION_ALLOW_PRIVATE_ADDRESS: 'true',
+  FEDERATION_EGRESS: {
+    fetch: (request: Request, init?: RequestInit) =>
+      egress ? egress(request, init) : fetch(request, init),
+  },
+};
 
 async function instance(origin: string): Promise<Instance> {
   const h = createHarness();
@@ -108,6 +116,7 @@ beforeEach(async () => {
   b = await instance(B);
   wire = [];
   intercept = null;
+  egress = null;
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const request = input instanceof Request ? new Request(input, init) : new Request(input, init);
     const target = [a, b].find((i) => i.origin === new URL(request.url).origin);
@@ -579,6 +588,54 @@ describe('delegated editing (edit grants + HTTP Signatures)', () => {
     expect(direct.status).toBe(403);
     expect(await reasonIn(direct)).toBe('grant_revoked');
     expect((await headOf()).id).toBe(before.revision.id);
+  });
+
+  it('refuses a grant whose creator lost the rights, and shows it as invalid', async () => {
+    await grant(['edit', 'publish']);
+    const remote = await received();
+    const before = await read(remote.id);
+    const overview = async () => (await a.runtime.syndication.overview(alice, postId)).grants[0]!;
+    expect((await overview()).state).toBe('active');
+
+    a.h.database.sqlite
+      .prepare("UPDATE users SET status = 'suspended' WHERE id = ?")
+      .run(alice.userId);
+    expect((await overview()).state).toBe('invalid');
+    expect(await reasonOf(read(remote.id))).toBe('grantor_lacks_permission');
+    expect(await reasonOf(save(remote.id, before.revision.id, 'Edited'))).toBe(
+      'grantor_lacks_permission',
+    );
+    const direct = await a.fetch(
+      await signed(bob, {
+        method: 'POST',
+        path: '/publish',
+        ifMatch: before.revision.id,
+        body: {},
+      }),
+    );
+    expect(direct.status).toBe(403);
+    expect(await reasonIn(direct)).toBe('grantor_lacks_permission');
+    expect((await headOf()).id).toBe(before.revision.id);
+    expect(auditOf('post.delegated_publish')).toEqual([]);
+    // Unlike a revocation, this can come back: the org keeps its copy of the grant.
+    expect((await received()).state).toBe('active');
+  });
+
+  it('sends delegated calls through the egress port, without following redirects', async () => {
+    await grant();
+    const remote = await received();
+    const seen: Array<{ url: string; redirect: unknown }> = [];
+    egress = async (request, init) => {
+      seen.push({ url: request.url, redirect: init?.redirect });
+      return fetch(request, init);
+    };
+    await read(remote.id);
+    expect(seen).toEqual([{ url: `${A}/api/federated/posts/${postId}`, redirect: 'manual' }]);
+
+    egress = async () => {
+      throw new TypeError('refused: private address');
+    };
+    expect(await reasonOf(read(remote.id))).toBe('delivery_failed');
   });
 
   it('drops a removed member once the member cache expires', async () => {

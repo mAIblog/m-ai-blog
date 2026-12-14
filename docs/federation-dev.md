@@ -112,7 +112,11 @@ A (`localhost:3000`) が著者のサーバー、B (`localhost:3001`) が Org の
 - 署名者が Org のメンバーかどうかは、B が公開する `<Org の Actor URI>/members` (OrderedCollection、同じソフトウェア同士の取り決め) で確かめます。
   結果は `/admin/plugins` の「Org メンバー一覧のキャッシュ (秒)」(既定 300) だけ保持されるので、外されたメンバーは最長その時間だけ通ります。
 - 認可は `packages/core/src/delegation/authorize.ts` の純粋関数 `authorizeDelegatedEdit(grant, request)`。
-  拒否は 403 + `details.reason` (`grant_revoked` / `grant_expired` / `not_org_member` / `member_not_allowed` / `operation_not_granted` / `grant_mismatch`)。
+  拒否は 403 + `details.reason` (`grant_revoked` / `grant_expired` / `not_org_member` / `member_not_allowed` / `operation_not_granted` / `grant_mismatch` / `grantor_lacks_permission`)。
+  委任は付与者の権限を借りるものなので、付与者が現在も active で、そのブログの approve 権限を持つことをリクエストのたびに確認します
+  (降格・脱退・停止後は `grantor_lacks_permission`、A の一覧では「無効」。権限が戻れば再び有効)。
+- 委任 API への外向き fetch は `ApRuntime.fetch` (env `FEDERATION_EGRESS` で差し替え可能) を通ります。Workers では外向き fetch がプライベートアドレスに届かない前提で
+  `validatePublicUrl` の後の DNS rebinding を許容しています。Node / Vercel などのアダプタでは、接続先 IP を検証する fetcher を `FEDERATION_EGRESS` に渡してください。
 - 委任編集は A の承認フローに乗ります。`publish` を任されていなければレビュー依頼までです。
 - 監査ログ (`audit_log`) に、署名した Actor (`actor_uri`)、grant (`grant_id`)、リビジョン、Org (`metadata.orgActorUri`) が残ります。
   リビジョンの作成者は B のメンバーの Actor (`revisions.author_actor_uri`) です。

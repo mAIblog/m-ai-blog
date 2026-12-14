@@ -282,7 +282,7 @@ function Grants({
                 <span className="dash-badge" data-state={grant.state}>
                   {GRANT_STATE_LABELS[grant.state]}
                 </span>
-                {canManage && grant.state === 'active' && (
+                {canManage && (grant.state === 'active' || grant.state === 'invalid') && (
                   <button
                     type="button"
                     className="dash-danger"

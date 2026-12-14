@@ -431,6 +431,14 @@ export class PostService {
         reason: 'grantor_missing',
       });
     }
+    // The approval is recorded in the grantor's name: they must still be able to give it.
+    const grantor = await repo.getUser(delegate.grantedByUserId);
+    const access = await getBlogAccess(repo, blog, delegate.grantedByUserId);
+    if (grantor?.status !== 'active' || !access.capabilities.has('approve')) {
+      throw new DomainError('forbidden', 'the user who granted publishing can no longer approve', {
+        reason: 'grantor_lacks_permission',
+      });
+    }
     if (post.headRevisionId !== input.revisionId) throw staleBase(post.headRevisionId);
     if (post.status !== 'draft' && post.status !== 'awaiting_approval') {
       throw new DomainError('invalid_state', `cannot publish from ${post.status}`);

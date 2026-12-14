@@ -59,7 +59,8 @@ export interface RemoteCall {
 }
 
 export interface GrantView extends EditGrantRecord {
-  state: 'active' | 'expired' | 'revoked';
+  /** invalid: the member who granted it can no longer approve here, so requests are refused. */
+  state: 'active' | 'expired' | 'revoked' | 'invalid';
   org: { uri: string; name: string; address: string; url: string } | null;
 }
 
@@ -163,7 +164,7 @@ export class SyndicationService {
     principal: Principal,
     postId: string,
   ): Promise<{ published: boolean; placements: PlacementRow[]; grants: GrantView[] }> {
-    const { post } = await this.#postFor(principal, postId, 'read_drafts');
+    const { post, blog } = await this.#postFor(principal, postId, 'read_drafts');
     const now = this.#now().getTime();
     const grants = await this.#repo.listEditGrantsByPost(post.id);
     return {
@@ -172,9 +173,13 @@ export class SyndicationService {
       grants: await Promise.all(
         grants.map(async (grant): Promise<GrantView> => {
           const org = await this.#repo.findRemoteActorByUri(grant.granteeActorUri);
+          const state = stateOf(grant, now);
+          const backed =
+            state !== 'active' ||
+            (await this.#runtime.plugin.services.delegation.grantorEligible(grant, blog));
           return {
             ...grant,
-            state: stateOf(grant, now),
+            state: backed ? state : 'invalid',
             org: org
               ? {
                   uri: org.uri,
@@ -577,7 +582,7 @@ export class SyndicationService {
     let response: Response;
     try {
       // Redirects are not followed: the signature and the address check are for this URL.
-      response = await fetch(request, { redirect: 'manual' });
+      response = await this.#runtime.fetch(request, { redirect: 'manual' });
     } catch (error) {
       console.warn('delegated call failed', url.href, error);
       throw new DomainError('invalid_state', 'could not reach the remote server', {

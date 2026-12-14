@@ -25,7 +25,8 @@ export type DelegationDenyReason =
   | 'not_org_member'
   | 'member_not_allowed'
   | 'operation_not_granted'
-  | 'precondition_required';
+  | 'precondition_required'
+  | 'grantor_lacks_permission';
 
 export type DelegationDecision =
   | { allowed: true; grantId: Id }
@@ -86,6 +87,7 @@ const DENY_ORDER: DelegationDenyReason[] = [
   'member_not_allowed',
   'operation_not_granted',
   'precondition_required',
+  'grantor_lacks_permission',
 ];
 
 /**
