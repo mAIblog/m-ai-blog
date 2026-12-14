@@ -1,0 +1,65 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9TNGW50WJBVS1HE84NQWG69",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "packages/core/src/index.ts",
+    "packages/core/src/notifications/index.ts",
+    "packages/core/src/notifications/notification-service.ts",
+    "packages/core/src/notifications/repository.ts",
+    "packages/core/src/repository.ts",
+    "packages/core/src/services/index.ts",
+    "packages/core/src/services/permissions.ts",
+    "packages/core/src/services/post-service.ts",
+    "packages/db/migrations/0005_notifications.sql",
+    "packages/db/migrations/meta/0005_snapshot.json",
+    "packages/db/migrations/meta/_journal.json",
+    "packages/db/src/notification-repository.ts",
+    "packages/db/src/repository.ts",
+    "packages/db/src/schema/index.ts",
+    "packages/db/src/schema/notifications.ts",
+    "packages/server/src/app.ts",
+    "packages/server/src/notifications.test.ts",
+    "packages/server/src/routes/notifications.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 14,
+    "cache_creation_tokens": 18016,
+    "cache_read_tokens": 1728253,
+    "output_tokens": 7646,
+    "api_call_count": 7,
+    "subagent_tokens": {
+      "input_tokens": 88,
+      "cache_creation_tokens": 330639,
+      "cache_read_tokens": 5191748,
+      "output_tokens": 42609,
+      "api_call_count": 43
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 43,
+    "layers": {
+      "betterleaks": 3,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 8,
+      "credentialed_uri": 0,
+      "entropy": 35,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
