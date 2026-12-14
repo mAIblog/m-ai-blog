@@ -1,0 +1,79 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9TP3QCXHJ938X6CWR6TW2BW",
+  "session_id": "af8fc394-474e-432c-884a-adf74ca07079",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-14T16:27:59.786931Z",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "packages/core/src/admin/admin-service.ts",
+    "packages/core/src/admin/repository.ts",
+    "packages/core/src/index.ts",
+    "packages/core/src/orgs/index.ts",
+    "packages/core/src/orgs/org-service.ts",
+    "packages/core/src/services/index.ts",
+    "packages/core/src/services/public-service.ts",
+    "packages/db/migrations/0007_bootstrap_backfill.sql",
+    "packages/db/migrations/meta/0007_snapshot.json",
+    "packages/db/migrations/meta/_journal.json",
+    "packages/db/src/membership-repository.ts",
+    "packages/server/src/admin.test.ts",
+    "packages/server/src/api.test.ts",
+    "packages/server/src/app.ts",
+    "packages/server/src/auth.ts",
+    "packages/server/src/orgs.test.ts",
+    "packages/server/src/routes/blogs.ts",
+    "packages/server/src/routes/orgs.ts",
+    "packages/server/src/schemas.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "f8ca20b9d7b1",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 4,
+    "cache_creation_tokens": 5537,
+    "cache_read_tokens": 516801,
+    "output_tokens": 1386,
+    "api_call_count": 2,
+    "subagent_tokens": {
+      "input_tokens": 54,
+      "cache_creation_tokens": 90609,
+      "cache_read_tokens": 6901564,
+      "output_tokens": 50232,
+      "api_call_count": 26
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 284,
+    "cache_creation_tokens": 238619,
+    "cache_read_tokens": 19160518,
+    "output_tokens": 103130,
+    "api_call_count": 122,
+    "subagent_tokens": {
+      "input_tokens": 1128,
+      "cache_creation_tokens": 2816809,
+      "cache_read_tokens": 98619910,
+      "output_tokens": 867486,
+      "api_call_count": 562
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 47,
+    "layers": {
+      "betterleaks": 3,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 10,
+      "credentialed_uri": 0,
+      "entropy": 37,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
