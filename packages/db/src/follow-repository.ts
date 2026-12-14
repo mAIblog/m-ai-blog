@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
   DomainError,
   type FollowRecord,
@@ -219,9 +219,26 @@ export function createFollowRepository(db: AnyDatabase): FollowRepository {
     },
 
     async deleteInboxItemsByAuthor(objectUri, authorUri) {
+      // Rows without a recorded author (stored before the column existed) count as
+      // authored by the actor that delivered them.
+      const deliveredByAuthor = db
+        .select({ id: remoteActors.id })
+        .from(remoteActors)
+        .where(eq(remoteActors.uri, authorUri));
       const rows = await db
         .delete(inboxItems)
-        .where(and(eq(inboxItems.objectUri, objectUri), eq(inboxItems.authorUri, authorUri)))
+        .where(
+          and(
+            eq(inboxItems.objectUri, objectUri),
+            or(
+              eq(inboxItems.authorUri, authorUri),
+              and(
+                isNull(inboxItems.authorUri),
+                inArray(inboxItems.remoteActorId, deliveredByAuthor),
+              ),
+            ),
+          ),
+        )
         .returning({ id: inboxItems.id });
       return rows.length;
     },

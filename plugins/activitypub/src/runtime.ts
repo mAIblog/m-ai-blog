@@ -53,16 +53,18 @@ export class ApRuntime {
   readonly data: ApData;
   /** Local development only: talk to private addresses and plain http peers. */
   readonly allowPrivateAddress: boolean;
+  readonly #queue: WorkersMessageQueue | null;
 
   constructor(
     plugin: PluginContext<ApSettings>,
     federation: Federation<ApData>,
-    options: { allowPrivateAddress?: boolean } = {},
+    options: { allowPrivateAddress?: boolean; queue?: WorkersMessageQueue } = {},
   ) {
     this.plugin = plugin;
     this.federation = federation;
     this.data = { plugin, store: new ApStore(plugin.db) };
     this.allowPrivateAddress = options.allowPrivateAddress ?? false;
+    this.#queue = options.queue ?? null;
   }
 
   get store(): ApStore {
@@ -265,12 +267,22 @@ export class ApRuntime {
 
   async processQueue(messages: readonly PluginQueueMessage[]): Promise<void> {
     for (const message of messages) {
+      // WorkersMessageQueue wraps what Fedify enqueued; processMessage() unwraps it.
+      const task = this.#queue
+        ? await this.#queue.processMessage(message.body)
+        : { shouldProcess: true as const, message: message.body, release: undefined };
+      if (!task.shouldProcess) {
+        message.retry();
+        continue;
+      }
       try {
-        await this.federation.processQueuedTask(this.data, message.body as Message);
+        await this.federation.processQueuedTask(this.data, task.message as Message);
         message.ack();
       } catch (error) {
         console.error('federation task failed', error);
         message.retry();
+      } finally {
+        await task.release?.();
       }
     }
   }
@@ -281,18 +293,16 @@ const runtimes = new WeakMap<object, Promise<ApRuntime>>();
 async function build(plugin: PluginContext<ApSettings>): Promise<ApRuntime> {
   const env = plugin.env as ApEnv;
   const allowPrivateAddress = env.FEDERATION_ALLOW_PRIVATE_ADDRESS === 'true';
+  const queue = env.FEDERATION_QUEUE ? new WorkersMessageQueue(env.FEDERATION_QUEUE) : undefined;
   const federation = await builder.build({
     kv: env.KV ? new WorkersKvStore(env.KV) : new MemoryKvStore(),
     // Cloudflare Queues are consumed by the Worker's queue() handler, never polled.
-    ...(env.FEDERATION_QUEUE && {
-      queue: new WorkersMessageQueue(env.FEDERATION_QUEUE),
-      manuallyStartQueue: true,
-    }),
+    ...(queue && { queue, manuallyStartQueue: true }),
     ...(plugin.origin && { origin: plugin.origin }),
     allowPrivateAddress,
     userAgent: { software: `maiblog/${PLUGIN_VERSION}` },
   });
-  return new ApRuntime(plugin, federation, { allowPrivateAddress });
+  return new ApRuntime(plugin, federation, { allowPrivateAddress, ...(queue && { queue }) });
 }
 
 /** One runtime (and one Fedify federation) per environment. */

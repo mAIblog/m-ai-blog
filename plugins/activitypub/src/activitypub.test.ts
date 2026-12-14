@@ -695,6 +695,29 @@ describe('inbox', () => {
       expect(await rows()).toEqual([]);
     });
 
+    it('lets the author delete copies stored before authors were recorded', async () => {
+      const { receive } = mockFederation();
+      await blogOf(bob, 'bob');
+      await bobFollows(REMOTE, 'carol');
+      await bobFollows(DAVE, 'dave');
+      await receive(signedBy(REMOTE, Create, remoteArticle(REMOTE, 'Old row')));
+      h.database.sqlite.exec('UPDATE inbox_items SET author_uri = NULL');
+      expect(await rows()).toEqual([{ title: 'Old row', type: 'Create', author: null }]);
+
+      const del = (actor: string) =>
+        new Delete({
+          id: new URL(`${actor}/deletes/1`),
+          actor: new URL(actor),
+          object: new URL(ARTICLE),
+        });
+      // Not by another account of the same server...
+      await receive(del(DAVE));
+      expect(await rows()).toHaveLength(1);
+      // ...only by the actor that delivered it.
+      await receive(del(REMOTE));
+      expect(await rows()).toEqual([]);
+    });
+
     it('does not let a boost carry blocked content past the block list', async () => {
       const { receive } = mockFederation();
       await blogOf(bob, 'bob');

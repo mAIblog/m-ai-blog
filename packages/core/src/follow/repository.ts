@@ -122,7 +122,10 @@ export interface FollowRepository {
     authorUri: string,
     content: InboxItemContent,
   ): Promise<number>;
-  /** The author deleted the object: removes every stored copy of it, boosts included. */
+  /**
+   * The author deleted the object: removes every stored copy of it, boosts included.
+   * Copies without a recorded author count as authored by the actor that delivered them.
+   */
   deleteInboxItemsByAuthor(objectUri: string, authorUri: string): Promise<number>;
   /** Undo of a boost: removes only the copies that this actor's boost delivered. */
   deleteBoostedInboxItems(objectUri: string, remoteActorId: Id): Promise<number>;
