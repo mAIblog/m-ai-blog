@@ -214,9 +214,10 @@ describe('FollowService (remote)', () => {
       actor: { handle: 'carol', host: 'remote.example', sameSoftware: true },
     });
 
-    await h.services.context.repo.upsertInboxItem({
+    await h.services.context.repo.saveAuthoredInboxItem({
       userId: 'bob',
       remoteActorId: follow.remoteActorId,
+      authorUri: 'https://remote.example/users/carol',
       activityType: 'Create',
       objectUri: 'https://remote.example/ap/articles/1',
       url: 'https://remote.example/@carol/hello',

@@ -82,58 +82,110 @@ export function isOwnObject(object: ApObject, actor: URL): boolean {
 
 /**
  * The object of an Announce, fetched from where it lives: what the announcing actor
- * embedded is not trusted. Its author must be on the same server as the object.
+ * embedded is not trusted. It must have exactly one author, on the same server as the
+ * object, and neither the object nor its author may be blocked (a boost is not a way
+ * around the block list).
  */
-async function fetchAnnounced(c: InboxContext<ApData>, objectId: URL): Promise<ApObject | null> {
+async function fetchAnnounced(
+  c: InboxContext<ApData>,
+  objectId: URL,
+): Promise<{ object: Article | Note; author: URL } | null> {
+  if (await isBlocked(c.data, objectId)) return null;
   let object: ApObject | null;
   try {
     object = await c.lookupObject(objectId);
   } catch {
     return null;
   }
-  if (!object?.id || object.id.href !== objectId.href) return null;
-  const authors = object.attributionIds;
-  if (authors.length === 0 || authors.some((author) => author.origin !== objectId.origin)) {
-    return null;
-  }
-  return object;
+  if (!(object instanceof Article || object instanceof Note)) return null;
+  if (object.id?.href !== objectId.href) return null;
+  const [author, ...others] = object.attributionIds;
+  if (!author || others.length > 0 || author.origin !== objectId.origin) return null;
+  if (await isBlocked(c.data, author)) return null;
+  return { object, author };
 }
 
-/**
- * Saves a received Article / Note for every local user who follows the sender. The caller
- * has verified the object (isOwnObject / fetchAnnounced). Stored rows belong to the sender:
- * a copy received from another actor is not overwritten.
- */
-async function storeForFollowers(
-  c: InboxContext<ApData>,
-  senderUri: URL,
-  object: ApObject,
-  activityType: 'Create' | 'Update' | 'Announce',
-): Promise<number> {
-  if (!object.id) return 0;
-  const repo = repoOf(c.data);
-  const remote = await repo.findRemoteActorByUri(senderUri.href);
-  if (!remote) return 0;
-  const follows = await repo.listFollowsOfRemoteActor(remote.id);
-  if (follows.length === 0) return 0;
+function contentOf(object: ApObject, objectId: URL) {
   const html = (object.content?.toString() ?? '').slice(0, MAX_CONTENT_CHARS);
   const summary = object.summary ? stripTags(object.summary.toString()).slice(0, 500) : null;
   const link = object.url instanceof URL ? object.url : (object.url?.href ?? null);
-  const item = {
-    remoteActorId: remote.id,
-    activityType,
-    objectUri: object.id.href,
-    url: link && /^https?:$/.test(link.protocol) ? link.href : object.id.href,
+  return {
+    url: link && /^https?:$/.test(link.protocol) ? link.href : objectId.href,
     title: object.name ? stripTags(object.name.toString()).slice(0, 300) : null,
     summary: summary || null,
     // Remote HTML is never trusted: sanitize before it is stored.
     contentHtml: html ? sanitizeHtml(html).html : null,
     publishedAt: object.published ? new Date(object.published.epochMilliseconds) : null,
   };
-  for (const follow of follows) {
-    await repo.upsertInboxItem({ ...item, userId: follow.followerUserId });
+}
+
+/**
+ * An Article / Note sent by its author (the caller checked isOwnObject). Every stored
+ * copy of the object is refreshed, including the ones that arrived through a boost, and
+ * the author's followers get it in their timelines.
+ */
+async function storeAuthored(
+  c: InboxContext<ApData>,
+  author: URL,
+  object: ApObject,
+  activityType: 'Create' | 'Update',
+): Promise<void> {
+  if (!object.id) return;
+  const repo = repoOf(c.data);
+  const content = contentOf(object, object.id);
+  await repo.updateInboxItemsByAuthor(object.id.href, author.href, content);
+  const remote = await repo.findRemoteActorByUri(author.href);
+  if (!remote) return;
+  const follows = await repo.listFollowsOfRemoteActor(remote.id);
+  const save = async () => {
+    let refused = false;
+    for (const follow of follows) {
+      const saved = await repo.saveAuthoredInboxItem({
+        ...content,
+        userId: follow.followerUserId,
+        remoteActorId: remote.id,
+        authorUri: author.href,
+        activityType,
+        objectUri: object.id!.href,
+      });
+      if (!saved) refused = true;
+    }
+    return refused;
+  };
+  if (!(await save())) return;
+  // A copy of this object is stored under another author (someone on the same server
+  // claimed the id first). Being first proves nothing: the object's own server decides.
+  const original = await fetchAnnounced(c, object.id);
+  if (original?.author.href !== author.href) return;
+  await repo.reassignInboxItems(object.id.href, author.href, contentOf(original.object, object.id));
+  await save();
+}
+
+/**
+ * A boost: the followers of the booster get the (fetched, verified) original, unless
+ * they already have a copy. A boost never replaces anything.
+ */
+async function storeBoosted(
+  c: InboxContext<ApData>,
+  booster: URL,
+  original: { object: Article | Note; author: URL },
+): Promise<void> {
+  const { object, author } = original;
+  if (!object.id) return;
+  const repo = repoOf(c.data);
+  const remote = await repo.findRemoteActorByUri(booster.href);
+  if (!remote) return;
+  const content = contentOf(object, object.id);
+  for (const follow of await repo.listFollowsOfRemoteActor(remote.id)) {
+    await repo.addBoostedInboxItem({
+      ...content,
+      userId: follow.followerUserId,
+      remoteActorId: remote.id,
+      authorUri: author.href,
+      activityType: 'Announce',
+      objectUri: object.id.href,
+    });
   }
-  return follows.length;
 }
 
 async function notifyFollow(
@@ -295,9 +347,7 @@ export function registerFederation(federation: Federatable<ApData>): void {
         if (object instanceof Announce && object.objectId) {
           // The boost also leaves the timelines it was shown in (the booster's rows only).
           const remote = await repo.findRemoteActorByUri(undo.actorId.href);
-          if (remote) {
-            await repo.deleteInboxItemsByObjectAndActor(object.objectId.href, remote.id);
-          }
+          if (remote) await repo.deleteBoostedInboxItems(object.objectId.href, remote.id);
         }
       }
     })
@@ -327,14 +377,14 @@ export function registerFederation(federation: Federatable<ApData>): void {
       const object = await create.getObject(c);
       if (!(object instanceof Article || object instanceof Note)) return;
       if (!isOwnObject(object, create.actorId)) return;
-      await storeForFollowers(c, create.actorId, object, 'Create');
+      await storeAuthored(c, create.actorId, object, 'Create');
     })
     .on(Update, async (c, update) => {
       if (!update.actorId || (await isBlocked(c.data, update.actorId))) return;
       const object = await update.getObject(c);
       if (object instanceof Article || object instanceof Note) {
         if (!isOwnObject(object, update.actorId)) return;
-        await storeForFollowers(c, update.actorId, object, 'Update');
+        await storeAuthored(c, update.actorId, object, 'Update');
       } else if (isActor(object) && object.id?.href === update.actorId.href) {
         // Profile change of an actor we already know.
         if (await repoOf(c.data).findRemoteActorByUri(object.id.href)) {
@@ -352,11 +402,11 @@ export function registerFederation(federation: Federatable<ApData>): void {
         if (remote) await c.data.store.deleteFollowersOfRemoteActor(remote.id);
         return;
       }
-      // Only the copies received from this very actor are removed; other accounts
-      // (even on the same server) cannot delete them.
-      const remote = await repo.findRemoteActorByUri(del.actorId.href);
-      if (!remote || objectId.origin !== del.actorId.origin) return;
-      await repo.deleteInboxItemsByObjectAndActor(objectId.href, remote.id);
+      // Authorized against the stored author: the signer's own objects disappear everywhere
+      // (copies that arrived through boosts included); nobody else's are touched, not even
+      // those of another account on the same server.
+      if (objectId.origin !== del.actorId.origin) return;
+      await repo.deleteInboxItemsByAuthor(objectId.href, del.actorId.href);
     })
     .on(Announce, async (c, announce) => {
       if (!announce.actorId || !announce.objectId) return;
@@ -374,10 +424,8 @@ export function registerFederation(federation: Federatable<ApData>): void {
       // A boost by someone a local user follows (e.g. an org re-publishing a member's article).
       const remote = await repoOf(c.data).findRemoteActorByUri(announce.actorId.href);
       if (!remote) return;
-      const object = await fetchAnnounced(c, announce.objectId);
-      if (object instanceof Article || object instanceof Note) {
-        await storeForFollowers(c, announce.actorId, object, 'Announce');
-      }
+      const original = await fetchAnnounced(c, announce.objectId);
+      if (original) await storeBoosted(c, announce.actorId, original);
     })
     .on(Like, async (c, like) => {
       if (!like.actorId || !like.objectId) return;

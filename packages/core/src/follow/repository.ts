@@ -34,7 +34,10 @@ export type FollowTargetRef = { localBlogId: Id } | { remoteActorId: Id };
 export interface InboxItemRecord {
   id: Id;
   userId: Id;
+  /** Who delivered the object to this user: its author, or the actor that boosted it. */
   remoteActorId: Id | null;
+  /** Actor URI of the verified author; Update / Delete are authorized against it. */
+  authorUri: string | null;
   localBlogId: Id | null;
   activityType: string;
   objectUri: string;
@@ -47,7 +50,15 @@ export interface InboxItemRecord {
   readAt: Date | null;
 }
 
-export type NewInboxItem = Omit<InboxItemRecord, 'id' | 'receivedAt' | 'readAt' | 'localBlogId'>;
+export type NewInboxItem = Omit<
+  InboxItemRecord,
+  'id' | 'receivedAt' | 'readAt' | 'localBlogId' | 'authorUri'
+> & { authorUri: string };
+
+export type InboxItemContent = Pick<
+  InboxItemRecord,
+  'url' | 'title' | 'summary' | 'contentHtml' | 'publishedAt'
+>;
 
 export interface LocalFollower {
   followId: Id;
@@ -89,12 +100,32 @@ export interface FollowRepository {
 
   /** Insert or replace by (userId, objectUri). */
   /**
-   * Stores the object for the user, or refreshes the copy received from the same actor.
-   * A copy that came from another actor is never overwritten (null is returned).
+   * An object delivered by its verified author (`authorUri`). Replaces the user's stored
+   * copy when that copy has the same author, including one that arrived through a boost;
+   * a copy attributed to anyone else is left alone (null is returned).
    */
-  upsertInboxItem(input: NewInboxItem): Promise<InboxItemRecord | null>;
-  /** Removes the copies of an object that were received from this actor (never others'). */
-  deleteInboxItemsByObjectAndActor(objectUri: string, remoteActorId: Id): Promise<number>;
+  saveAuthoredInboxItem(input: NewInboxItem): Promise<InboxItemRecord | null>;
+  /** A boosted object: stored only when the user has no copy yet (never overwrites). */
+  addBoostedInboxItem(input: NewInboxItem): Promise<InboxItemRecord | null>;
+  /** The author revised the object: refreshes every stored copy of it, boosts included. */
+  updateInboxItemsByAuthor(
+    objectUri: string,
+    authorUri: string,
+    content: InboxItemContent,
+  ): Promise<number>;
+  /**
+   * The object's own server says its author is `authorUri`: every stored copy is
+   * re-attributed to that author and refreshed, whoever it was attributed to before.
+   */
+  reassignInboxItems(
+    objectUri: string,
+    authorUri: string,
+    content: InboxItemContent,
+  ): Promise<number>;
+  /** The author deleted the object: removes every stored copy of it, boosts included. */
+  deleteInboxItemsByAuthor(objectUri: string, authorUri: string): Promise<number>;
+  /** Undo of a boost: removes only the copies that this actor's boost delivered. */
+  deleteBoostedInboxItems(objectUri: string, remoteActorId: Id): Promise<number>;
   /** Removes what a user received from an actor they no longer follow. */
   deleteInboxItemsOfActor(userId: Id, remoteActorId: Id): Promise<number>;
   /** Newest first (published date, then received date). */

@@ -169,17 +169,16 @@ export function createFollowRepository(db: AnyDatabase): FollowRepository {
       return rows[0] as RemoteActorRecord;
     },
 
-    async upsertInboxItem(input) {
+    async saveAuthoredInboxItem(input) {
       const rows = await db
         .insert(inboxItems)
         .values(input)
         .onConflictDoUpdate({
           target: [inboxItems.userId, inboxItems.objectUri],
-          // Only the actor the stored copy came from may replace it.
-          setWhere: input.remoteActorId
-            ? eq(inboxItems.remoteActorId, input.remoteActorId)
-            : isNull(inboxItems.remoteActorId),
+          // Only the author of the stored copy may replace it.
+          setWhere: eq(inboxItems.authorUri, input.authorUri),
           set: {
+            remoteActorId: input.remoteActorId,
             activityType: input.activityType,
             url: input.url,
             title: input.title,
@@ -192,11 +191,50 @@ export function createFollowRepository(db: AnyDatabase): FollowRepository {
       return (rows[0] as InboxItemRecord | undefined) ?? null;
     },
 
-    async deleteInboxItemsByObjectAndActor(objectUri, remoteActorId) {
+    async addBoostedInboxItem(input) {
+      const rows = await db
+        .insert(inboxItems)
+        .values(input)
+        .onConflictDoNothing({ target: [inboxItems.userId, inboxItems.objectUri] })
+        .returning();
+      return (rows[0] as InboxItemRecord | undefined) ?? null;
+    },
+
+    async updateInboxItemsByAuthor(objectUri, authorUri, content) {
+      const rows = await db
+        .update(inboxItems)
+        .set(content)
+        .where(and(eq(inboxItems.objectUri, objectUri), eq(inboxItems.authorUri, authorUri)))
+        .returning({ id: inboxItems.id });
+      return rows.length;
+    },
+
+    async reassignInboxItems(objectUri, authorUri, content) {
+      const rows = await db
+        .update(inboxItems)
+        .set({ ...content, authorUri })
+        .where(eq(inboxItems.objectUri, objectUri))
+        .returning({ id: inboxItems.id });
+      return rows.length;
+    },
+
+    async deleteInboxItemsByAuthor(objectUri, authorUri) {
+      const rows = await db
+        .delete(inboxItems)
+        .where(and(eq(inboxItems.objectUri, objectUri), eq(inboxItems.authorUri, authorUri)))
+        .returning({ id: inboxItems.id });
+      return rows.length;
+    },
+
+    async deleteBoostedInboxItems(objectUri, remoteActorId) {
       const rows = await db
         .delete(inboxItems)
         .where(
-          and(eq(inboxItems.objectUri, objectUri), eq(inboxItems.remoteActorId, remoteActorId)),
+          and(
+            eq(inboxItems.objectUri, objectUri),
+            eq(inboxItems.remoteActorId, remoteActorId),
+            eq(inboxItems.activityType, 'Announce'),
+          ),
         )
         .returning({ id: inboxItems.id });
       return rows.length;

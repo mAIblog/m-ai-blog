@@ -54,7 +54,10 @@ export const inboxItems = sqliteTable(
     userId: text()
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    // Who delivered the object to this user: its author, or the actor that boosted it.
     remoteActorId: text().references(() => remoteActors.id, { onDelete: 'set null' }),
+    // Actor URI of the verified author (attributedTo); Update / Delete are authorized against it.
+    authorUri: text(),
     localBlogId: text().references(() => blogs.id, { onDelete: 'set null' }),
     activityType: text().notNull(),
     objectUri: text().notNull(),
@@ -69,5 +72,6 @@ export const inboxItems = sqliteTable(
   (t) => [
     uniqueIndex('inbox_items_user_object_unique').on(t.userId, t.objectUri),
     index('inbox_items_user_received_idx').on(t.userId, t.receivedAt),
+    index('inbox_items_object_idx').on(t.objectUri),
   ],
 );

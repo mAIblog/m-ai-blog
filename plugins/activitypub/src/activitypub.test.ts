@@ -616,6 +616,181 @@ describe('inbox', () => {
     expect(timeline).toEqual([]);
   });
 
+  describe('authors and boosters', () => {
+    const ERIN = 'https://third.example/users/erin';
+    const ERIN_ARTICLE = 'https://third.example/ap/articles/9';
+    const signedBy = (actor: string, Type: typeof Create | typeof Update, object: Article, n = 1) =>
+      new Type({
+        id: new URL(`${new URL(actor).origin}/activities/${Type.name}-${n}`),
+        actor: new URL(actor),
+        object,
+      });
+    const boostBy = (actor: string, object: string, n = 1) =>
+      new Announce({
+        id: new URL(`${new URL(actor).origin}/boosts/${n}`),
+        actor: new URL(actor),
+        object: new URL(object),
+      });
+    const rows = async () =>
+      (await h.services.context.repo.listInboxItems('bob', 50)).map((row) => ({
+        title: row.title,
+        type: row.activityType,
+        author: row.authorUri,
+      }));
+    /** What the origin servers answer when an object is fetched by id. */
+    const origin = (objects: Article[]) => {
+      const lookups: string[] = [];
+      const lookup = async (id: URL | string) => {
+        lookups.push(String(id));
+        return objects.find((o) => o.id?.href === String(id)) ?? null;
+      };
+      return { lookup, lookups };
+    };
+
+    it("lets the author update and delete copies that arrived through someone's boost", async () => {
+      const { receive } = mockFederation();
+      await blogOf(bob, 'bob');
+      // bob follows the booster only, not the author.
+      await bobFollows(DAVE, 'dave');
+      const { lookup } = origin([remoteArticle(ERIN, 'First', ERIN_ARTICLE)]);
+      await receive(boostBy(DAVE, ERIN_ARTICLE), lookup);
+      expect(await rows()).toEqual([{ title: 'First', type: 'Announce', author: ERIN }]);
+
+      // The booster is not the author: he can neither rewrite nor delete the original.
+      await receive(signedBy(DAVE, Update, remoteArticle(ERIN, 'Rewritten', ERIN_ARTICLE)), lookup);
+      await receive(
+        new Delete({
+          id: new URL('https://remote.example/activities/del'),
+          actor: new URL(DAVE),
+          object: new URL(ERIN_ARTICLE),
+        }),
+        lookup,
+      );
+      // Neither can another account of the author's server.
+      await receive(
+        new Delete({
+          id: new URL('https://third.example/activities/del-mallory'),
+          actor: new URL('https://third.example/users/mallory'),
+          object: new URL(ERIN_ARTICLE),
+        }),
+        lookup,
+      );
+      expect(await rows()).toEqual([{ title: 'First', type: 'Announce', author: ERIN }]);
+
+      // The author's Update reaches the boosted copy, which stays a boost by dave.
+      await receive(signedBy(ERIN, Update, remoteArticle(ERIN, 'Second', ERIN_ARTICLE)), lookup);
+      expect(await rows()).toEqual([{ title: 'Second', type: 'Announce', author: ERIN }]);
+      const [item] = await h.services.follows.timeline(bob);
+      expect(item?.author.handle).toBe('dave');
+
+      // The author's Delete removes it, although bob never followed the author.
+      await receive(
+        new Delete({
+          id: new URL('https://third.example/activities/del-erin'),
+          actor: new URL(ERIN),
+          object: new Tombstone({ id: new URL(ERIN_ARTICLE) }),
+        }),
+        lookup,
+      );
+      expect(await rows()).toEqual([]);
+    });
+
+    it('does not let a boost carry blocked content past the block list', async () => {
+      const { receive } = mockFederation();
+      await blogOf(bob, 'bob');
+      await bobFollows(DAVE, 'dave');
+      const elsewhere = 'https://fourth.example/ap/articles/1';
+      const { lookup, lookups } = origin([
+        remoteArticle(ERIN, 'Blocked host', ERIN_ARTICLE),
+        remoteArticle('https://fourth.example/users/frank', 'Blocked author', elsewhere),
+      ]);
+
+      // The host of the object is blocked: it is not even fetched.
+      await plugins.update('activitypub', { settings: { blockedHosts: ['THIRD.example.'] } });
+      await receive(boostBy(DAVE, ERIN_ARTICLE, 1), lookup);
+      expect(lookups).toEqual([]);
+      expect(await rows()).toEqual([]);
+
+      // Only the author is blocked (by actor URI): fetched, then dropped.
+      await plugins.update('activitypub', {
+        settings: { blockedHosts: ['https://fourth.example/users/frank'] },
+      });
+      await receive(boostBy(DAVE, elsewhere, 2), lookup);
+      expect(lookups).toEqual([elsewhere]);
+      expect(await rows()).toEqual([]);
+
+      // Unblocked again, the same boost is stored.
+      await plugins.update('activitypub', { settings: { blockedHosts: [] } });
+      await receive(boostBy(DAVE, elsewhere, 3), lookup);
+      expect((await rows()).map((r) => r.title)).toEqual(['Blocked author']);
+    });
+
+    it("replaces a boosted copy with the author's own delivery, never the other way round", async () => {
+      const { receive } = mockFederation();
+      await blogOf(bob, 'bob');
+      await bobFollows(DAVE, 'dave');
+      await bobFollows(ERIN, 'erin');
+      const served = [remoteArticle(ERIN, 'As fetched', ERIN_ARTICLE)];
+      const { lookup } = origin(served);
+
+      // The boost arrives first.
+      await receive(boostBy(DAVE, ERIN_ARTICLE, 1), lookup);
+      expect(await rows()).toEqual([{ title: 'As fetched', type: 'Announce', author: ERIN }]);
+
+      // The author's own Create takes the row over.
+      await receive(signedBy(ERIN, Create, remoteArticle(ERIN, 'By erin', ERIN_ARTICLE)), lookup);
+      expect(await rows()).toEqual([{ title: 'By erin', type: 'Create', author: ERIN }]);
+      expect((await h.services.follows.timeline(bob))[0]?.author.handle).toBe('erin');
+
+      // Another boost (even of newer content) does not replace the author's delivery,
+      // and undoing a boost does not remove it.
+      served[0] = remoteArticle(ERIN, 'Fetched later', ERIN_ARTICLE);
+      await receive(boostBy(DAVE, ERIN_ARTICLE, 2), lookup);
+      await receive(
+        new Undo({
+          id: new URL('https://remote.example/undos/2'),
+          actor: new URL(DAVE),
+          object: boostBy(DAVE, ERIN_ARTICLE, 2),
+        }),
+        lookup,
+      );
+      expect(await rows()).toEqual([{ title: 'By erin', type: 'Create', author: ERIN }]);
+    });
+
+    it('lets the real author in when someone on the same server claimed the id first', async () => {
+      const { receive } = mockFederation();
+      await blogOf(bob, 'bob');
+      await bobFollows(REMOTE, 'carol');
+      await bobFollows(DAVE, 'dave');
+      // The server of both accounts says the article is carol's.
+      const { lookup, lookups } = origin([remoteArticle(REMOTE, 'Real', ARTICLE)]);
+
+      // dave sends his own object under the id of carol's article before she does.
+      await receive(signedBy(DAVE, Create, remoteArticle(DAVE, 'Squatted')), lookup);
+      expect(await rows()).toEqual([{ title: 'Squatted', type: 'Create', author: DAVE }]);
+      expect(lookups).toEqual([]);
+
+      // carol's delivery conflicts; the origin is asked and settles it in her favour.
+      await receive(signedBy(REMOTE, Create, remoteArticle(REMOTE, 'Real')), lookup);
+      expect(lookups).toEqual([ARTICLE]);
+      expect(await rows()).toEqual([{ title: 'Real', type: 'Create', author: REMOTE }]);
+
+      // dave trying again loses: the origin does not name him.
+      await receive(signedBy(DAVE, Update, remoteArticle(DAVE, 'Squatted again'), 2), lookup);
+      expect(await rows()).toEqual([{ title: 'Real', type: 'Create', author: REMOTE }]);
+      // ...and he cannot delete it.
+      await receive(
+        new Delete({
+          id: new URL('https://remote.example/activities/del-2'),
+          actor: new URL(DAVE),
+          object: new URL(ARTICLE),
+        }),
+        lookup,
+      );
+      expect((await rows()).map((r) => r.title)).toEqual(['Real']);
+    });
+  });
+
   it('only counts likes and boosts of local articles', async () => {
     const { store, receive } = mockFederation();
     const { blog } = await blogOf(alice, 'alice');
