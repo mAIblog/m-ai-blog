@@ -755,6 +755,26 @@
     font-weight: 600;
   }
 
+  .admin-table {
+    width: 100%;
+    margin-top: 1rem;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+  }
+
+  .admin-table th,
+  .admin-table td {
+    padding: 0.45rem 0.5rem;
+    border-bottom: 1px solid var(--mb-color-border);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .admin-table th {
+    font-weight: 600;
+    color: var(--mb-color-text-muted);
+  }
+
   .image-slots,
   .theme-list {
     list-style: none;

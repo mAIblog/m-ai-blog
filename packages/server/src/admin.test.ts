@@ -296,7 +296,7 @@ describe('agent publish daily limit', () => {
 
 describe('/api/admin and sign-up endpoints', () => {
   it('gates pending users and non-admins, and hands invites to the auth cookie', async () => {
-    const root = await bootstrapped();
+    await bootstrapped();
     h.addUser('member');
     h.addUser('waiting', 'member', 'pending');
     const api = createTestApp(h);
@@ -338,6 +338,5 @@ describe('/api/admin and sign-up endpoints', () => {
     });
     expect(await mode.json()).toEqual({ mode: 'approval' });
     expect(await (await api.request('/api/registration')).json()).toEqual({ mode: 'approval' });
-    void root;
   });
 });

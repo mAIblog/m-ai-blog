@@ -32,6 +32,8 @@ export async function getViewer(): Promise<Viewer | null> {
   const session = await getAuth(serverEnv()).api.getSession({ headers });
   if (!session) return null;
   const user = await getServices().context.repo.getUser(session.user.id);
+  // Pending (awaiting approval) and suspended accounts browse like signed-out visitors.
+  if (!user || user.status !== 'active') return null;
   return {
     userId: session.user.id,
     name: session.user.name,

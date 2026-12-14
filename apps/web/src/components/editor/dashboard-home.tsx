@@ -5,6 +5,7 @@ import { Link } from 'waku';
 import { api, errorMessage } from './api.ts';
 import { useResource } from './hooks.ts';
 import type { MyBlogJson } from './types.ts';
+import { NotificationsPanel } from './notifications-panel.tsx';
 import { ErrorText } from './ui.tsx';
 
 const ROLE_LABELS: Record<MyBlogJson['role'], string> = {
@@ -84,6 +85,7 @@ export function DashboardHome() {
 
   return (
     <>
+      <NotificationsPanel />
       <section className="dash-form">
         <h1>ブログ</h1>
         <ErrorText error={blogs.error} />

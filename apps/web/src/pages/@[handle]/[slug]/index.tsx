@@ -47,6 +47,16 @@ export default async function PostPage({ handle, slug }: { handle: string; slug:
         <h1 className="post-title">{post.title}</h1>
         <p className="post-meta">
           <a href={`/@${post.author.handle}`}>{post.author.displayName}</a>
+          {post.writer && (
+            <span>
+              執筆{' '}
+              {post.writer.handle ? (
+                <a href={`/@${post.writer.handle}`}>{post.writer.name}</a>
+              ) : (
+                post.writer.name
+              )}
+            </span>
+          )}
           {post.publishedAt && (
             <span>
               公開 <time dateTime={isoDate(post.publishedAt)}>{formatDate(post.publishedAt)}</time>

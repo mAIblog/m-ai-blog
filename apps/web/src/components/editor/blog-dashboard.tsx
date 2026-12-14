@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { Link, useRouter } from 'waku';
-import { api, errorMessage, isApiError } from './api.ts';
+import { api, errorMessage } from './api.ts';
 import { ROLE_LABELS } from './dashboard-home.tsx';
 import {
   STATUS_LABELS,
@@ -14,65 +14,12 @@ import {
 } from './format.ts';
 import { useNow, useResource } from './hooks.ts';
 import { AgentPolicyForm } from './agent-policy-form.tsx';
+import { OrgPanel } from './org-panel.tsx';
 import { RevisionDisplayForm } from './revision-display-form.tsx';
 import type { MyBlogJson, PostStatus, PostSummaryJson, PostWithRevisionJson } from './types.ts';
 import { ErrorText, StatusBadge } from './ui.tsx';
 
 const MANAGE_ROLES = new Set(['owner', 'admin']);
-
-const formText = (form: FormData, name: string): string => {
-  const value = form.get(name);
-  return typeof value === 'string' ? value.trim() : '';
-};
-
-function InviteMemberForm({ blogId }: { blogId: string }) {
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const formElement = event.currentTarget;
-    const form = new FormData(formElement);
-    setError(null);
-    setMessage(null);
-    try {
-      await api(`/api/blogs/${blogId}/members`, {
-        method: 'POST',
-        json: { email: formText(form, 'email'), role: formText(form, 'role') },
-      });
-      setMessage('メンバーを追加しました。');
-      formElement.reset();
-    } catch (e) {
-      setError(
-        isApiError(e) && e.status === 404
-          ? 'このメールアドレスのユーザーが見つかりません (先にサインアップしてもらってください)'
-          : errorMessage(e),
-      );
-    }
-  };
-
-  return (
-    <form className="dash-form" onSubmit={onSubmit}>
-      <div className="dash-row">
-        <label>
-          メールアドレス
-          <input name="email" type="email" required />
-        </label>
-        <label>
-          ロール
-          <select name="role" defaultValue="author">
-            <option value="author">執筆者 (自分の記事のみ編集)</option>
-            <option value="editor">編集者 (承認できる)</option>
-            <option value="admin">管理者</option>
-          </select>
-        </label>
-        <button type="submit">招待</button>
-      </div>
-      {message && <p className="dash-small">{message}</p>}
-      <ErrorText error={error} />
-    </form>
-  );
-}
 
 function PostRow({ row, handle, now }: { row: PostSummaryJson; handle: string; now: Date }) {
   const { post } = row;
@@ -211,16 +158,12 @@ export function BlogDashboard({ blogId }: { blogId: string }) {
           </p>
           <AgentPolicyForm blogId={blogId} />
         </section>
-        {entry.actor.kind === 'org' && canManage && (
-          <section className="dash-panel">
-            <h2>メンバーを招待</h2>
-            <p className="dash-muted dash-small">
-              登録済みのユーザーをメールアドレスで追加します。
-            </p>
-            <InviteMemberForm blogId={blogId} />
-          </section>
-        )}
       </div>
+      {entry.actor.kind === 'org' && (
+        <div className="dash-grid">
+          <OrgPanel blogId={blogId} />
+        </div>
+      )}
     </>
   );
 }
