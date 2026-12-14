@@ -1,0 +1,49 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9TY72D4A7JNVNQTSKNTB34P",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "apps/web/src/components/editor/format.ts",
+    "apps/web/src/components/editor/logic.test.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 20,
+    "cache_creation_tokens": 96319,
+    "cache_read_tokens": 1736798,
+    "output_tokens": 2449,
+    "api_call_count": 10,
+    "subagent_tokens": {
+      "input_tokens": 2,
+      "cache_creation_tokens": 596,
+      "cache_read_tokens": 348711,
+      "output_tokens": 1630,
+      "api_call_count": 1
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 139,
+    "layers": {
+      "betterleaks": 3,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 24,
+      "credentialed_uri": 0,
+      "entropy": 115,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
