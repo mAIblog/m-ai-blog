@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_b2a54fe1-122d-482d-9c26-090b75de19d2",
+  "agent_id": "af7ec59fe419bd9c5",
+  "subagent_type": "general-purpose",
+  "task_description": "P3A invitations and org management",
+  "token_usage": {
+    "input_tokens": 192,
+    "cache_creation_tokens": 334803,
+    "cache_read_tokens": 20924396,
+    "output_tokens": 127015,
+    "api_call_count": 556
+  },
+  "started_at": "2026-12-15T01:13:56.297071+09:00",
+  "completed_at": "2026-12-15T01:32:57.75159+09:00"
+}
