@@ -1,0 +1,62 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9VFCX98A7KRQ4KFT5F87SF1",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "README.md",
+    "apps/web/src/components/editor/blog-dashboard.tsx",
+    "apps/web/src/components/editor/post-editor.tsx",
+    "apps/web/src/components/editor/review-panel.tsx",
+    "apps/web/src/components/editor/revisions-panel.tsx",
+    "apps/web/src/components/editor/translation-panel.tsx",
+    "apps/web/src/components/site/diff-picker.tsx",
+    "apps/web/src/pages/@[handle]/[slug]/diff/[range].tsx",
+    "apps/web/src/pages/@[handle]/[slug]/index.tsx",
+    "apps/web/src/pages/@[handle]/[slug]/revisions.tsx",
+    "docs/design.md",
+    "docs/federation-dev.md",
+    "plugins/activitypub/src/settings.ts",
+    "plugins/i18n/src/index.ts",
+    "plugins/i18n/src/settings.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 60,
+    "cache_creation_tokens": 147119,
+    "cache_read_tokens": 3710051,
+    "output_tokens": 21535,
+    "api_call_count": 30,
+    "subagent_tokens": {
+      "input_tokens": 26,
+      "cache_creation_tokens": 407617,
+      "cache_read_tokens": 2368993,
+      "output_tokens": 12322,
+      "api_call_count": 13
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 169,
+    "layers": {
+      "betterleaks": 3,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 28,
+      "credentialed_uri": 0,
+      "entropy": 147,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
