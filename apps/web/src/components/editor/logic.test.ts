@@ -150,6 +150,17 @@ describe('format helpers', () => {
     expect(groups.scheduled).toEqual([]);
   });
 
+  it('keeps a live post under published while it is reworked', () => {
+    const rows = [
+      { post: { status: 'published' as const, publishedRevisionId: 'r1' }, id: 1 },
+      { post: { status: 'draft' as const, publishedRevisionId: 'r2' }, id: 2 },
+      { post: { status: 'draft' as const, publishedRevisionId: null }, id: 3 },
+    ];
+    const groups = groupByStatus(rows);
+    expect(groups.draft.map((r) => r.id)).toEqual([2, 3]);
+    expect(groups.published.map((r) => r.id)).toEqual([1, 2]);
+  });
+
   it('labels the author kind', () => {
     expect(authorLabel({ authorKind: 'agent', agentClientId: 'claude' })).toBe('AI (claude)');
     expect(authorLabel({ authorKind: 'human', agentClientId: null })).toBe('人間');

@@ -15,16 +15,23 @@ export const STATUS_ORDER: readonly PostStatus[] = [
 ];
 
 /** Groups list rows by post status, keeping the order inside each group. */
-export function groupByStatus<T extends { post: { status: PostStatus } }>(
-  rows: readonly T[],
-): Record<PostStatus, T[]> {
+export function groupByStatus<
+  T extends { post: { status: PostStatus; publishedRevisionId?: string | null } },
+>(rows: readonly T[]): Record<PostStatus, T[]> {
   const groups: Record<PostStatus, T[]> = {
     draft: [],
     awaiting_approval: [],
     scheduled: [],
     published: [],
   };
-  for (const row of rows) groups[row.post.status].push(row);
+  for (const row of rows) {
+    groups[row.post.status].push(row);
+    // A live post that is being reworked still counts as published: its public
+    // version stays online while the new draft or review is in progress.
+    if (row.post.status !== 'published' && row.post.publishedRevisionId) {
+      groups.published.push(row);
+    }
+  }
   return groups;
 }
 
