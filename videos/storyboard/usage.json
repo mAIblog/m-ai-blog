@@ -423,15 +423,72 @@
       "id": "usage-37",
       "scene": "org-offer",
       "type": "recording",
-      "offsetSec": 0,
-      "note": "サーバー間の掲載申請 (Phase 3C)。2 インスタンス構成で収録する"
+      "offsetMark": "syndication",
+      "offsetSec": -0.3,
+      "playbackRate": 1.5,
+      "minSec": 11.5,
+      "highlights": [
+        {
+          "mark": "syndication",
+          "fromSec": 0.2,
+          "toSec": 3,
+          "box": "offer-form",
+          "label": "相手の Org のアドレス"
+        },
+        {
+          "mark": "peer-review",
+          "fromSec": 0.1,
+          "toSec": 1.7,
+          "box": "submission",
+          "label": "となりのサーバーに届いた申請"
+        },
+        {
+          "mark": "org-page",
+          "fromSec": 0.2,
+          "toSec": 2.4,
+          "box": "listed",
+          "label": "Org のページに掲載"
+        }
+      ]
     },
     {
       "id": "usage-38",
       "scene": "edit-grant",
       "type": "recording",
-      "offsetSec": 0,
-      "note": "委任編集グラント (Phase 3C)"
+      "offsetMark": "grant-form",
+      "offsetSec": -0.3,
+      "playbackRate": 1.8,
+      "minSec": 14.5,
+      "highlights": [
+        {
+          "mark": "grant-form",
+          "fromSec": 0.2,
+          "toSec": 3.4,
+          "box": "grant-form",
+          "label": "委任先・任せる操作・期限"
+        },
+        {
+          "mark": "remote-saved",
+          "fromSec": 0,
+          "toSec": 1.4,
+          "box": "saved",
+          "label": "相手のメンバーが編集"
+        },
+        {
+          "mark": "revisions",
+          "fromSec": 0.1,
+          "toSec": 2.2,
+          "box": "delegated",
+          "label": "委任による新しいリビジョン"
+        },
+        {
+          "mark": "revoke",
+          "fromSec": 0,
+          "toSec": 1.4,
+          "box": "revoke",
+          "label": "いつでも取り消せる"
+        }
+      ]
     },
     {
       "id": "usage-39",

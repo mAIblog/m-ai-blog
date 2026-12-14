@@ -141,7 +141,10 @@ const KAI_POSTS = [
   },
 ];
 
-async function account(origin: string, user: DemoUser): Promise<ApiClient> {
+export async function account(
+  origin: string,
+  user: Pick<DemoUser, 'email' | 'name'>,
+): Promise<ApiClient> {
   const api = new ApiClient(origin);
   if (await api.signIn(user.email, PASSWORD)) return api;
   await api.signUp(user.email, PASSWORD, user.name);
@@ -161,7 +164,7 @@ async function waitForStatus(api: ApiClient, postId: string, status: string): Pr
   );
 }
 
-async function publish(
+export async function publish(
   api: ApiClient,
   blogId: string,
   input: {
@@ -194,7 +197,7 @@ async function publish(
   return created;
 }
 
-async function ensureBlog(
+export async function ensureBlog(
   api: ApiClient,
   input: {
     kind?: 'user' | 'org';

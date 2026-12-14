@@ -67,11 +67,12 @@
     },
     {
       "id": "intro-09",
-      "scene": "org-members",
       "type": "recording",
-      "source": "usage/org-members",
-      "offsetMark": "members",
-      "offsetSec": -0.3
+      "scene": "org-offer",
+      "source": "usage/org-offer",
+      "offsetMark": "peer-review",
+      "offsetSec": -0.2,
+      "playbackRate": 1.4
     },
     {
       "id": "intro-10",

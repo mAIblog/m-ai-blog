@@ -122,6 +122,39 @@ test('zoom and highlights can name boxes captured by the recorder', () => {
   ]);
 });
 
+test('playbackRate and mark-relative highlights follow the recording', () => {
+  const narration: Narration = { title: 't', segments: [{ id: 'p-01', text: 'あいうえお' }] };
+  const storyboard = {
+    video: 'usage',
+    segments: [
+      {
+        id: 'p-01',
+        scene: 'fed',
+        type: 'recording',
+        offsetMark: 'start',
+        playbackRate: 2,
+        minSec: 10,
+        highlights: [{ mark: 'later', fromSec: 0.5, toSec: 1.5, x: 0, y: 0, w: 10, h: 10 }],
+      },
+    ],
+  } as Storyboard;
+  const index = {
+    durations: { usage: { 'p-01': 2 } },
+    audio: {},
+    recordings: {},
+    marks: { 'usage/fed': { start: 4, later: 10 } },
+  };
+  const [entry] = buildTimeline(narration, storyboard, index).entries;
+  assert.equal(entry!.playbackRate, 2);
+  assert.equal(entry!.speechSec, 2);
+  assert.equal(entry!.durationSec, 10);
+  // "later" is 6 s of recording after the start, 3 s of video at double speed.
+  assert.deepEqual(
+    entry!.highlights.map((h) => [h.fromSec, h.toSec]),
+    [[3.5, 4.5]],
+  );
+});
+
 test('subtitle chunks split at sentences and at a comma near the middle', () => {
   const chunks = subtitleChunks(
     'mAIblogは、AIと一緒に推敲して、あなたが確かめてから公開できる、セルフホスト型のブログ基盤です。次の文。',

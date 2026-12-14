@@ -293,9 +293,9 @@
     {
       "id": "setup-14",
       "scene": "custom-domain",
-      "type": "recording",
-      "offsetSec": 0,
-      "note": "Cloudflare ダッシュボードのカスタムドメイン設定。手動で収録する"
+      "type": "diagram",
+      "diagram": "custom-domain",
+      "minSec": 10
     },
     {
       "id": "setup-15",

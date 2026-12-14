@@ -11,6 +11,7 @@ import {
   connectMcp,
   exchangeCode,
 } from './lib/mcp.ts';
+import { PEER_ORG, PEER_PORT, peerLogin, type PeerSeed } from './peer.ts';
 import { NEWCOMER, PASSWORD, USERS, type DemoUser, type SeedResult } from './seed.ts';
 
 export interface SceneContext {
@@ -25,6 +26,10 @@ export interface SceneContext {
   /** Saves the current on-screen box of the elements (their union) as <name> in <scene>.boxes.json. */
   box: (name: string, ...locators: Locator[]) => Promise<void>;
   as: (key: DemoUser['key']) => Promise<ApiClient>;
+  /** The second instance (port 3001), started and seeded on first use. */
+  peer: () => Promise<PeerSeed>;
+  /** Replaces the browser's cookies with this client's session (cookies do not tell ports apart). */
+  switchTo: (api: ApiClient) => Promise<void>;
   log: (line: string) => void;
 }
 
@@ -53,11 +58,31 @@ async function mcpToken(ctx: SceneContext): Promise<string> {
 
 const settle = (page: Page) => page.waitForLoadState('networkidle').catch(() => undefined);
 
-async function open(ctx: SceneContext, path: string): Promise<void> {
-  await ctx.page.goto(new URL(path, ctx.origin).toString());
+async function open(ctx: SceneContext, path: string, origin = ctx.origin): Promise<void> {
+  await ctx.page.goto(new URL(path, origin).toString());
   await settle(ctx.page);
   await ctx.human.pause(800);
 }
+
+const PEER_ORG_ADDRESS = `@${PEER_ORG}@localhost:${PEER_PORT}`;
+
+async function until<T>(
+  what: string,
+  probe: () => Promise<T | undefined>,
+  ms = 60_000,
+): Promise<T> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const found = await probe().catch(() => undefined);
+    if (found !== undefined) return found;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+/** A dashboard panel (section.dash-panel) by its heading. */
+const panel = (page: Page, heading: string | RegExp) =>
+  page.locator('section.dash-panel').filter({ has: page.getByRole('heading', { name: heading }) });
 
 export const SCENES: Scene[] = [
   {
@@ -632,18 +657,126 @@ export const SCENES: Scene[] = [
     video: 'usage',
     name: 'org-offer',
     user: 'sora',
-    status: 'todo',
-    async run() {
-      throw new Error('TODO: cross-server listing (Offer/Announce, Phase 3C) needs two instances');
+    status: 'ready',
+    async run(ctx) {
+      const { page, human } = ctx;
+      const peer = await ctx.peer();
+      const ren = await peerLogin(peer.origin);
+      await open(ctx, `/dashboard/posts/${peer.post.id}/syndication`);
+      const placements = panel(page, 'ほかのサーバーの Org に掲載');
+      ctx.mark('syndication');
+      const input = page.getByLabel('掲載を申請する Org');
+      await ctx.box('offer-form', input);
+      await human.type(input, PEER_ORG_ADDRESS);
+      await human.click(page.getByRole('button', { name: '掲載を申請' }));
+      const row = placements.locator('li').first();
+      await row.waitFor({ timeout: 20_000 });
+      ctx.mark('offered');
+      await ctx.box('placement', row);
+      await human.hover(row.locator('.dash-badge'), 1200);
+
+      // The Offer travels through the queues of both instances.
+      await until('the submission on the peer', async () => {
+        const { submissions } = await ren.get<{ submissions: Array<{ status: string }> }>(
+          `/api/plugins/activitypub/blogs/${peer.blogs.org}/submissions`,
+        );
+        return submissions.some((s) => s.status === 'pending') ? true : undefined;
+      });
+      await ctx.switchTo(ren);
+      await open(ctx, `/dashboard/blogs/${peer.blogs.org}/federation`, peer.origin);
+      ctx.mark('peer-review');
+      const pending = panel(page, /掲載の申請/)
+        .locator('li')
+        .first();
+      await ctx.box('submission', pending);
+      await human.hover(pending.locator('a.dash-title-link'), 1200);
+      await human.click(pending.getByRole('button', { name: '掲載する' }));
+      await panel(page, /掲載中の記事/)
+        .locator('li')
+        .first()
+        .waitFor({ timeout: 20_000 });
+      ctx.mark('accepted');
+      await human.pause(1200);
+
+      await open(ctx, `/@${PEER_ORG}`, peer.origin);
+      const listed = page.locator('section.syndicated');
+      await listed.scrollIntoViewIfNeeded();
+      await human.pause(400);
+      ctx.mark('org-page');
+      await ctx.box('listed', listed);
+      await human.hover(listed.locator('a').first(), 2500);
     },
   },
   {
     video: 'usage',
     name: 'edit-grant',
     user: 'sora',
-    status: 'todo',
-    async run() {
-      throw new Error('TODO: delegated edit grants (Phase 3C) have no UI yet');
+    status: 'ready',
+    async run(ctx) {
+      const { page, human } = ctx;
+      const peer = await ctx.peer();
+      const ren = await peerLogin(peer.origin);
+      const sora = await ctx.as('sora');
+      await open(ctx, `/dashboard/posts/${peer.post.id}/syndication`);
+      const grants = panel(page, '編集の委任');
+      await grants.scrollIntoViewIfNeeded();
+      ctx.mark('grant-form');
+      await ctx.box('grant-form', grants.locator('form'));
+      await human.type(grants.getByLabel('委任先の Org'), PEER_ORG_ADDRESS);
+      await human.hover(grants.getByRole('checkbox').nth(1), 600);
+      await human.hover(grants.locator('select'), 900);
+      await human.click(grants.getByRole('button', { name: '委任する' }));
+      const grantRow = grants.locator('li').first();
+      await grantRow.waitFor({ timeout: 20_000 });
+      ctx.mark('granted');
+      await ctx.box('grant', grantRow);
+      await human.hover(grantRow.locator('.dash-badge'), 1000);
+
+      const grantId = await until('the grant on the peer', async () => {
+        const { grants: received } = await ren.get<{
+          grants: Array<{ id: string; state: string }>;
+        }>(`/api/plugins/activitypub/remote-grants?blogId=${peer.blogs.org}`);
+        return received.find((g) => g.state === 'active')?.id;
+      });
+      await ctx.switchTo(ren);
+      await open(ctx, `/dashboard/remote/${grantId}`, peer.origin);
+      await page.getByLabel('本文 (Markdown)').waitFor({ timeout: 20_000 });
+      ctx.mark('remote-editor');
+      const body = page.getByLabel('本文 (Markdown)');
+      await human.click(body);
+      await page.keyboard.press('ControlOrMeta+End');
+      await human.typeHere('\n勉強会で試した設定を追記しました。\n');
+      // The editor remounts on the new head revision, so watch the revision number change.
+      const meta = page.locator('span').filter({ hasText: '任された操作' }).first();
+      const before = await meta.textContent();
+      await human.click(page.getByRole('button', { name: '下書きを保存' }));
+      await until('the saved revision', async () =>
+        (await meta.textContent()) !== before ? true : undefined,
+      );
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+      await human.pause(500);
+      ctx.mark('remote-saved');
+      await ctx.box('saved', meta);
+      await human.pause(1500);
+
+      await ctx.switchTo(sora);
+      await open(ctx, `/dashboard/posts/${peer.post.id}/revisions`);
+      const delegated = page.locator('tr').filter({ hasText: '委任:' }).first();
+      await delegated.waitFor({ timeout: 20_000 });
+      ctx.mark('revisions');
+      await ctx.box('delegated', delegated);
+      await human.hover(delegated.getByText('委任:'), 2000);
+
+      await open(ctx, `/dashboard/posts/${peer.post.id}/syndication`);
+      const row = panel(page, '編集の委任').locator('li').first();
+      await row.scrollIntoViewIfNeeded();
+      ctx.mark('revoke');
+      const revoke = row.getByRole('button', { name: '取り消す' });
+      await ctx.box('revoke', revoke);
+      await human.click(revoke);
+      await row.getByText('取り消し済み').waitFor({ timeout: 20_000 });
+      ctx.mark('revoked');
+      await human.hover(row.locator('.dash-badge'), 1800);
     },
   },
   {
@@ -664,15 +797,6 @@ export const SCENES: Scene[] = [
       await human.click(panel.getByRole('button').last());
       ctx.mark('saved');
       await human.pause(2000);
-    },
-  },
-  {
-    video: 'setup',
-    name: 'custom-domain',
-    user: null,
-    status: 'todo',
-    async run() {
-      throw new Error('TODO: Cloudflare dashboard (custom domain) is recorded by hand');
     },
   },
 ];

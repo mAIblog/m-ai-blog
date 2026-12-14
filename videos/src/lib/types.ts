@@ -1,7 +1,7 @@
 export const VIDEO_IDS = ['intro', 'usage', 'setup'] as const;
 export type VideoId = (typeof VIDEO_IDS)[number];
 
-export type SegmentType = 'title' | 'chapter' | 'recording' | 'terminal' | 'ending';
+export type SegmentType = 'title' | 'chapter' | 'recording' | 'terminal' | 'diagram' | 'ending';
 
 /** Zoom target: center point in recording pixels (1920x1080) and zoom factor, at a time relative to the segment start. */
 export interface ZoomKeyframe {
@@ -21,7 +21,7 @@ export interface Box {
 
 /** In the storyboard, a zoom target can name a box captured by the recorder instead of x/y. */
 export type ZoomKeyframeInput = Omit<ZoomKeyframe, 'x' | 'y'> &
-  Partial<Pick<ZoomKeyframe, 'x' | 'y'>> & { box?: string };
+  Partial<Pick<ZoomKeyframe, 'x' | 'y'>> & { box?: string; mark?: string };
 
 /** A rectangle in recording pixels that is outlined (and the rest dimmed) between fromSec and toSec. */
 export interface Highlight extends Box {
@@ -31,7 +31,12 @@ export interface Highlight extends Box {
 }
 
 /** In the storyboard, a highlight can name a box captured by the recorder (<scene>.boxes.json) instead of x/y/w/h. */
-export type HighlightInput = Omit<Highlight, keyof Box> & Partial<Box> & { box?: string };
+export type HighlightInput = Omit<Highlight, keyof Box> &
+  Partial<Box> & {
+    box?: string;
+    /** Times count from this recorder mark instead of the segment start. */
+    mark?: string;
+  };
 
 export interface TerminalStep {
   /** Typed after the prompt. */
@@ -57,10 +62,14 @@ export interface StoryboardSegment {
    */
   offsetMark?: string;
   offsetSec?: number;
+  /** Plays the recording faster (or slower) in this segment. Defaults to 1. */
+  playbackRate?: number;
   minSec?: number;
   zoom?: ZoomKeyframeInput[];
   highlights?: HighlightInput[];
   terminal?: { title?: string; steps: TerminalStep[] };
+  /** Which animated diagram a "diagram" segment draws. */
+  diagram?: 'custom-domain';
   /** Set false to hide the subtitle for this segment. */
   subtitle?: boolean;
   note?: string;
@@ -101,12 +110,15 @@ export interface TimelineEntry {
   durationInFrames: number;
   durationSec: number;
   durationSource: 'manifest' | 'estimate';
+  /** Length of the narration itself (the segment can run longer through minSec). */
+  speechSec: number;
   audio: string | null;
   /** "<video>/<scene>" for recording segments. */
   source: string | null;
   recording: string | null;
   recordingOffsetSec: number;
   recordingDurationSec: number | null;
+  playbackRate: number;
   sceneChanged: boolean;
   chapterNumber: number | null;
   /** Zoom keyframes and highlights with boxes resolved to coordinates (unresolvable ones dropped). */

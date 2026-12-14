@@ -57,14 +57,17 @@ pnpm check           # oxfmt --check + oxlint + tsc + node --test (pnpm fmt で�
 
 | フィールド | 意味 |
 | --- | --- |
-| `type` | `title` (ロゴのタイトルカード) / `chapter` (章タイトル) / `recording` (画面収録) / `terminal` (ターミナル再現) / `ending` |
+| `type` | `title` (ロゴのタイトルカード) / `chapter` (章タイトル) / `recording` (画面収録) / `terminal` (ターミナル再現) / `diagram` (図) / `ending` |
 | `scene` | scene 名。recording なら `recordings/<video>/<scene>.*` を使う |
 | `source` | 別の動画の収録を使うとき `"usage/editor"` のように指定 |
 | `offsetMark`, `offsetSec` | 収録のどこから使うか。`offsetMark` は収録スクリプトが書く `.marks.json` のラベル、`offsetSec` はそこからのずれ (秒)。どちらも無ければ同じ収録の直前の segment の続き |
 | `zoom` | `[{ atSec, zoom, x, y }]`。segment 内の時刻 `atSec` に、収録の座標 (1920x1080) `x, y` を中心に `zoom` 倍。キーフレームの手前 0.8 秒で移動する |
-| `highlights` | `[{ fromSec, toSec, x, y, w, h, label? }]`。収録座標の矩形を枠で囲み、周りを暗くする |
+| `highlights` | `[{ fromSec, toSec, x, y, w, h, label? }]`。収録座標の矩形を枠で囲み、周りを暗くする。`x, y, w, h` の代わりに `box: "<名前>"` で、収録スクリプトが書く `.boxes.json` の要素の位置を使える (zoom も同じ) |
 | `terminal` | `{ title, steps: [{ comment?, cmd?, output?: [], pauseSec? }] }`。コマンドをタイプ表示し、出力を流す。尺に収まらなければ速める |
-| `chapter`, `minSec`, `subtitle: false` | 章の見出し、最短の長さ、字幕を消す |
+| `chapter`, `minSec`, `subtitle: false` | 章の見出し、最短の長さ (ナレーションより長く画面を見せたいとき。字幕はナレーションの長さで送ります)、字幕を消す |
+| `playbackRate` | 収録を速く (遅く) 再生する倍率 |
+| `highlights[].mark`, `zoom[].mark` | 時刻をそのマークからの秒数で書く (再生倍率も反映) |
+| `diagram` | `type: "diagram"` で描く図 (今は `custom-domain`) |
 
 収録を撮り直すとマークの時刻も書き換わるので、`offsetMark` を使っていれば storyboard を直さずに追従します。
 
@@ -98,12 +101,13 @@ Claude Code の画面そのものは録らず、`record/lib/mcp.ts` の MCP ク�
 - `suggestions`: `suggest_edits` → エディタの修正提案を採用
 - ターミナルで `claude mcp add` する場面 (usage-17) は `terminal` 型で再現しています
 
-### まだ収録できない scene (TODO)
+### サーバーをまたぐ場面 (`usage/org-offer`, `usage/edit-grant`)
 
-| scene | 理由 |
-| --- | --- |
-| `usage/org-offer` | サーバーをまたいだ掲載申請 (Offer/Announce)。2 インスタンス構成 (docs/federation-dev.md) で収録する |
-| `usage/edit-grant` | 委任編集グラントの UI が未実装 (Phase 3C) |
-| `setup/custom-domain` | Cloudflare ダッシュボードの操作。手で収録して `recordings/setup/custom-domain.mp4` に置く |
+docs/federation-dev.md と同じ 2 インスタンス構成で録ります。これらの場面が最初に必要としたときに、2 台目 (「となりの mAIblog」、ポート 3001、状態は `.state/wrangler-peer`) を同じビルドから起動し、管理者の `ren@example.com` と Org `@cloudclub` を用意します。どちらのインスタンスも `FEDERATION_ALLOW_PRIVATE_ADDRESS=true` (開発専用) で動かします。
 
-これらは今はプレースホルダで描画されます。`--scenes=org-offer` のように名前を指定すると実行を試みます (今は TODO として失敗します)。
+- `org-offer`: 3000 の sora が記事の掲載を `@cloudclub@localhost:3001` に申請 → 3001 の ren が承認 → 3001 の Org ページに並ぶ
+- `edit-grant`: sora が編集を委任 → ren が 3001 から本文を書き換えて保存 → 3000 のリビジョンに「委任: localhost:3001」 → sora が取り消す
+
+Cookie はポートを区別しないので、1 つのブラウザの中でセッションを差し替えて両方を録ります (録画はページの中だけなので URL バーは映りません)。起動済みの 2 台目を使うときは `--peer-origin=http://localhost:3001`。
+
+`setup/custom-domain` は実際のドメインが無いので録画せず、`type: "diagram"` の簡略図 (`src/components/CustomDomainDiagram.tsx`: ダッシュボードの操作の流れと、`BETTER_AUTH_URL` の変更・再デプロイ) で描きます。

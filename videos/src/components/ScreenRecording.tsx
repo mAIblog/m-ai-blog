@@ -27,6 +27,7 @@ interface ScreenRecordingProps {
   offsetSec: number;
   /** Length of the recording; the last frame is held when the segment runs past it. */
   durationSec: number | null;
+  playbackRate?: number;
   zoom?: ZoomKeyframe[];
   highlights?: Highlight[];
 }
@@ -106,20 +107,28 @@ function HeldVideo({
   src,
   offsetSec,
   durationSec,
+  playbackRate,
 }: {
   src: string;
   offsetSec: number;
   durationSec: number | null;
+  playbackRate: number;
 }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const start = Math.round(offsetSec * fps);
   const video = (
-    <OffthreadVideo src={src} trimBefore={start} muted style={{ width: 1920, height: 1080 }} />
+    <OffthreadVideo
+      src={src}
+      trimBefore={start}
+      playbackRate={playbackRate}
+      muted
+      style={{ width: 1920, height: 1080 }}
+    />
   );
   if (durationSec === null) return video;
   // Stay a few frames clear of the end: webm durations are not exact.
-  const last = Math.max(0, Math.floor(durationSec * fps) - start - 3);
+  const last = Math.max(0, Math.floor((Math.floor(durationSec * fps) - start - 3) / playbackRate));
   return frame > last ? <Freeze frame={last}>{video}</Freeze> : video;
 }
 
@@ -130,6 +139,7 @@ export function ScreenRecording({
   scene,
   offsetSec,
   durationSec,
+  playbackRate = 1,
   zoom,
   highlights,
 }: ScreenRecordingProps) {
@@ -167,6 +177,7 @@ export function ScreenRecording({
               src={staticFile(recording)}
               offsetSec={offsetSec}
               durationSec={durationSec}
+              playbackRate={playbackRate}
             />
           ) : (
             <Placeholder source={source} scene={scene} />

@@ -6,18 +6,20 @@ interface SubtitleProps {
   text: string;
   /** Frames this subtitle is on screen (the segment length). */
   durationInFrames: number;
+  /** Frames of narration; chunks are paced over these, the last one stays until the end. */
+  speechInFrames?: number;
   color?: string;
 }
 
 /** Narration subtitle at the bottom; long text is shown one chunk at a time, timed by character count. */
-export function Subtitle({ text, durationInFrames, color = INK }: SubtitleProps) {
+export function Subtitle({ text, durationInFrames, speechInFrames, color = INK }: SubtitleProps) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const chunks = subtitleChunks(text);
   if (chunks.length === 0) return null;
 
   const start = Math.round(LEAD_SEC * fps);
-  const span = Math.max(durationInFrames - start, 1);
+  const span = Math.max(Math.min(speechInFrames ?? durationInFrames, durationInFrames - start), 1);
   const total = chunks.reduce((n, c) => n + [...c].length, 0);
   const lengths = chunks.map((c) => [...c].length);
   const bounds = lengths.map((_, i) => {

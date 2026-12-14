@@ -16,7 +16,13 @@ export interface ServerOptions {
   stateDir: string;
   persistDir: string;
   port: number;
+  /** Inspector port of wrangler dev (needs to differ when two instances run). */
+  inspectorPort?: number;
   build: boolean;
+  /** Reuse a build snapshot made by another startServer call instead of copying dist again. */
+  snapshot?: string;
+  /** Extra --var flags. */
+  vars?: Record<string, string>;
   log: (line: string) => void;
 }
 
@@ -73,14 +79,14 @@ function snapshotBuild(appDir: string, stateDir: string): string {
  */
 export async function startServer(
   opts: ServerOptions,
-): Promise<{ origin: string; stop: () => void }> {
+): Promise<{ origin: string; config: string; stop: () => void }> {
   const root = join(opts.appDir, '..', '..');
   mkdirSync(opts.persistDir, { recursive: true });
   if (opts.build) {
     opts.log('building apps/web (pnpm build)…');
     run('pnpm', ['build'], root);
   }
-  const config = snapshotBuild(opts.appDir, opts.stateDir);
+  const config = opts.snapshot ?? snapshotBuild(opts.appDir, opts.stateDir);
   const hasSecret = existsSync(join(opts.appDir, '.dev.vars'));
 
   opts.log(`applying migrations to ${opts.persistDir}…`);
@@ -115,6 +121,8 @@ export async function startServer(
       String(opts.port),
       '--persist-to',
       opts.persistDir,
+      ...(opts.inspectorPort ? ['--inspector-port', String(opts.inspectorPort)] : []),
+      ...Object.entries(opts.vars ?? {}).flatMap(([k, v]) => ['--var', `${k}:${v}`]),
       '--var',
       `BETTER_AUTH_URL:${origin}`,
       '--var',
@@ -139,6 +147,7 @@ export async function startServer(
   await Promise.race([waitForHealth(origin), exited]);
   return {
     origin,
+    config,
     stop: () => {
       if (child.exitCode === null) child.kill('SIGINT');
     },

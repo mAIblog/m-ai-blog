@@ -38,17 +38,26 @@ const PAD = 12;
 export function resolveBoxes(
   segment: StoryboardSegment,
   boxes: Record<string, Box> | undefined,
+  /** Segment time at which a recorder mark shows; undefined drops entries tied to that mark. */
+  markAt: (mark: string) => number | undefined = () => undefined,
 ): { zoom: ZoomKeyframe[]; highlights: Highlight[] } {
   const find = (name: string | undefined): Box | undefined => (name ? boxes?.[name] : undefined);
+  const shiftOf = (mark: string | undefined): number | undefined =>
+    mark === undefined ? 0 : markAt(mark);
   const zoom = (segment.zoom ?? []).flatMap((k: ZoomKeyframeInput): ZoomKeyframe[] => {
+    const shift = shiftOf(k.mark);
+    if (shift === undefined) return [];
+    const atSec = Math.max(0, k.atSec + shift);
     const box = find(k.box);
-    if (box) return [{ atSec: k.atSec, zoom: k.zoom, x: box.x + box.w / 2, y: box.y + box.h / 2 }];
-    return k.x !== undefined && k.y !== undefined
-      ? [{ atSec: k.atSec, zoom: k.zoom, x: k.x, y: k.y }]
-      : [];
+    if (box) return [{ atSec, zoom: k.zoom, x: box.x + box.w / 2, y: box.y + box.h / 2 }];
+    return k.x !== undefined && k.y !== undefined ? [{ atSec, zoom: k.zoom, x: k.x, y: k.y }] : [];
   });
-  const highlights = (segment.highlights ?? []).flatMap((h: HighlightInput): Highlight[] => {
-    const { box: name, ...rest } = h;
+  const highlights = (segment.highlights ?? []).flatMap((input: HighlightInput): Highlight[] => {
+    const shift = shiftOf(input.mark);
+    if (shift === undefined) return [];
+    const { box: name, mark: _mark, ...fields } = input;
+    const h = { ...fields, fromSec: fields.fromSec + shift, toSec: fields.toSec + shift };
+    const rest = { fromSec: h.fromSec, toSec: h.toSec, ...(h.label && { label: h.label }) };
     const box = find(name);
     if (box)
       return [{ ...rest, x: box.x - PAD, y: box.y - PAD, w: box.w + PAD * 2, h: box.h + PAD * 2 }];
@@ -79,6 +88,8 @@ export function validateStoryboard(narration: Narration, storyboard: Storyboard)
   for (const s of storyboard.segments) {
     if (s.type === 'terminal' && !s.terminal)
       problems.push(`${s.id}: terminal segment without steps`);
+    if (s.type === 'diagram' && !s.diagram)
+      problems.push(`${s.id}: diagram segment without a diagram`);
     for (const k of s.zoom ?? []) {
       if (k.zoom < 1) problems.push(`${s.id}: zoom below 1`);
     }
@@ -135,7 +146,14 @@ export function buildTimeline(
             : (segment.offsetSec ?? lastOffset.get(source) ?? 0),
         )
       : 0;
-    if (source) lastOffset.set(source, recordingOffsetSec + durationInFrames / fps);
+    const playbackRate = segment.playbackRate ?? 1;
+    if (source)
+      lastOffset.set(source, recordingOffsetSec + (durationInFrames / fps) * playbackRate);
+    const marks = source ? index.marks?.[source] : undefined;
+    const markAt = (label: string) => {
+      const at = marks?.[label];
+      return at === undefined ? undefined : (at - recordingOffsetSec) / playbackRate;
+    };
 
     const sceneKey = source ?? `${segment.type}:${segment.scene}`;
     if (segment.type === 'chapter') chapter += 1;
@@ -149,14 +167,16 @@ export function buildTimeline(
       durationInFrames,
       durationSec: durationInFrames / fps,
       durationSource: typeof known === 'number' && known > 0 ? 'manifest' : 'estimate',
+      speechSec,
       audio: audio[segment.id] ?? null,
       source,
       recording: source ? (index.recordings[source] ?? null) : null,
       recordingOffsetSec,
       recordingDurationSec: source ? (index.recordingDurations?.[source] ?? null) : null,
+      playbackRate,
       sceneChanged: sceneKey !== previousScene,
       chapterNumber: segment.type === 'chapter' ? chapter : null,
-      ...resolveBoxes(segment, source ? index.boxes?.[source] : undefined),
+      ...resolveBoxes(segment, source ? index.boxes?.[source] : undefined, markAt),
       segment,
     });
     previousScene = sceneKey;

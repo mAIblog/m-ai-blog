@@ -7,6 +7,8 @@
 //   node record/record.ts --list          list scenes
 //
 // Options: --skip-build (reuse apps/web/dist), --speed=2 (shorter pauses, for trying scenes), --headed.
+// The cross-server scenes start a second instance on port 3001 (own state in .state/wrangler-peer)
+// when they first need it; --peer-origin=http://localhost:3001 reuses a running one.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +17,7 @@ import { ApiClient } from './lib/api.ts';
 import { CURSOR_SCRIPT, Human } from './lib/human.ts';
 import { startServer, waitForHealth } from './lib/server.ts';
 import { demoThemeZip } from './lib/theme-zip.ts';
+import { PEER_PORT, seedPeer, type PeerSeed } from './peer.ts';
 import { SCENES, type Scene } from './scenes.ts';
 import { login, seed, type SeedResult } from './seed.ts';
 
@@ -23,6 +26,10 @@ const repoRoot = join(videosDir, '..');
 const stateDir = join(videosDir, '.state');
 const persistDir = join(stateDir, 'wrangler');
 const seedFile = join(stateDir, 'seed.json');
+const peerPersistDir = join(stateDir, 'wrangler-peer');
+const peerSeedFile = join(stateDir, 'peer-seed.json');
+// Both instances may fetch each other over http on localhost (see docs/federation-dev.md).
+const FEDERATION_VARS = { FEDERATION_ALLOW_PRIVATE_ADDRESS: 'true' };
 const PORT = 3000;
 const SIZE = { width: 1920, height: 1080 };
 
@@ -47,6 +54,44 @@ const selected = SCENES.filter((s) =>
     : s.status === 'ready',
 );
 const speed = Number(args.get('speed') ?? '1') || 1;
+
+let peer: Promise<PeerSeed> | null = null;
+let stopPeer = () => {};
+let snapshotConfig: string | undefined;
+
+/** Starts and seeds the peer instance the first time a scene asks for it. */
+function getPeer(mainOrigin: string, seedResult: SeedResult): Promise<PeerSeed> {
+  peer ??= (async () => {
+    let origin = args.get('peer-origin');
+    if (origin) {
+      await waitForHealth(origin, 10_000);
+    } else {
+      log('starting the peer instance…');
+      const server = await startServer({
+        appDir: join(repoRoot, 'apps', 'web'),
+        stateDir,
+        persistDir: peerPersistDir,
+        port: PEER_PORT,
+        inspectorPort: 9241,
+        build: false,
+        snapshot: snapshotConfig,
+        vars: FEDERATION_VARS,
+        log: (line) => {
+          if (args.has('verbose') || !line.startsWith('[wrangler]')) log(`  [peer] ${line}`);
+        },
+      });
+      origin = server.origin;
+      stopPeer = server.stop;
+    }
+    if (existsSync(peerSeedFile) && args.has('keep-state')) {
+      return JSON.parse(readFileSync(peerSeedFile, 'utf8')) as PeerSeed;
+    }
+    const seeded = await seedPeer(origin, mainOrigin, seedResult.blogs.sora, (s) => log(`  ${s}`));
+    writeFileSync(peerSeedFile, JSON.stringify(seeded, null, 2));
+    return seeded;
+  })();
+  return peer;
+}
 
 async function recordScene(
   browser: Browser,
@@ -109,6 +154,11 @@ async function recordScene(
         };
       },
       as: (key) => login(origin, key),
+      peer: () => getPeer(origin, seedResult as SeedResult),
+      switchTo: async (api) => {
+        await context.clearCookies();
+        await context.addCookies(api.playwrightCookies());
+      },
       log: (line) => log(`    ${line}`),
     });
   } catch (e) {
@@ -143,22 +193,28 @@ async function main() {
       rmSync(persistDir, { recursive: true, force: true });
       rmSync(seedFile, { force: true });
       rmSync(join(stateDir, 'mcp-token.json'), { force: true });
+      rmSync(peerPersistDir, { recursive: true, force: true });
+      rmSync(peerSeedFile, { force: true });
     }
     const server = await startServer({
       appDir: join(repoRoot, 'apps', 'web'),
       stateDir,
       persistDir,
       port: PORT,
+      inspectorPort: 9240,
       build: !args.has('skip-build'),
+      vars: FEDERATION_VARS,
       log: (line) => {
         if (args.has('verbose') || !line.startsWith('[wrangler]')) log(line);
       },
     });
     origin = server.origin;
+    snapshotConfig = server.config;
     stop = server.stop;
   }
   process.on('SIGINT', () => {
     stop();
+    stopPeer();
     process.exit(130);
   });
 
@@ -210,6 +266,7 @@ async function main() {
   } finally {
     await browser.close();
     stop();
+    stopPeer();
   }
   console.log('\n' + results.join('\n'));
   if (results.some((r) => r.startsWith('FAIL'))) process.exitCode = 1;

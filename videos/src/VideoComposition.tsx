@@ -8,6 +8,7 @@ import {
   useVideoConfig,
 } from 'remotion';
 import { ChapterTitle } from './components/ChapterTitle.tsx';
+import { CustomDomainDiagram } from './components/CustomDomainDiagram.tsx';
 import { Ending } from './components/Ending.tsx';
 import { ScreenRecording } from './components/ScreenRecording.tsx';
 import { Subtitle } from './components/Subtitle.tsx';
@@ -39,6 +40,8 @@ function SegmentBody({ entry, storyboard }: { entry: TimelineEntry; storyboard: 
           durationInFrames={entry.durationInFrames}
         />
       );
+    case 'diagram':
+      return <CustomDomainDiagram durationInFrames={entry.durationInFrames} />;
     case 'recording':
       return (
         <ScreenRecording
@@ -47,6 +50,7 @@ function SegmentBody({ entry, storyboard }: { entry: TimelineEntry; storyboard: 
           scene={entry.scene}
           offsetSec={entry.recordingOffsetSec}
           durationSec={entry.recordingDurationSec}
+          playbackRate={entry.playbackRate}
           zoom={entry.zoom}
           highlights={entry.highlights}
         />
@@ -71,6 +75,7 @@ function Segment({ entry, storyboard }: { entry: TimelineEntry; storyboard: Stor
         <Subtitle
           text={entry.text}
           durationInFrames={entry.durationInFrames}
+          speechInFrames={Math.round(entry.speechSec * fps)}
           color={dark ? PAPER : undefined}
         />
       )}
