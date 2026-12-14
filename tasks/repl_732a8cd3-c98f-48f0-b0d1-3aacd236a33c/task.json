@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_732a8cd3-c98f-48f0-b0d1-3aacd236a33c",
+  "agent_id": "a8fad820f82dc052b",
+  "subagent_type": "general-purpose",
+  "task_description": "Video production scaffolding",
+  "token_usage": {
+    "input_tokens": 208,
+    "cache_creation_tokens": 468533,
+    "cache_read_tokens": 22359099,
+    "output_tokens": 135773,
+    "api_call_count": 476
+  },
+  "started_at": "2026-12-15T02:07:27.857641+09:00",
+  "completed_at": "2026-12-15T02:57:03.405464+09:00"
+}
