@@ -28,6 +28,7 @@ import * as schema from './schema/index.ts';
 import { createMembershipRepository } from './membership-repository.ts';
 import { createNotificationRepository } from './notification-repository.ts';
 import { createSiteRepository } from './site-repository.ts';
+import { createFollowRepository } from './follow-repository.ts';
 
 // Both the D1 driver and the sqlite-proxy test driver satisfy this.
 // oxlint-disable-next-line typescript/no-explicit-any
@@ -130,6 +131,7 @@ export function createRepository(db: AnyDatabase): Repository {
 
   return {
     ...createSiteRepository(db),
+    ...createFollowRepository(db),
     ...createNotificationRepository(db),
     ...createMembershipRepository(db),
 

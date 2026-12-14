@@ -7,6 +7,13 @@ import {
   type Services,
 } from '@m-ai-blog/core';
 import { createDb, createRepository } from '@m-ai-blog/db';
+import {
+  d1PluginDatabase,
+  PluginHost,
+  type AnyPlugin,
+  type PluginDatabase,
+  type PluginRuntime,
+} from '@m-ai-blog/plugin-sdk';
 import { cloudflareJobQueue, r2BlobStore } from './adapters.ts';
 import type { ServerEnv } from './env.ts';
 import { createMarkdownRenderer } from './renderer.ts';
@@ -17,15 +24,65 @@ export interface ServiceOptions {
   config?: Partial<ServiceConfig>;
   /** Plugin MCP tools. */
   agentTools?: AgentToolRegistry;
+  /** Native plugins built into the deployment (mai.config.ts). */
+  plugins?: readonly AnyPlugin[];
+}
+
+const NO_PLUGINS: readonly AnyPlugin[] = [];
+const hosts = new WeakMap<readonly AnyPlugin[], PluginHost>();
+const runtimes = new WeakMap<Services, PluginRuntime>();
+
+export function pluginHostFor(plugins: readonly AnyPlugin[] = NO_PLUGINS): PluginHost {
+  let host = hosts.get(plugins);
+  if (!host) {
+    host = new PluginHost(plugins);
+    hosts.set(plugins, host);
+  }
+  return host;
+}
+
+/** The plugin runtime bound to these services, if any. */
+export const pluginRuntimeOf = (services: Services): PluginRuntime | null =>
+  runtimes.get(services) ?? null;
+
+const canonicalOrigin = (env: ServerEnv): string | null => {
+  if (!env.BETTER_AUTH_URL) return null;
+  try {
+    return new URL(env.BETTER_AUTH_URL).origin;
+  } catch {
+    return null;
+  }
+};
+
+/** Connects plugins to already built services (buildServices does this; tests call it directly). */
+export function attachPlugins(
+  services: Services,
+  input: {
+    plugins: readonly AnyPlugin[];
+    db: PluginDatabase;
+    env?: Record<string, unknown>;
+    origin?: string | null;
+  },
+): PluginRuntime {
+  const runtime = pluginHostFor(input.plugins).bind({
+    env: input.env ?? {},
+    db: input.db,
+    services,
+    origin: input.origin ?? null,
+  });
+  runtimes.set(services, runtime);
+  return runtime;
 }
 
 export function buildServices(env: ServerEnv, options: ServiceOptions = {}): Services {
-  return createServices({
+  const holder: { runtime: PluginRuntime | null } = { runtime: null };
+  const services = createServices({
     repo: createRepository(createDb(env.DB)),
     renderer:
       options.renderer ??
       createMarkdownRenderer({
         internalOrigins: env.BETTER_AUTH_URL ? [env.BETTER_AUTH_URL] : [],
+        plugins: async () => (holder.runtime ? holder.runtime.markdownPlugins() : []),
       }),
     hooks: options.hooks ?? new HookBus(),
     blobs: env.MEDIA ? r2BlobStore(env.MEDIA) : null,
@@ -37,4 +94,13 @@ export function buildServices(env: ServerEnv, options: ServiceOptions = {}): Ser
       ...options.config,
     },
   });
+  if (options.plugins && options.plugins.length > 0) {
+    holder.runtime = attachPlugins(services, {
+      plugins: options.plugins,
+      db: d1PluginDatabase(env.DB),
+      env: env as unknown as Record<string, unknown>,
+      origin: canonicalOrigin(env),
+    });
+  }
+  return services;
 }

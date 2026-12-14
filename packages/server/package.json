@@ -11,6 +11,7 @@
     "@m-ai-blog/core": "workspace:*",
     "@m-ai-blog/db": "workspace:*",
     "@m-ai-blog/markdown": "workspace:*",
+    "@m-ai-blog/plugin-sdk": "workspace:*",
     "@m-ai-blog/theme": "workspace:*",
     "@modelcontextprotocol/server": "2.4.0",
     "agents": "0.36.0",

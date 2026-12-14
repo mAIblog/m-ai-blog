@@ -1,0 +1,16 @@
+{
+  "name": "@m-ai-blog/plugin-sdk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "dependencies": {
+    "@m-ai-blog/core": "workspace:*",
+    "@m-ai-blog/markdown": "workspace:*",
+    "hono": "5.0.3",
+    "zod": "4.6.7"
+  }
+}

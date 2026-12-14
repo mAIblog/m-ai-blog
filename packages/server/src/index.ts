@@ -23,5 +23,12 @@ export {
   plainTextRenderer,
   type MarkdownRendererOptions,
 } from './renderer.ts';
-export { buildServices, type ServiceOptions } from './services.ts';
+export {
+  attachPlugins,
+  buildServices,
+  pluginHostFor,
+  pluginRuntimeOf,
+  type ServiceOptions,
+} from './services.ts';
+export { publicOrigin } from './oauth/provider.ts';
 export type { AppEnv } from './types.ts';

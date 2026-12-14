@@ -1,4 +1,6 @@
 // Database access goes through Drizzle (packages/db); only non-DB infrastructure is abstracted here.
+import type { RemoteActorRecord } from './follow/repository.ts';
+import type { ActorRecord } from './repository.ts';
 
 export interface BlobObject {
   key: string;
@@ -30,7 +32,9 @@ export interface BlobStore {
 
 export type JobMessage =
   | { type: 'post.publish'; postId: string; revisionId: string }
-  | { type: 'federation.deliver'; activityId: string; inbox: string };
+  | { type: 'federation.deliver'; activityId: string; inbox: string }
+  /** A job owned by a plugin (plugin SDK `jobs`). */
+  | { type: 'plugin.job'; plugin: string; job: string; payload: unknown };
 
 export interface JobQueue<T = JobMessage> {
   send(message: T, options?: { delaySeconds?: number }): Promise<void>;
@@ -58,6 +62,36 @@ export interface RenderResult {
 /** Markdown -> HTML. Implemented by packages/markdown; injected by the server. */
 export interface Renderer {
   render(markdown: string): Promise<RenderResult>;
+}
+
+export interface RemoteFollower {
+  /** Id of the follower relation (for approve / reject / remove). */
+  id: string;
+  actor: RemoteActorRecord;
+  status: 'pending' | 'accepted';
+  createdAt: Date;
+}
+
+/**
+ * Federation (remote follows). Provided by a plugin (ActivityPub); null when no plugin
+ * provides it, in which case only same-instance follows work.
+ */
+export interface FederationPort {
+  /** Resolves `@user@host` or an actor / profile URL and stores it in remote_actors. */
+  resolveActor(query: string): Promise<RemoteActorRecord>;
+  /** Sends a Follow from the local actor; returns the activity URI to store on the follow. */
+  sendFollow(input: {
+    follower: ActorRecord;
+    target: RemoteActorRecord;
+    followId: string;
+  }): Promise<{ activityUri: string }>;
+  sendUnfollow(input: {
+    follower: ActorRecord;
+    target: RemoteActorRecord;
+    activityUri: string | null;
+  }): Promise<void>;
+  listFollowers(actorId: string, options?: { limit?: number }): Promise<RemoteFollower[]>;
+  countFollowers(actorId: string): Promise<number>;
 }
 
 export interface Clock {

@@ -18,4 +18,8 @@ export interface ServerEnv {
   GITHUB_CLIENT_SECRET?: string;
   /** 'immediate' publishes right after approval (local dev); default uses the JOBS queue. */
   PUBLISH_MODE?: string;
+  /** Delivery / inbox queue of the ActivityPub plugin (Fedify). Optional: without it activities are sent inline. */
+  FEDERATION_QUEUE?: Queue;
+  /** 'true' lets federation talk to private addresses over http (local development only). */
+  FEDERATION_ALLOW_PRIVATE_ADDRESS?: string;
 }

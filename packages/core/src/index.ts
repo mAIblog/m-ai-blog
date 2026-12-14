@@ -3,6 +3,7 @@ export * from './agent/index.ts';
 export * from './domain.ts';
 export * from './errors.ts';
 export * from './feed.ts';
+export * from './follow/index.ts';
 export * from './hooks.ts';
 export * from './notifications/index.ts';
 export * from './orgs/index.ts';

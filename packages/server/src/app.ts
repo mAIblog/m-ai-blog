@@ -11,6 +11,8 @@ import {
 import { requireSession } from './middleware/session.ts';
 import { assetRoutes, mediaRoutes, uploadRoutes } from './routes/assets.ts';
 import { blogRoutes } from './routes/blogs.ts';
+import { followRoutes, myPageRoutes } from './routes/follows.ts';
+import { pluginAdminRoutes } from './routes/plugins.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { registrationRoutes } from './routes/invites.ts';
 import { notificationRoutes } from './routes/notifications.ts';
@@ -23,7 +25,12 @@ import { themeRoutes } from './routes/themes.ts';
 import { agentPolicyRoutes, postAgentRoutes, suggestionRoutes } from './routes/agent.ts';
 import { agentRoutes, oauthRoutes } from './oauth/routes.ts';
 import { createServerWorker } from './oauth/provider.ts';
-import { buildServices, type ServiceOptions } from './services.ts';
+import {
+  buildServices,
+  pluginHostFor,
+  pluginRuntimeOf,
+  type ServiceOptions,
+} from './services.ts';
 import type { AppEnv } from './types.ts';
 
 /** Path prefixes owned by this app; everything else is rendered by the web frontend. */
@@ -82,7 +89,32 @@ export const createApp = (options: AppOptions = {}) => {
   app.use('/api/*', resolvePrincipal);
   app.use('/oauth/*', resolvePrincipal);
 
+  // Plugin routes (design §6) come first so plugins can own paths such as /users/* and take
+  // part in content negotiation; a 404 from a plugin falls through to the routes below.
+  const principalResolver = options.resolvePrincipal ?? sessionPrincipalResolver;
+  app.use('*', async (c, next) => {
+    const runtime = pluginRuntimeOf(c.var.services);
+    if (runtime?.host.match(c.req.raw)) {
+      const response = await runtime.handleRequest(c.req.raw, {
+        principal: () => principalResolver(c),
+        waitUntil: (promise) => {
+          try {
+            c.executionCtx.waitUntil(promise);
+          } catch {
+            // no execution context (tests): let it run detached
+            void promise.catch(() => undefined);
+          }
+        },
+      });
+      if (response) return response;
+    }
+    await next();
+  });
+
   app.get('/api/me', requireSession(), (c) => c.json({ user: c.get('user') }));
+  app.route('/api/me', myPageRoutes);
+  app.route('/api/follows', followRoutes);
+  app.route('/api/instance/plugins', pluginAdminRoutes);
 
   app.route('/api/blogs', appearanceRoutes);
   app.route('/api/blogs', blogRoutes);
@@ -108,12 +140,6 @@ export const createApp = (options: AppOptions = {}) => {
   app.route('/api/agents', agentRoutes);
   app.route('/oauth', oauthRoutes);
 
-  // Placeholders for later phases (ActivityPub).
-  for (const prefix of ['/inbox', '/users']) {
-    app.all(prefix, (c) => c.json({ error: 'not_implemented' }, 501));
-    app.all(`${prefix}/*`, (c) => c.json({ error: 'not_implemented' }, 501));
-  }
-
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
 
   app.onError((err, c) => errorResponse(c, err));
@@ -129,5 +155,18 @@ export type ServerApp = ReturnType<typeof createApp>;
  */
 export const createServer = (options: AppOptions = {}) => {
   const app = createApp(options);
-  return createServerWorker({ app, services: app.servicesFor });
+  const worker = createServerWorker({ app, services: app.servicesFor });
+  const host = pluginHostFor(options.plugins);
+  return Object.assign(worker, {
+    /**
+     * Who should answer a request: 'server' (this app), 'soft' (a plugin may answer; on 404
+     * hand it to the web frontend) or null (the web frontend).
+     */
+    route(request: Request): 'server' | 'soft' | null {
+      if (isServerPath(new URL(request.url).pathname)) return 'server';
+      const match = host.match(request);
+      if (!match) return null;
+      return match.kind === 'path' ? 'server' : 'soft';
+    },
+  });
 };

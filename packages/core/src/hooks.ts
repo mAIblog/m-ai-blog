@@ -1,25 +1,46 @@
-import type { PostRecord, RevisionRecord } from './repository.ts';
+import type { FollowRecord, RemoteActorRecord } from './follow/repository.ts';
+import type { BlogRecord, PostRecord, RevisionRecord } from './repository.ts';
+
+export type FollowTarget =
+  | { kind: 'local'; blog: BlogRecord }
+  | { kind: 'remote'; actor: RemoteActorRecord };
 
 export interface HookPayloads {
   'post:afterPublish': { post: PostRecord; revision: RevisionRecord };
   'post:afterUpdate': { post: PostRecord; revision: RevisionRecord; previousRevisionId: string };
   'post:afterDelete': { post: PostRecord; reason: 'deleted' | 'unpublished' };
+  'follow:afterCreate': { follow: FollowRecord; target: FollowTarget };
+  'follow:afterDelete': { follow: FollowRecord; target: FollowTarget };
 }
 
 export type HookName = keyof HookPayloads;
 export type HookHandler<K extends HookName> = (payload: HookPayloads[K]) => void | Promise<void>;
 
+/** Gates run before an operation and may veto it (design §6 `post:beforePublish`). */
+export interface GatePayloads {
+  'post:beforePublish': { post: PostRecord; revision: RevisionRecord };
+}
+
+export type GateName = keyof GatePayloads;
+export type GateDecision = void | undefined | { allow: false; reason: string };
+export type GateHandler<K extends GateName> = (
+  payload: GatePayloads[K],
+) => GateDecision | Promise<GateDecision>;
+export type GateResult = { allowed: true } | { allowed: false; reason: string };
+
 export interface HookBusOptions {
-  onError?: (hook: HookName, error: unknown) => void;
+  onError?: (hook: HookName | GateName, error: unknown) => void;
 }
 
 /**
- * Minimal in-process hook bus. After-hooks must not break the operation that fired them,
- * so handler errors are reported via onError and swallowed. Will back the plugin SDK later.
+ * Minimal in-process hook bus; the plugin SDK connects plugins to it. After-hooks must not
+ * break the operation that fired them, so handler errors are reported via onError and
+ * swallowed. Gates fail closed: a throwing gate denies the operation.
  */
 export class HookBus {
   readonly #handlers = new Map<HookName, Array<HookHandler<never>>>();
-  readonly #onError: (hook: HookName, error: unknown) => void;
+  readonly #gates = new Map<GateName, Array<GateHandler<never>>>();
+  readonly #onError: (hook: HookName | GateName, error: unknown) => void;
 
   constructor(options: HookBusOptions = {}) {
     this.#onError =
@@ -49,5 +70,36 @@ export class HookBus {
         this.#onError(name, error);
       }
     }
+  }
+
+  gate<K extends GateName>(name: K, handler: GateHandler<K>): () => void {
+    const list = this.#gates.get(name) ?? [];
+    list.push(handler as GateHandler<never>);
+    this.#gates.set(name, list);
+    return () => {
+      const current = this.#gates.get(name);
+      if (current) {
+        this.#gates.set(
+          name,
+          current.filter((h) => h !== handler),
+        );
+      }
+    };
+  }
+
+  /** Runs the gates in order; the first denial wins. */
+  async check<K extends GateName>(name: K, payload: GatePayloads[K]): Promise<GateResult> {
+    for (const handler of this.#gates.get(name) ?? []) {
+      try {
+        const decision = await (handler as GateHandler<K>)(payload);
+        if (decision && decision.allow === false) {
+          return { allowed: false, reason: decision.reason };
+        }
+      } catch (error) {
+        this.#onError(name, error);
+        return { allowed: false, reason: 'gate_error' };
+      }
+    }
+    return { allowed: true };
   }
 }

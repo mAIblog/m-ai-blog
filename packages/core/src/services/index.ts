@@ -13,6 +13,7 @@ import { RevisionService } from './revision-service.ts';
 import { SettingsService } from './settings-service.ts';
 import { SuggestionService } from './suggestion-service.ts';
 import { AdminService, RegistrationService } from '../admin/admin-service.ts';
+import { FollowService } from '../follow/follow-service.ts';
 import { NotificationService } from '../notifications/notification-service.ts';
 import { OrgService } from '../orgs/org-service.ts';
 import { SiteService } from '../site/site-service.ts';
@@ -45,6 +46,7 @@ export interface Services {
   previews: PreviewService;
   agentTools: AgentToolRegistry;
   notifications: NotificationService;
+  follows: FollowService;
   registration: RegistrationService;
   admin: AdminService;
   orgs: OrgService;
@@ -59,6 +61,7 @@ export function createServices(deps: ServiceDeps): Services {
     blobs: deps.blobs ?? null,
     jobs: deps.jobs ?? null,
     config: { ...defaultServiceConfig, ...deps.config },
+    federation: null,
   };
   const posts = new PostService(context);
   return {
@@ -76,6 +79,7 @@ export function createServices(deps: ServiceDeps): Services {
     previews: new PreviewService(context),
     agentTools: deps.agentTools ?? new AgentToolRegistry(),
     notifications: new NotificationService(context),
+    follows: new FollowService(context),
     registration: new RegistrationService(context),
     admin: new AdminService(context),
     orgs: new OrgService(context),

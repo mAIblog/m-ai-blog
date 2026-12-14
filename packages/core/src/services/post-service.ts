@@ -66,6 +66,8 @@ export interface PostSummary {
 export type PublishOutcome =
   | { status: 'published'; post: PostRecord; revision: RevisionRecord }
   | { status: 'not_due'; remainingSeconds: number }
+  /** A post:beforePublish gate (plugin) vetoed the publish; the post stays scheduled. */
+  | { status: 'blocked'; reason: string }
   | { status: 'skipped'; reason: string };
 
 export interface ApproveResult {
@@ -532,6 +534,8 @@ export class PostService {
     }
 
     const current = await this.#requireRevision(job.revisionId);
+    const gate = await hooks.check('post:beforePublish', { post, revision: current });
+    if (!gate.allowed) return { status: 'blocked', reason: gate.reason };
     const rendered = await renderer.render(current.bodyMd);
     const revision = await repo.updateRevision(current.id, {
       html: rendered.html,

@@ -13,6 +13,7 @@ import type { RevisionDisplayLevel } from './settings/revision-display.ts';
 import type { MembershipRepository, UserStatus } from './admin/repository.ts';
 import type { NotificationRepository } from './notifications/repository.ts';
 import type { SiteRepository } from './site/repository.ts';
+import type { FollowRepository } from './follow/repository.ts';
 
 // Persistence port for the service layer. packages/db implements it with Drizzle.
 
@@ -232,7 +233,8 @@ export type RevisionPatch = Partial<
 export interface Repository
   extends SiteRepository,
     NotificationRepository,
-    MembershipRepository {
+    MembershipRepository,
+    FollowRepository {
   getInstanceSettings(): Promise<InstanceSettingsRecord>;
   updateInstanceSettings(patch: Partial<InstanceSettingsRecord>): Promise<InstanceSettingsRecord>;
 

@@ -11,9 +11,9 @@ describe('server app', () => {
     expect(await res.json()).toEqual({ status: 'ok' });
   });
 
-  it('returns 501 for not-yet-implemented prefixes', async () => {
+  it('leaves federation paths to plugins (404 without one)', async () => {
     const res = await createApp().request('/inbox', { method: 'POST' }, env);
-    expect(res.status).toBe(501);
+    expect(res.status).toBe(404);
   });
 });
 

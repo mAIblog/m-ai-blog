@@ -1,0 +1,23 @@
+{
+  "name": "@m-ai-blog/plugin-activitypub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@fedify/cfworkers": "2.4.6",
+    "@fedify/fedify": "2.4.6",
+    "@fedify/hono": "2.4.6",
+    "@m-ai-blog/core": "workspace:*",
+    "@m-ai-blog/markdown": "workspace:*",
+    "@m-ai-blog/plugin-sdk": "workspace:*",
+    "hono": "5.0.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@fedify/testing": "2.4.6",
+    "@m-ai-blog/db": "workspace:*"
+  }
+}
