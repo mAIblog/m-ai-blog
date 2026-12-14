@@ -25,6 +25,8 @@ export const instanceSettings = sqliteTable(
     ogpAssetId: text(),
     activeThemeId: text().notNull().default('default'),
     allowBlogAppearanceOverride: boolean().notNull().default(true),
+    // flipped atomically by the first sign-up, which becomes the admin
+    bootstrapped: boolean().notNull().default(false),
     updatedAt: updatedAt(),
   },
   (t) => [check('instance_settings_singleton', sql`${t.id} = 1`)],

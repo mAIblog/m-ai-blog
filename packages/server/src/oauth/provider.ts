@@ -92,6 +92,10 @@ export function createServerWorker(options: ServerWorkerOptions) {
       if (!grant) return Response.json({ error: 'invalid_token' }, { status: 401 });
       const origin = publicOrigin(env, request.url);
       const services = options.services(env);
+      const user = await services.context.repo.getUser(grant.userId);
+      if (!user || user.status !== 'active') {
+        return Response.json({ error: 'invalid_token' }, { status: 401 });
+      }
       const { createMcpHandler } = await loadMcpLib();
       const handler = createMcpHandler(() => buildMcpServer({ services, grant, origin }), {
         route: MCP_PATH,

@@ -13,6 +13,12 @@ export const users = sqliteTable('users', {
   role: text({ enum: ['admin', 'member'] })
     .notNull()
     .default('member'),
+  // pending: waiting for admin approval; suspended: blocked by an admin
+  status: text({ enum: ['active', 'pending', 'suspended'] })
+    .notNull()
+    .default('active'),
+  // instance invite consumed at sign-up (instance_invites.id)
+  inviteId: text(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

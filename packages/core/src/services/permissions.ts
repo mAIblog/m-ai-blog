@@ -81,7 +81,9 @@ export function assertCanWritePost(
 
 export async function requireInstanceAdmin(repo: Repository, principal: Principal): Promise<void> {
   const user = await repo.getUser(principal.userId);
-  if (!user || user.role !== 'admin') throw forbidden('instance admin required');
+  if (!user || user.role !== 'admin' || user.status !== 'active') {
+    throw forbidden('instance admin required');
+  }
 }
 
 export function requireSessionPrincipal(principal: Principal, action: string): void {

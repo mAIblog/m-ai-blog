@@ -6,3 +6,4 @@ export * from './federation.ts';
 export * from './governance.ts';
 export * from './site.ts';
 export * from './notifications.ts';
+export * from './invites.ts';

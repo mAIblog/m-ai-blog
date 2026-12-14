@@ -35,6 +35,8 @@ export const orgs = sqliteTable('orgs', {
     .primaryKey()
     .references(() => actors.id, { onDelete: 'cascade' }),
   createdByUserId: text().references(() => users.id, { onDelete: 'set null' }),
+  // show the writing member on org posts
+  showPostAuthor: boolean().notNull().default(true),
   createdAt: createdAt(),
 });
 

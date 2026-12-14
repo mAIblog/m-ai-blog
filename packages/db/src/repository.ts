@@ -25,6 +25,7 @@ import {
   type RevisionRecord,
 } from '@m-ai-blog/core';
 import * as schema from './schema/index.ts';
+import { createMembershipRepository } from './membership-repository.ts';
 import { createNotificationRepository } from './notification-repository.ts';
 import { createSiteRepository } from './site-repository.ts';
 
@@ -130,6 +131,7 @@ export function createRepository(db: AnyDatabase): Repository {
   return {
     ...createSiteRepository(db),
     ...createNotificationRepository(db),
+    ...createMembershipRepository(db),
 
     async getInstanceSettings() {
       let row = await getSettingsRow();
@@ -153,7 +155,7 @@ export function createRepository(db: AnyDatabase): Repository {
     async getUser(id) {
       return first(
         await db
-          .select({ id: users.id, name: users.name, role: users.role })
+          .select({ id: users.id, name: users.name, role: users.role, status: users.status })
           .from(users)
           .where(eq(users.id, id))
           .limit(1),
@@ -163,7 +165,7 @@ export function createRepository(db: AnyDatabase): Repository {
     async findUserByEmail(email) {
       return first(
         await db
-          .select({ id: users.id, name: users.name, role: users.role })
+          .select({ id: users.id, name: users.name, role: users.role, status: users.status })
           .from(users)
           .where(sql`lower(${users.email}) = lower(${email})`)
           .limit(1),
@@ -505,6 +507,31 @@ export function createRepository(db: AnyDatabase): Repository {
         revisionHash: entry.revisionHash ?? null,
         metadata: entry.metadata ?? null,
       });
+    },
+
+    async reserveAuditQuota({ entry, since, limit }) {
+      const id = crypto.randomUUID();
+      const metadata = entry.metadata ? JSON.stringify(entry.metadata) : null;
+      await db.run(sql`
+        INSERT INTO audit_log
+          (id, blog_id, actor_user_id, agent_client_id, action, target_type, target_id,
+           revision_id, revision_hash, metadata)
+        SELECT ${id}, ${entry.blogId}, ${entry.actorUserId}, ${entry.agentClientId ?? null},
+               ${entry.action}, ${entry.targetType ?? null}, ${entry.targetId ?? null},
+               ${entry.revisionId ?? null}, ${entry.revisionHash ?? null}, ${metadata}
+        WHERE (
+          SELECT count(*) FROM audit_log
+          WHERE blog_id = ${entry.blogId} AND action = ${entry.action}
+            AND created_at >= ${since.getTime()}
+        ) < ${limit}`);
+      const row = first(
+        await db.select({ id: auditLog.id }).from(auditLog).where(eq(auditLog.id, id)).limit(1),
+      );
+      return row?.id ?? null;
+    },
+
+    async releaseAuditQuota(id, action) {
+      await db.update(auditLog).set({ action }).where(eq(auditLog.id, id));
     },
 
     async countAudit(query) {

@@ -27,6 +27,8 @@ export const MAX_QUEUE_DELAY_SECONDS = 12 * 60 * 60;
 
 /** Audit action of agent publishes; also the source of the daily quota. */
 export const AGENT_PUBLISH_ACTION = 'post.agent_publish';
+/** A reserved agent publish that failed afterwards; does not count against the quota. */
+export const AGENT_PUBLISH_ABORTED_ACTION = 'post.agent_publish.aborted';
 
 export interface DraftContent {
   title: string;
@@ -407,35 +409,55 @@ export class PostService {
     const settings = await repo.getInstanceSettings();
     const graceMinutes = Math.max(policy.graceMinutes, settings.publishGraceMinutes);
     const scheduledAt = new Date(now.getTime() + graceMinutes * 60_000);
-    const revision = await this.#applyChangeMeta(head.id, input);
-    const approval = await repo.insertApproval({
-      blogId: blog.id,
-      revisionId: revision.id,
-      approvedBy: principal.userId,
-      agentClientId: principal.agentClientId,
+    // The count above is only a fast path; the reservation is the authoritative quota check.
+    const reservation = await repo.reserveAuditQuota({
+      entry: {
+        blogId: blog.id,
+        actorUserId: principal.userId,
+        agentClientId: principal.agentClientId,
+        action: AGENT_PUBLISH_ACTION,
+        targetType: 'post',
+        targetId: post.id,
+        revisionId: head.id,
+        revisionHash: head.contentHash,
+        metadata: { scheduledAt: scheduledAt.toISOString(), graceMinutes },
+      },
+      since: new Date(now.getTime() - 24 * 60 * 60 * 1000),
+      limit: policy.dailyLimit,
     });
-    const updated = await repo.updatePost(
-      post.id,
-      { status: 'scheduled', scheduledAt },
-      { headRevisionId: revision.id, status: ['draft', 'awaiting_approval'] },
-    );
-    if (!updated) {
-      await repo.invalidateApprovals(post.id, now);
-      throw new DomainError('conflict', 'post changed concurrently', { reason: 'approval_stale' });
+    if (!reservation) {
+      throw new DomainError('forbidden', `daily limit reached (${policy.dailyLimit} per 24h)`, {
+        reason: 'agent_policy',
+        rule: 'daily_limit',
+      });
     }
-    await audit(this.#ctx, principal, {
-      blogId: blog.id,
-      action: AGENT_PUBLISH_ACTION,
-      targetType: 'post',
-      targetId: post.id,
-      revisionId: revision.id,
-      revisionHash: revision.contentHash,
-      metadata: { scheduledAt: scheduledAt.toISOString(), graceMinutes },
-    });
-    return {
-      approval,
-      ...(await this.#dispatchPublish(updated, revision.id, scheduledAt, now, { agent: true })),
-    };
+    try {
+      const revision = await this.#applyChangeMeta(head.id, input);
+      const approval = await repo.insertApproval({
+        blogId: blog.id,
+        revisionId: revision.id,
+        approvedBy: principal.userId,
+        agentClientId: principal.agentClientId,
+      });
+      const updated = await repo.updatePost(
+        post.id,
+        { status: 'scheduled', scheduledAt },
+        { headRevisionId: revision.id, status: ['draft', 'awaiting_approval'] },
+      );
+      if (!updated) {
+        await repo.invalidateApprovals(post.id, now);
+        throw new DomainError('conflict', 'post changed concurrently', {
+          reason: 'approval_stale',
+        });
+      }
+      return {
+        approval,
+        ...(await this.#dispatchPublish(updated, revision.id, scheduledAt, now, { agent: true })),
+      };
+    } catch (error) {
+      await repo.releaseAuditQuota(reservation, AGENT_PUBLISH_ABORTED_ACTION);
+      throw error;
+    }
   }
 
   async #dispatchPublish(

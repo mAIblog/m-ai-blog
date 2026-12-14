@@ -1,0 +1,132 @@
+import type { Id, InstanceRole, OrgRole } from '../domain.ts';
+
+export type UserStatus = 'active' | 'pending' | 'suspended';
+
+export interface UserDetail {
+  id: Id;
+  name: string;
+  email: string;
+  role: InstanceRole;
+  status: UserStatus;
+  inviteId: Id | null;
+  createdAt: Date;
+}
+
+export type InviteSource = 'admin' | 'org';
+
+export interface InstanceInviteRecord {
+  id: Id;
+  tokenHash: string;
+  email: string | null;
+  role: InstanceRole;
+  /** null: unlimited until expiry. */
+  maxUses: number | null;
+  usedCount: number;
+  expiresAt: Date;
+  revokedAt: Date | null;
+  lastUsedAt: Date | null;
+  source: InviteSource;
+  note: string | null;
+  createdByUserId: Id | null;
+  createdAt: Date;
+}
+
+export type NewInstanceInvite = Omit<
+  InstanceInviteRecord,
+  'id' | 'usedCount' | 'revokedAt' | 'lastUsedAt' | 'createdAt'
+>;
+
+export type OrgInvitationStatus = 'pending' | 'accepted' | 'declined' | 'revoked';
+
+export interface OrgInvitationRecord {
+  id: Id;
+  orgActorId: Id;
+  email: string | null;
+  invitedUserId: Id | null;
+  role: OrgRole;
+  status: OrgInvitationStatus;
+  invitedByUserId: Id | null;
+  instanceInviteId: Id | null;
+  expiresAt: Date;
+  respondedAt: Date | null;
+  createdAt: Date;
+}
+
+export type NewOrgInvitation = Omit<
+  OrgInvitationRecord,
+  'id' | 'status' | 'respondedAt' | 'createdAt'
+>;
+
+export interface OrgRecord {
+  actorId: Id;
+  createdByUserId: Id | null;
+  showPostAuthor: boolean;
+  avatarAssetId: Id | null;
+}
+
+export interface UserListQuery {
+  status?: UserStatus;
+  limit: number;
+  offset: number;
+}
+
+/** Users, sign-up invitations and org membership management. */
+export interface MembershipRepository {
+  /** Atomically marks the instance as bootstrapped; true only for the one caller that did it. */
+  claimBootstrap(): Promise<boolean>;
+
+  getUserDetail(id: Id): Promise<UserDetail | null>;
+  listUsers(query: UserListQuery): Promise<UserDetail[]>;
+  countUsers(status?: UserStatus): Promise<number>;
+  updateUser(
+    id: Id,
+    patch: Partial<Pick<UserDetail, 'role' | 'status'>>,
+  ): Promise<UserDetail | null>;
+  deleteUser(id: Id): Promise<void>;
+  deleteSessionsOfUser(id: Id): Promise<void>;
+  countActiveAdmins(): Promise<number>;
+
+  insertInstanceInvite(input: NewInstanceInvite): Promise<InstanceInviteRecord>;
+  getInstanceInvite(id: Id): Promise<InstanceInviteRecord | null>;
+  findInstanceInviteByTokenHash(tokenHash: string): Promise<InstanceInviteRecord | null>;
+  /** Newest first. */
+  listInstanceInvites(): Promise<InstanceInviteRecord[]>;
+  /**
+   * Uses the invite once, atomically (a single conditional UPDATE): not revoked, not expired,
+   * uses left and, when the invite is bound to an email, the same address. null otherwise.
+   */
+  consumeInstanceInvite(
+    id: Id,
+    input: { at: Date; email: string },
+  ): Promise<InstanceInviteRecord | null>;
+  revokeInstanceInvite(id: Id, at: Date): Promise<InstanceInviteRecord | null>;
+
+  getOrg(actorId: Id): Promise<OrgRecord | null>;
+  updateOrg(actorId: Id, patch: { showPostAuthor?: boolean }): Promise<void>;
+  updateActorProfile(
+    actorId: Id,
+    patch: {
+      handle?: string;
+      displayName?: string;
+      summary?: string | null;
+      avatarAssetId?: Id | null;
+    },
+  ): Promise<void>;
+  updateOrgMemberRole(orgActorId: Id, userId: Id, role: OrgRole): Promise<void>;
+  removeOrgMember(orgActorId: Id, userId: Id): Promise<void>;
+  countOrgOwners(orgActorId: Id): Promise<number>;
+
+  insertOrgInvitation(input: NewOrgInvitation): Promise<OrgInvitationRecord>;
+  getOrgInvitation(id: Id): Promise<OrgInvitationRecord | null>;
+  listOrgInvitations(orgActorId: Id, status?: OrgInvitationStatus): Promise<OrgInvitationRecord[]>;
+  /** Pending, unexpired invitations addressed to the user. */
+  listPendingInvitationsForUser(userId: Id, at: Date): Promise<OrgInvitationRecord[]>;
+  /** Binds pending email invitations (case-insensitive) to a newly registered user. */
+  attachOrgInvitationsByEmail(email: string, userId: Id): Promise<OrgInvitationRecord[]>;
+  /** Moves a pending invitation to a final status; null when it was no longer pending. */
+  resolveOrgInvitation(
+    id: Id,
+    status: Exclude<OrgInvitationStatus, 'pending'>,
+    at: Date,
+  ): Promise<OrgInvitationRecord | null>;
+}

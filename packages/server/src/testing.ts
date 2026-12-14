@@ -11,6 +11,7 @@ import {
   type Renderer,
   type ServiceConfig,
   type Services,
+  type UserStatus,
 } from '@m-ai-blog/core';
 import { createRepository } from '@m-ai-blog/db';
 import { createTestDatabase, insertTestUser, type TestDatabase } from '@m-ai-blog/db/testing';
@@ -184,7 +185,7 @@ export interface Harness {
   clock: FakeClock;
   blobs: MemoryBlobStore;
   jobs: MemoryJobQueue;
-  addUser(id: string, role?: 'admin' | 'member'): Principal;
+  addUser(id: string, role?: 'admin' | 'member', status?: UserStatus): Principal;
   agent(userId: string, clientId?: string): Principal;
 }
 
@@ -214,8 +215,11 @@ export function createHarness(config: Partial<ServiceConfig> = {}): Harness {
     clock,
     blobs,
     jobs,
-    addUser(id, role = 'member') {
+    addUser(id, role = 'member', status = 'active') {
       insertTestUser(database.sqlite, { id, role });
+      if (status !== 'active') {
+        database.sqlite.prepare('UPDATE users SET status = ? WHERE id = ?').run(status, id);
+      }
       return sessionPrincipal(id);
     },
     agent(userId, clientId = 'test-agent') {
@@ -227,6 +231,9 @@ export function createHarness(config: Partial<ServiceConfig> = {}): Harness {
 const headerPrincipal: PrincipalResolver = async (c) => {
   const userId = c.req.header('x-test-user');
   if (!userId) return null;
+  // Mirrors sessionPrincipalResolver: pending and suspended accounts act as nobody.
+  const user = await c.var.services.context.repo.getUser(userId);
+  if (user && user.status !== 'active') return null;
   const agent = c.req.header('x-test-agent');
   return agent ? agentPrincipal(userId, agent) : sessionPrincipal(userId);
 };

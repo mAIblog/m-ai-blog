@@ -11,7 +11,9 @@ export const sessionPrincipalResolver: PrincipalResolver = async (c) => {
   const result = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
   c.set('user', result?.user ?? null);
   c.set('session', result?.session ?? null);
-  return result ? sessionPrincipal(result.user.id) : null;
+  // Pending (awaiting approval) and suspended accounts keep a session but act as nobody.
+  if (!result || (result.user.status ?? 'active') !== 'active') return null;
+  return sessionPrincipal(result.user.id);
 };
 
 export const principalMiddleware = (resolve: PrincipalResolver) =>

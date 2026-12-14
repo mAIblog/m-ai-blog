@@ -10,6 +10,7 @@ import type {
   SuggestionStatus,
 } from './domain.ts';
 import type { RevisionDisplayLevel } from './settings/revision-display.ts';
+import type { MembershipRepository, UserStatus } from './admin/repository.ts';
 import type { NotificationRepository } from './notifications/repository.ts';
 import type { SiteRepository } from './site/repository.ts';
 
@@ -29,6 +30,7 @@ export interface UserRecord {
   id: Id;
   name: string;
   role: InstanceRole;
+  status: UserStatus;
 }
 
 export interface OrgMemberRecord {
@@ -227,7 +229,10 @@ export type RevisionPatch = Partial<
   Pick<RevisionRecord, 'html' | 'excerpt' | 'changeNote' | 'changeKind' | 'publishedAt'>
 >;
 
-export interface Repository extends SiteRepository, NotificationRepository {
+export interface Repository
+  extends SiteRepository,
+    NotificationRepository,
+    MembershipRepository {
   getInstanceSettings(): Promise<InstanceSettingsRecord>;
   updateInstanceSettings(patch: Partial<InstanceSettingsRecord>): Promise<InstanceSettingsRecord>;
 
@@ -328,6 +333,18 @@ export interface Repository extends SiteRepository, NotificationRepository {
   consumeUploadToken(tokenHash: string, at: Date): Promise<boolean>;
 
   insertAudit(entry: AuditEntry): Promise<void>;
+  /**
+   * Inserts the audit row only while fewer than `limit` rows with the same blog and action exist
+   * since `since` (one INSERT ... SELECT, so concurrent callers cannot overshoot). Returns the
+   * new row id, or null when the quota is used up.
+   */
+  reserveAuditQuota(input: {
+    entry: AuditEntry & { blogId: Id };
+    since: Date;
+    limit: number;
+  }): Promise<Id | null>;
+  /** Renames a reserved audit row's action so it no longer counts against the quota. */
+  releaseAuditQuota(id: Id, action: string): Promise<void>;
   countAudit(query: { blogId: Id; action: string; since: Date }): Promise<number>;
 
   insertSuggestions(input: NewSuggestion[]): Promise<SuggestionRecord[]>;

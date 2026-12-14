@@ -3,8 +3,9 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError } from 'better-auth/api';
 import { createDb, schema } from '@m-ai-blog/db';
 import type { ServerEnv } from './env.ts';
-import { decideRegistration } from './registration.ts';
-import type { RegistrationMode } from '@m-ai-blog/core';
+import { readInviteToken } from './registration.ts';
+import { buildServices } from './services.ts';
+import type { Services } from '@m-ai-blog/core';
 
 const buildAuth = (env: ServerEnv) => {
   const github =
@@ -13,6 +14,8 @@ const buildAuth = (env: ServerEnv) => {
       : undefined;
 
   const db = createDb(env.DB);
+  let services: Services | null = null;
+  const svc = (): Services => (services ??= buildServices(env));
 
   return betterAuth({
     secret: env.BETTER_AUTH_SECRET,
@@ -32,21 +35,59 @@ const buildAuth = (env: ServerEnv) => {
     databaseHooks: {
       user: {
         create: {
-          // Enforce the instance registration mode for every sign-up path (email and OAuth).
-          before: async (user) => {
-            const row = await env.DB.prepare(
-              'SELECT (SELECT registration_mode FROM instance_settings WHERE id = 1) AS mode, (SELECT count(*) FROM users) AS n',
-            ).first<{ mode: RegistrationMode | null; n: number }>();
-            const decision = decideRegistration({
-              mode: row?.mode ?? 'invite',
-              existingUsers: row?.n ?? 0,
+          // Every sign-up path (email and OAuth) goes through the registration mode and invites.
+          before: async (user, context) => {
+            const request = context?.request ?? null;
+            const inviteToken = readInviteToken({
+              headers: context?.headers ?? request?.headers ?? null,
+              url: request?.url ?? null,
             });
+            const decision = await svc().registration.admit({ email: user.email, inviteToken });
             if (!decision.allow) {
               throw new APIError('FORBIDDEN', {
-                message: 'Registration is closed on this instance.',
+                message:
+                  decision.reason === 'invite_invalid'
+                    ? 'The invitation is invalid, expired or already used.'
+                    : decision.reason === 'invite_required'
+                      ? 'Registration on this instance requires an invitation.'
+                      : 'Registration is closed on this instance.',
+                code: decision.reason.toUpperCase(),
               });
             }
-            return { data: { ...user, role: decision.role } };
+            return {
+              data: {
+                ...user,
+                role: decision.role,
+                status: decision.status,
+                inviteId: decision.inviteId ?? null,
+              },
+            };
+          },
+          after: async (user) => {
+            try {
+              await svc().registration.onUserCreated({
+                id: user.id,
+                email: user.email,
+                name: user.name,
+                status: (user.status as 'active' | 'pending' | 'suspended' | undefined) ?? 'active',
+              });
+            } catch (error) {
+              console.error('post sign-up processing failed', error);
+            }
+          },
+        },
+      },
+      session: {
+        create: {
+          // Suspended accounts cannot sign in. Pending ones can, but see nothing but their status.
+          before: async (session) => {
+            const user = await svc().context.repo.getUser(session.userId);
+            if (user?.status === 'suspended') {
+              throw new APIError('FORBIDDEN', {
+                message: 'This account is suspended.',
+                code: 'ACCOUNT_SUSPENDED',
+              });
+            }
           },
         },
       },
@@ -54,6 +95,8 @@ const buildAuth = (env: ServerEnv) => {
     user: {
       additionalFields: {
         role: { type: 'string', required: false, defaultValue: 'member', input: false },
+        status: { type: 'string', required: false, defaultValue: 'active', input: false },
+        inviteId: { type: 'string', required: false, input: false },
       },
     },
   });

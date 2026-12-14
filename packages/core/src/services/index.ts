@@ -12,6 +12,7 @@ import { PublicService } from './public-service.ts';
 import { RevisionService } from './revision-service.ts';
 import { SettingsService } from './settings-service.ts';
 import { SuggestionService } from './suggestion-service.ts';
+import { AdminService, RegistrationService } from '../admin/admin-service.ts';
 import { NotificationService } from '../notifications/notification-service.ts';
 import { SiteService } from '../site/site-service.ts';
 import { ThemeService } from '../site/theme-service.ts';
@@ -43,6 +44,8 @@ export interface Services {
   previews: PreviewService;
   agentTools: AgentToolRegistry;
   notifications: NotificationService;
+  registration: RegistrationService;
+  admin: AdminService;
 }
 
 export function createServices(deps: ServiceDeps): Services {
@@ -71,6 +74,8 @@ export function createServices(deps: ServiceDeps): Services {
     previews: new PreviewService(context),
     agentTools: deps.agentTools ?? new AgentToolRegistry(),
     notifications: new NotificationService(context),
+    registration: new RegistrationService(context),
+    admin: new AdminService(context),
   };
 }
 
