@@ -47,7 +47,14 @@ export function createMembershipRepository(db: AnyDatabase): MembershipRepositor
       const rows = await db
         .update(instanceSettings)
         .set({ bootstrapped: true })
-        .where(and(eq(instanceSettings.id, 1), eq(instanceSettings.bootstrapped, false)))
+        .where(
+          and(
+            eq(instanceSettings.id, 1),
+            eq(instanceSettings.bootstrapped, false),
+            // Defence in depth: never on an instance that already has accounts.
+            sql`NOT EXISTS (SELECT 1 FROM ${users})`,
+          ),
+        )
         .returning({ id: instanceSettings.id });
       return rows.length === 1;
     },
@@ -256,7 +263,7 @@ export function createMembershipRepository(db: AnyDatabase): MembershipRepositor
         .orderBy(desc(orgInvitations.createdAt));
     },
 
-    async attachOrgInvitationsByEmail(email, userId) {
+    async attachOrgInvitationsByInstanceInvite(instanceInviteId, userId) {
       return db
         .update(orgInvitations)
         .set({ invitedUserId: userId })
@@ -264,7 +271,7 @@ export function createMembershipRepository(db: AnyDatabase): MembershipRepositor
           and(
             isNull(orgInvitations.invitedUserId),
             eq(orgInvitations.status, 'pending'),
-            sql`lower(${orgInvitations.email}) = lower(${email})`,
+            eq(orgInvitations.instanceInviteId, instanceInviteId),
           ),
         )
         .returning();

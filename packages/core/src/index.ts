@@ -5,6 +5,7 @@ export * from './errors.ts';
 export * from './feed.ts';
 export * from './hooks.ts';
 export * from './notifications/index.ts';
+export * from './orgs/index.ts';
 export * from './ports.ts';
 export * from './principal.ts';
 export * from './repository.ts';

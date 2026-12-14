@@ -1,4 +1,5 @@
 import { AGENT_PUBLISH_ABORTED_ACTION, DomainError, type Principal } from '@m-ai-blog/core';
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 import { createHarness, createTestApp, type Harness } from './testing.ts';
 
@@ -26,10 +27,45 @@ const setMode = (mode: 'invite' | 'approval' | 'open') =>
 
 /** An instance whose first admin already exists. */
 async function bootstrapped(): Promise<Principal> {
-  const root = h.addUser('root', 'admin');
   expect(await h.services.context.repo.claimBootstrap()).toBe(true);
-  return root;
+  return h.addUser('root', 'admin');
 }
+
+describe('bootstrap guard', () => {
+  it('never claims an instance that already has accounts', async () => {
+    h.addUser('existing');
+    expect(await h.services.context.repo.claimBootstrap()).toBe(false);
+    await setMode('open');
+    expect(await h.services.registration.admit({ email: 'x@x.test' })).toMatchObject({
+      role: 'member',
+    });
+  });
+
+  it('backfills bootstrapped even when instance_settings has no row (migration 0007)', async () => {
+    const { sqlite } = h.database;
+    sqlite.exec('DELETE FROM instance_settings');
+    h.addUser('existing');
+    const sql = readFileSync(
+      new URL('../../db/migrations/0007_bootstrap_backfill.sql', import.meta.url),
+      'utf8',
+    );
+    sqlite.exec(sql);
+    const row = sqlite.prepare('SELECT bootstrapped FROM instance_settings WHERE id = 1').get() as {
+      bootstrapped: number;
+    };
+    expect(row.bootstrapped).toBe(1);
+    // Idempotent and also flips an existing row.
+    sqlite.exec('UPDATE instance_settings SET bootstrapped = 0');
+    sqlite.exec(sql);
+    expect(
+      (
+        sqlite.prepare('SELECT bootstrapped FROM instance_settings').get() as {
+          bootstrapped: number;
+        }
+      ).bootstrapped,
+    ).toBe(1);
+  });
+});
 
 describe('sign-up admission', () => {
   it('makes exactly one of two concurrent first sign-ups the admin', async () => {

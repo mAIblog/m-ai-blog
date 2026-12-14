@@ -50,6 +50,13 @@
       "when": 1797265100970,
       "tag": "0006_invites_and_user_status",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797265553701,
+      "tag": "0007_bootstrap_backfill",
+      "breakpoints": true
     }
   ]
 }

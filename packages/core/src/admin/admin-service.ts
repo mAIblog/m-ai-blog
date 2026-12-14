@@ -131,15 +131,21 @@ export class RegistrationService {
     return consumed && decision.allow ? { ...decision, inviteId: consumed.id } : decision;
   }
 
-  /** After the account exists: bind email org invitations and tell admins about pending users. */
+  /**
+   * After the account exists: bind org invitations that came with the consumed invite token and
+   * tell admins about pending users.
+   */
   async onUserCreated(user: {
     id: Id;
     email: string;
     name: string;
     status: UserStatus;
+    inviteId?: Id | null;
   }): Promise<void> {
     const { repo } = this.#ctx;
-    const invitations = await repo.attachOrgInvitationsByEmail(user.email, user.id);
+    const invitations = user.inviteId
+      ? await repo.attachOrgInvitationsByInstanceInvite(user.inviteId, user.id)
+      : [];
     for (const invitation of invitations) {
       const org = await repo.getActor(invitation.orgActorId);
       await this.#notifications.notify({

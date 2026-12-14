@@ -283,7 +283,7 @@ describe('REST API', () => {
     expect(await locked.json()).toMatchObject({ details: { reason: 'slug_locked' } });
   });
 
-  it('adds org members by email', async () => {
+  it('invites org members by email', async () => {
     h.addUser('bob');
     const orgRes = await api.request('/api/blogs', {
       method: 'POST',
@@ -297,7 +297,21 @@ describe('REST API', () => {
       body: json({ email: 'BOB@example.test', role: 'author' }),
     });
     expect(added.status).toBe(201);
-    expect(await added.json()).toEqual({ userId: 'bob' });
+    const { invitation } = (await added.json()) as { invitation: { id: string } };
+    // Membership needs bob's consent.
+    expect(
+      ((await (await api.request('/api/blogs', { user: 'bob' })).json()) as { blogs: unknown[] })
+        .blogs,
+    ).toEqual([]);
+    const mine = await api.request('/api/org-invitations', { user: 'bob' });
+    expect(await mine.json()).toMatchObject({
+      invitations: [{ invitation: { id: invitation.id }, org: { handle: 'team' } }],
+    });
+    const accept = await api.request(`/api/org-invitations/${invitation.id}/accept`, {
+      method: 'POST',
+      user: 'bob',
+    });
+    expect(accept.status).toBe(200);
     const bobBlogs = (await (await api.request('/api/blogs', { user: 'bob' })).json()) as {
       blogs: Array<{ role: string }>;
     };
@@ -308,7 +322,10 @@ describe('REST API', () => {
       user: 'alice',
       body: json({ email: 'nobody@example.test', role: 'author' }),
     });
-    expect(unknown.status).toBe(404);
+    expect(unknown.status).toBe(201);
+    expect(await unknown.json()).toMatchObject({
+      signupPath: expect.stringMatching(/^\/signup\?invite=[0-9a-f]{48}$/),
+    });
     const empty = await api.request(`/api/blogs/${blog.id}/members`, {
       method: 'POST',
       user: 'alice',

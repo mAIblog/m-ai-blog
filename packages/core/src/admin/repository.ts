@@ -121,8 +121,14 @@ export interface MembershipRepository {
   listOrgInvitations(orgActorId: Id, status?: OrgInvitationStatus): Promise<OrgInvitationRecord[]>;
   /** Pending, unexpired invitations addressed to the user. */
   listPendingInvitationsForUser(userId: Id, at: Date): Promise<OrgInvitationRecord[]>;
-  /** Binds pending email invitations (case-insensitive) to a newly registered user. */
-  attachOrgInvitationsByEmail(email: string, userId: Id): Promise<OrgInvitationRecord[]>;
+  /**
+   * Binds pending org invitations to a newly registered user through the instance invite whose
+   * token they signed up with (never by email alone: addresses are not verified).
+   */
+  attachOrgInvitationsByInstanceInvite(
+    instanceInviteId: Id,
+    userId: Id,
+  ): Promise<OrgInvitationRecord[]>;
   /** Moves a pending invitation to a final status; null when it was no longer pending. */
   resolveOrgInvitation(
     id: Id,

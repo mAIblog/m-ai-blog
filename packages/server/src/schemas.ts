@@ -18,16 +18,6 @@ export const createBlogSchema = z.object({
   summary: z.string().max(2000).nullable().optional(),
 });
 
-export const addMemberSchema = z
-  .object({
-    userId: id.optional(),
-    email: z.email().max(254).optional(),
-    role: z.enum(['owner', 'admin', 'editor', 'author']),
-  })
-  .refine((v) => v.userId !== undefined || v.email !== undefined, {
-    message: 'userId or email is required',
-  });
-
 export const listPostsQuery = z.object({
   blogId: id,
   status: z.enum(['published', 'drafts', 'all']).default('published'),

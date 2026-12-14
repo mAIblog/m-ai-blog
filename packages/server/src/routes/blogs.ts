@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { parseJson } from '../http.ts';
 import { principalOf, requirePrincipal } from '../middleware/principal.ts';
-import { addMemberSchema, createBlogSchema } from '../schemas.ts';
+import { createBlogSchema } from '../schemas.ts';
 import type { AppEnv } from '../types.ts';
 
 export const blogRoutes = new Hono<AppEnv>()
@@ -22,13 +22,4 @@ export const blogRoutes = new Hono<AppEnv>()
   .get('/:id', async (c) => {
     const result = await c.var.services.blogs.getBlog(c.req.param('id'));
     return c.json(result);
-  })
-  .post('/:id/members', async (c) => {
-    const input = await parseJson(c, addMemberSchema);
-    const result = await c.var.services.blogs.addOrgMember(principalOf(c), c.req.param('id'), {
-      role: input.role,
-      ...(input.userId !== undefined && { userId: input.userId }),
-      ...(input.email !== undefined && { email: input.email }),
-    });
-    return c.json(result, 201);
   });

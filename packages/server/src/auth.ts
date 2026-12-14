@@ -69,6 +69,7 @@ const buildAuth = (env: ServerEnv) => {
                 id: user.id,
                 email: user.email,
                 name: user.name,
+                inviteId: typeof user.inviteId === 'string' ? user.inviteId : null,
                 status: (user.status as 'active' | 'pending' | 'suspended' | undefined) ?? 'active',
               });
             } catch (error) {

@@ -14,6 +14,7 @@ import { blogRoutes } from './routes/blogs.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { registrationRoutes } from './routes/invites.ts';
 import { notificationRoutes } from './routes/notifications.ts';
+import { orgBlogRoutes, orgInvitationRoutes } from './routes/orgs.ts';
 import { postRoutes } from './routes/posts.ts';
 import { feedRoutes, publicApiRoutes } from './routes/public.ts';
 import { settingsRoutes } from './routes/settings.ts';
@@ -85,6 +86,8 @@ export const createApp = (options: AppOptions = {}) => {
 
   app.route('/api/blogs', appearanceRoutes);
   app.route('/api/blogs', blogRoutes);
+  app.route('/api/blogs', orgBlogRoutes);
+  app.route('/api/org-invitations', orgInvitationRoutes);
   app.route('/api/posts', postRoutes);
   app.route('/api/assets', assetRoutes);
   app.route('/api/uploads', uploadRoutes);

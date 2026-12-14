@@ -14,6 +14,7 @@ import { SettingsService } from './settings-service.ts';
 import { SuggestionService } from './suggestion-service.ts';
 import { AdminService, RegistrationService } from '../admin/admin-service.ts';
 import { NotificationService } from '../notifications/notification-service.ts';
+import { OrgService } from '../orgs/org-service.ts';
 import { SiteService } from '../site/site-service.ts';
 import { ThemeService } from '../site/theme-service.ts';
 
@@ -46,6 +47,7 @@ export interface Services {
   notifications: NotificationService;
   registration: RegistrationService;
   admin: AdminService;
+  orgs: OrgService;
 }
 
 export function createServices(deps: ServiceDeps): Services {
@@ -76,6 +78,7 @@ export function createServices(deps: ServiceDeps): Services {
     notifications: new NotificationService(context),
     registration: new RegistrationService(context),
     admin: new AdminService(context),
+    orgs: new OrgService(context),
   };
 }
 

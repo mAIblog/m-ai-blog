@@ -40,6 +40,8 @@ export interface PublicPost {
   excerpt: string | null;
   publishedAt: Date | null;
   author: PublicActor;
+  /** The member who wrote an org post, when the org shows authors. */
+  writer: { name: string; handle: string | null } | null;
   revisionDisplay: {
     level: EffectiveRevisionDisplay['level'];
     clampedByCap: boolean;
@@ -143,8 +145,20 @@ export class PublicService {
       excerpt: rendered.excerpt,
       publishedAt: post.publishedAt,
       author: toPublicActor(actor),
+      writer: await this.#writerOf(actor, post.authorUserId),
       revisionDisplay,
     };
+  }
+
+  async #writerOf(owner: ActorRecord, authorUserId: Id | null): Promise<PublicPost['writer']> {
+    if (owner.kind !== 'org' || !authorUserId) return null;
+    const { repo } = this.#ctx;
+    const org = await repo.getOrg(owner.id);
+    if (!org?.showPostAuthor) return null;
+    const personal = await repo.findActorByUserId(authorUserId);
+    if (personal) return { name: personal.displayName, handle: personal.handle };
+    const user = await repo.getUser(authorUserId);
+    return user ? { name: user.name, handle: null } : null;
   }
 
   async instanceFeed(baseUrl: string, format: FeedFormat): Promise<string> {
