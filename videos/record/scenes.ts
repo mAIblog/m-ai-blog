@@ -746,18 +746,14 @@ export const SCENES: Scene[] = [
       await human.click(body);
       await page.keyboard.press('ControlOrMeta+End');
       await human.typeHere('\n勉強会で試した設定を追記しました。\n');
-      // The editor remounts on the new head revision, so watch the revision number change.
-      const meta = page.locator('span').filter({ hasText: '任された操作' }).first();
-      const before = await meta.textContent();
       await human.click(page.getByRole('button', { name: '下書きを保存' }));
-      await until('the saved revision', async () =>
-        (await meta.textContent()) !== before ? true : undefined,
-      );
-      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
-      await human.pause(500);
+      const notice = page.getByRole('status').filter({ hasText: /r\d+ として保存しました/ });
+      await notice.waitFor({ timeout: 20_000 });
+      ctx.log(`save notice: ${(await notice.textContent())?.trim()}`);
+      await notice.scrollIntoViewIfNeeded();
       ctx.mark('remote-saved');
-      await ctx.box('saved', meta);
-      await human.pause(1500);
+      await ctx.box('saved', notice);
+      await human.hover(notice, 2000);
 
       await ctx.switchTo(sora);
       await open(ctx, `/dashboard/posts/${peer.post.id}/revisions`);

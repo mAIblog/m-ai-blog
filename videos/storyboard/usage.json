@@ -269,7 +269,7 @@
       "offsetSec": -0.5,
       "highlights": [
         {
-          "fromSec": 0.5,
+          "fromSec": 1,
           "toSec": 6,
           "box": "suggestion"
         }
@@ -399,7 +399,7 @@
       "offsetSec": -0.3,
       "zoom": [
         {
-          "atSec": 0.8,
+          "atSec": 1.3,
           "zoom": 1.5,
           "box": "members"
         }
@@ -413,7 +413,7 @@
       "offsetSec": -0.3,
       "zoom": [
         {
-          "atSec": 0.6,
+          "atSec": 1.2,
           "zoom": 1.5,
           "box": "invite"
         }
@@ -470,9 +470,9 @@
         {
           "mark": "remote-saved",
           "fromSec": 0,
-          "toSec": 1.4,
+          "toSec": 1.6,
           "box": "saved",
-          "label": "相手のメンバーが編集"
+          "label": "相手のサーバーから保存"
         },
         {
           "mark": "revisions",

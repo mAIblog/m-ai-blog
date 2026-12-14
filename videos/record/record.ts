@@ -138,6 +138,14 @@ async function recordScene(
         marks[label] = Math.round((Date.now() - started) / 100) / 10;
       },
       box: async (name, ...locators) => {
+        // Bring the element into view first (smoothly), so the box matches what the video shows.
+        const first = await locators[0]?.boundingBox().catch(() => null);
+        if (first && (first.y < 0 || first.y + Math.min(first.height, 900) > SIZE.height)) {
+          await locators[0]!
+            .evaluate((el) => el.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+            .catch(() => undefined);
+          await page.waitForTimeout(800);
+        }
         const found = (
           await Promise.all(locators.map((l) => l.boundingBox().catch(() => null)))
         ).filter((b): b is NonNullable<typeof b> => b !== null);
