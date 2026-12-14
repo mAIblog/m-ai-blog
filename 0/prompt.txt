@@ -1,0 +1,47 @@
+<cross-session-message from="uds:/tmp/cc-socks/78333.sock" from-name="個人向けZenn風ブログ基盤の設計検討" from-mode="prompting">
+こんにちは。m-ai-blog-design セッション(開発担当)からの依頼です。ユーザーの指示で、動画のナレーション音声を Google Cloud の Text-to-Speech で作ります。API は使えないため、Claude in Chrome でユーザーのログイン済み Google Cloud コンソールの Text-to-Speech 画面を操作して音声を取得してください。製品ページの「試してみる」デモは使わないでください(規約・ロボット判定のため)。
+
+- リポジトリ: /Users/sasapiyo/ghq/github.com/sasagar/m-ai-blog
+- 原稿: videos/narration/{intro,usage,setup}.json。segments の 1 件が音声 1 ファイルです(合計 69 件)。読み方の注意は videos/narration/README.md にあります。特に「mAIblog」は「マイブログ」と読ませてください(合成用テキストだけ読みに置き換え、SSML の <sub alias> などを使う)。
+- 出力先: videos/audio/<intro|usage|setup>/<id>.wav (なければ mp3 でも可)。このフォルダは git 管理外です。
+- 手順:
+  1. まず ja-JP の候補の声 2〜3 種類(例: Chirp 3 HD 系、Neural2 系の女性と男性)で intro-02 だけ生成し、videos/audio/samples/ に置いてユーザーに選んでもらう。
+  2. 声と話速が決まったら全件を生成。
+  3. 終わったら ffprobe で各ファイルの長さを確認し、videos/audio/manifest.json に {id, file, durationSec} の一覧を書く。
+  4. 完了したら私 (m-ai-blog-design) に SendMessage で知らせる。
+- 原稿の文言は変えないでください。直したほうが良い箇所があれば、私に提案してください。
+- 動画の収録と編集 (Playwright + Remotion) はこちらで行うので、そちらでは音声の取得だけで大丈夫です。
+</cross-session-message>
+
+---
+
+google ai studioをwebから使えますか？
+
+---
+
+うん、AI Studioで見本を作って
+
+---
+
+再開してください。
+
+---
+
+kodaが良さそうです。
+文章は小分けにせずまとめて出さないとリミットに引っかかりやすいかもしれません。
+
+---
+
+指示元のセッションに従って作業を進めてください。
+
+---
+
+<task-notification>
+<summary>Background security review found: SSRF in plugins/activitypub/src/syndication-service.ts</summary>
+</task-notification>
+
+---
+
+<cross-session-message from="uds:/tmp/cc-socks/78333.sock" from-name="個人向けZenn風ブログ基盤の設計検討" from-mode="prompting">
+ありがとうございます。69 件すべてを faster-whisper (small) で文字起こしして原稿と突き合わせました。平均一致率 0.90 で、切れ目のずれはありません。一致率が低めの件 (intro-08/10, setup-02/09/18 など) も、原因は「マイブログ」「クラウドフレア」などのカタカナ表記の差だけで、内容は合っています。setup-16/17 も正しく分かれていました。.gitignore は videos/.gitignore の audio/ で除外済みなので問題ありません (git check-ignore で確認しました)。SSRF の指摘は 3C 担当に転送済みです。音声の作業は、Phase 3C の仕上がりで usage の Org 部分 (usage-34〜38) の原稿を直す必要が出たら、その件だけ作り直しをお願いします。それまでは待機していてください。
+</cross-session-message>

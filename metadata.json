@@ -1,0 +1,78 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9TSSK6S3Q3SP42BHV27EHCC",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 7,
+  "files_touched": [
+    "packages/core/src/delegation/authorize.ts",
+    "packages/core/src/delegation/repository.ts",
+    "packages/core/src/follow/follow-service.ts",
+    "packages/core/src/follow/repository.ts",
+    "packages/core/src/index.ts",
+    "packages/core/src/ports.ts",
+    "packages/core/src/repository.ts",
+    "packages/core/src/services/index.ts",
+    "packages/core/src/services/post-service.ts",
+    "packages/core/src/services/revision-service.ts",
+    "packages/core/src/services/suggestion-service.ts",
+    "packages/db/migrations/0010_delegation_and_actor_url.sql",
+    "packages/db/migrations/meta/0010_snapshot.json",
+    "packages/db/migrations/meta/_journal.json",
+    "packages/db/src/follow-repository.ts",
+    "packages/db/src/notification-repository.ts",
+    "packages/db/src/repository.ts",
+    "packages/db/src/schema/content.ts",
+    "packages/db/src/schema/federation.ts",
+    "packages/plugin-sdk/src/host.ts",
+    "packages/plugin-sdk/src/types.ts",
+    "packages/server/src/follows.test.ts",
+    "plugins/activitypub/package.json",
+    "plugins/activitypub/src/activitypub.test.ts",
+    "plugins/activitypub/src/content.ts",
+    "plugins/activitypub/src/delegation.ts",
+    "plugins/activitypub/src/federation.ts",
+    "plugins/activitypub/src/index.ts",
+    "plugins/activitypub/src/mcp.ts",
+    "plugins/activitypub/src/migrations.ts",
+    "plugins/activitypub/src/remote.ts",
+    "plugins/activitypub/src/routes-syndication.ts",
+    "plugins/activitypub/src/routes.ts",
+    "plugins/activitypub/src/runtime.ts",
+    "plugins/activitypub/src/settings.ts",
+    "plugins/activitypub/src/store.ts",
+    "plugins/activitypub/src/syndication-service.ts",
+    "plugins/activitypub/src/syndication.ts",
+    "pnpm-lock.yaml"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 144,
+    "cache_creation_tokens": 188756,
+    "cache_read_tokens": 10627976,
+    "output_tokens": 33368,
+    "api_call_count": 70
+  },
+  "redaction": {
+    "replacements": 3,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 3,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
