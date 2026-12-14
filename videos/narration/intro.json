@@ -1,0 +1,56 @@
+{
+  "title": "mAIblog 紹介",
+  "voiceHint": "Google Cloud TTS, ja-JP (voice decided with user)",
+  "segments": [
+    {
+      "id": "intro-01",
+      "file": "intro-01.wav",
+      "text": "書くことに、AIという相棒を。"
+    },
+    {
+      "id": "intro-02",
+      "file": "intro-02.wav",
+      "text": "mAIblogは、AIと一緒に推敲して、あなたが確かめてから公開できる、セルフホスト型のブログ基盤です。"
+    },
+    {
+      "id": "intro-03",
+      "file": "intro-03.wav",
+      "text": "エディタはZenn互換のマークダウン。書いた内容は、その場でプレビューできます。"
+    },
+    {
+      "id": "intro-04",
+      "file": "intro-04.wav",
+      "text": "Claude CodeなどのAIエージェントとは、MCPでつながります。下書きの作成も、画像のアップロードも、エージェントに任せられます。"
+    },
+    {
+      "id": "intro-05",
+      "file": "intro-05.wav",
+      "text": "ただし、公開ボタンを押すのは、あなたです。AIが出した変更は差分で確かめ、承認したものだけが公開されます。"
+    },
+    {
+      "id": "intro-06",
+      "file": "intro-06.wav",
+      "text": "記事の更新履歴は、読者にもわかる形で残せます。見せ方は、サイトごとに選べます。"
+    },
+    {
+      "id": "intro-07",
+      "file": "intro-07.wav",
+      "text": "テーマやロゴ、サイト名は自由に変えられ、テーマファイルの読み込みにも対応しています。"
+    },
+    {
+      "id": "intro-08",
+      "file": "intro-08.wav",
+      "text": "ActivityPubに対応しているので、ほかのmAIblogやマストドンから、あなたのブログをフォローできます。"
+    },
+    {
+      "id": "intro-09",
+      "file": "intro-09.wav",
+      "text": "チームで書くならOrgを。サーバーをまたいだ共同公開にも対応しています。"
+    },
+    {
+      "id": "intro-10",
+      "file": "intro-10.wav",
+      "text": "Cloudflareに、あなたのブログを。mAIblog。"
+    }
+  ]
+}

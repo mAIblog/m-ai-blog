@@ -1,0 +1,83 @@
+{
+  "video": "intro",
+  "subtitle": "AI と推敲する、セルフホスト型のブログ基盤",
+  "ending": {},
+  "segments": [
+    {
+      "id": "intro-01",
+      "scene": "title",
+      "type": "title",
+      "minSec": 4.5
+    },
+    {
+      "id": "intro-02",
+      "scene": "public-page",
+      "type": "recording",
+      "source": "usage/public-page",
+      "offsetMark": "post",
+      "offsetSec": -0.3
+    },
+    {
+      "id": "intro-03",
+      "scene": "editor",
+      "type": "recording",
+      "source": "usage/editor",
+      "offsetMark": "body",
+      "offsetSec": -0.3
+    },
+    {
+      "id": "intro-04",
+      "scene": "mcp-draft",
+      "type": "recording",
+      "source": "usage/mcp-draft",
+      "offsetMark": "before",
+      "offsetSec": -0.3
+    },
+    {
+      "id": "intro-05",
+      "scene": "approve",
+      "type": "recording",
+      "source": "usage/approve",
+      "offsetMark": "diff",
+      "offsetSec": -0.3
+    },
+    {
+      "id": "intro-06",
+      "scene": "revisions",
+      "type": "recording",
+      "source": "usage/revisions",
+      "offsetMark": "list",
+      "offsetSec": -0.3
+    },
+    {
+      "id": "intro-07",
+      "scene": "theme",
+      "type": "recording",
+      "source": "usage/theme",
+      "offsetMark": "preview",
+      "offsetSec": -0.5
+    },
+    {
+      "id": "intro-08",
+      "scene": "follow",
+      "type": "recording",
+      "source": "usage/follow",
+      "offsetMark": "blog",
+      "offsetSec": -0.3
+    },
+    {
+      "id": "intro-09",
+      "scene": "org-members",
+      "type": "recording",
+      "source": "usage/org-members",
+      "offsetMark": "members",
+      "offsetSec": -0.3
+    },
+    {
+      "id": "intro-10",
+      "scene": "ending",
+      "type": "ending",
+      "minSec": 5
+    }
+  ]
+}

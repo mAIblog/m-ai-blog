@@ -1,0 +1,106 @@
+{
+  "title": "mAIblog のセットアップ",
+  "voiceHint": "Google Cloud TTS, ja-JP (voice decided with user)",
+  "segments": [
+    {
+      "id": "setup-01",
+      "file": "setup-01.wav",
+      "text": "この動画では、mAIblogを自分のCloudflareアカウントにセットアップする手順を解説します。"
+    },
+    {
+      "id": "setup-02",
+      "file": "setup-02.wav",
+      "text": "必要なものは、Cloudflareのアカウント、Node.jsの二十四以降、pnpm、そしてGitです。"
+    },
+    {
+      "id": "setup-03",
+      "file": "setup-03.wav",
+      "text": "まず、リポジトリを取得して、依存パッケージをインストールします。"
+    },
+    {
+      "id": "setup-04",
+      "file": "setup-04.wav",
+      "text": "ローカルで動かす場合は、開発用の設定ファイルを見本からコピーし、ランダムな秘密鍵を設定します。"
+    },
+    {
+      "id": "setup-05",
+      "file": "setup-05.wav",
+      "text": "続いて、ローカルのデータベースにマイグレーションを適用します。"
+    },
+    {
+      "id": "setup-06",
+      "file": "setup-06.wav",
+      "text": "開発サーバーを、ポート三千で起動します。認証とMCPのURLがこのポートを前提にしているためです。"
+    },
+    {
+      "id": "setup-07",
+      "file": "setup-07.wav",
+      "text": "ブラウザで開いて、最初に登録したアカウントが、このサーバーの管理者になります。"
+    },
+    {
+      "id": "setup-08",
+      "file": "setup-08.wav",
+      "text": "ここからは、本番環境へのデプロイです。"
+    },
+    {
+      "id": "setup-09",
+      "file": "setup-09.wav",
+      "text": "Wranglerでログインし、D1データベース、R2バケット、KVネームスペース、キューを作成します。"
+    },
+    {
+      "id": "setup-10",
+      "file": "setup-10.wav",
+      "text": "作成したリソースのIDを、Wranglerの設定ファイルに書き込みます。見本のダミーIDは、すべて置き換えてください。"
+    },
+    {
+      "id": "setup-11",
+      "file": "setup-11.wav",
+      "text": "認証用の秘密鍵や、GitHubログインを使う場合のクライアントIDは、シークレットとして登録します。設定ファイルには書かないでください。"
+    },
+    {
+      "id": "setup-12",
+      "file": "setup-12.wav",
+      "text": "本番のデータベースにマイグレーションを適用します。これは本番のデータに影響する操作なので、内容を確認してから実行しましょう。"
+    },
+    {
+      "id": "setup-13",
+      "file": "setup-13.wav",
+      "text": "ビルドして、デプロイします。"
+    },
+    {
+      "id": "setup-14",
+      "file": "setup-14.wav",
+      "text": "カスタムドメインを使う場合は、Cloudflareのダッシュボードで設定し、認証のベースURLもそのドメインに合わせます。"
+    },
+    {
+      "id": "setup-15",
+      "file": "setup-15.wav",
+      "text": "デプロイできたら、管理者アカウントを作り、サイトの設定画面で、サイト名と登録方式を決めます。"
+    },
+    {
+      "id": "setup-16",
+      "file": "setup-16.wav",
+      "text": "登録方式は、招待制、承認制、誰でも登録可、の三つです。最初は招待制がおすすめです。"
+    },
+    {
+      "id": "setup-17",
+      "file": "setup-17.wav",
+      "text": "ActivityPubを使う場合は、公開したドメインで、ほかのサーバーから正しく見えるかを確認しましょう。"
+    },
+    {
+      "id": "setup-18",
+      "file": "setup-18.wav",
+      "text": "最後に、Claude CodeなどのAIエージェントを、本番のMCPに接続します。"
+    },
+    {
+      "id": "setup-19",
+      "file": "setup-19.wav",
+      "text": "アップデートするときは、新しいバージョンを取得し、マイグレーションを適用してから、デプロイし直します。"
+    },
+    {
+      "id": "setup-20",
+      "file": "setup-20.wav",
+      "text": "以上で、セットアップは完了です。"
+    }
+  ]
+}

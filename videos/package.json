@@ -1,0 +1,43 @@
+{
+  "name": "m-ai-blog-videos",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "pnpm assets && remotion studio src/index.ts",
+    "record": "node record/record.ts",
+    "record:seed": "node record/record.ts --seed-only",
+    "render:intro": "pnpm assets && remotion render src/index.ts Intro out/intro.mp4",
+    "render:usage": "pnpm assets && remotion render src/index.ts Usage out/usage.mp4",
+    "render:setup": "pnpm assets && remotion render src/index.ts Setup out/setup.mp4",
+    "stills": "pnpm assets && node scripts/stills.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test test/*.test.ts",
+    "assets": "node scripts/prepare-assets.ts",
+    "lint": "oxlint --react-plugin src record scripts test",
+    "fmt": "oxfmt src record scripts test remotion.config.ts",
+    "fmt:check": "oxfmt --check src record scripts test remotion.config.ts",
+    "check": "pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm test"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "remotion": "4.0.550",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@remotion/bundler": "4.0.550",
+    "@remotion/renderer": "4.0.550",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.0",
+    "fflate": "0.8.2",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "playwright": "1.66.0",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=24.11.0"
+  },
+  "packageManager": "pnpm@12.15.0"
+}

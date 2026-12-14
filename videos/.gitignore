@@ -1,0 +1,6 @@
+out/
+audio/
+recordings/
+node_modules/
+public/media/
+.state/

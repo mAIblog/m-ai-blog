@@ -1,0 +1,443 @@
+{
+  "video": "usage",
+  "title": "mAIblog の使い方",
+  "subtitle": "登録から公開、AI エージェント、連合まで",
+  "ending": {},
+  "segments": [
+    {
+      "id": "usage-01",
+      "scene": "title",
+      "type": "title",
+      "minSec": 4.5
+    },
+    {
+      "id": "usage-02",
+      "scene": "signup",
+      "type": "recording",
+      "offsetMark": "invite-form",
+      "offsetSec": -0.4
+    },
+    {
+      "id": "usage-03",
+      "scene": "dashboard",
+      "type": "recording",
+      "offsetMark": "dashboard",
+      "offsetSec": -0.3
+    },
+    {
+      "id": "usage-04",
+      "scene": "create-blog",
+      "type": "recording",
+      "offsetMark": "form",
+      "offsetSec": -0.3
+    },
+    {
+      "id": "usage-05",
+      "scene": "editor",
+      "type": "recording",
+      "offsetMark": "blog"
+    },
+    {
+      "id": "usage-06",
+      "scene": "editor",
+      "type": "recording",
+      "offsetMark": "editor-open",
+      "highlights": [
+        {
+          "fromSec": 0.6,
+          "toSec": 6,
+          "box": "meta",
+          "label": "タイトル・絵文字・トピック・スラッグ"
+        }
+      ]
+    },
+    {
+      "id": "usage-07",
+      "scene": "editor",
+      "type": "recording",
+      "offsetMark": "body",
+      "offsetSec": -0.3,
+      "highlights": [
+        {
+          "fromSec": 2.5,
+          "toSec": 7,
+          "box": "preview",
+          "label": "プレビュー"
+        }
+      ]
+    },
+    {
+      "id": "usage-08",
+      "scene": "editor",
+      "type": "recording",
+      "offsetMark": "toolbar",
+      "offsetSec": -0.3,
+      "zoom": [
+        {
+          "atSec": 0.8,
+          "zoom": 1.6,
+          "box": "toolbar"
+        },
+        {
+          "atSec": 6.5,
+          "zoom": 1.6,
+          "box": "toolbar"
+        },
+        {
+          "atSec": 7.5,
+          "zoom": 1,
+          "x": 960,
+          "y": 540
+        }
+      ],
+      "highlights": [
+        {
+          "fromSec": 1.2,
+          "toSec": 6.5,
+          "box": "toolbar",
+          "label": "Zenn 互換の記法を挿入"
+        }
+      ]
+    },
+    {
+      "id": "usage-09",
+      "scene": "editor",
+      "type": "recording",
+      "offsetMark": "image",
+      "offsetSec": -0.3
+    },
+    {
+      "id": "usage-10",
+      "scene": "editor",
+      "type": "recording",
+      "offsetMark": "autosave",
+      "offsetSec": -0.5,
+      "highlights": [
+        {
+          "fromSec": 0.5,
+          "toSec": 5,
+          "box": "status",
+          "label": "自動保存"
+        }
+      ]
+    },
+    {
+      "id": "usage-11",
+      "scene": "review-request",
+      "type": "recording",
+      "offsetMark": "review",
+      "offsetSec": -0.3
+    },
+    {
+      "id": "usage-12",
+      "scene": "approve",
+      "type": "recording",
+      "offsetMark": "diff",
+      "offsetSec": -0.3
+    },
+    {
+      "id": "usage-13",
+      "scene": "approve",
+      "type": "recording",
+      "offsetMark": "approve",
+      "offsetSec": -1.5,
+      "highlights": [
+        {
+          "fromSec": 1,
+          "toSec": 5,
+          "box": "approve",
+          "label": "この版を承認"
+        }
+      ]
+    },
+    {
+      "id": "usage-14",
+      "scene": "schedule",
+      "type": "recording",
+      "offsetMark": "review",
+      "highlights": [
+        {
+          "fromSec": 2.5,
+          "toSec": 6,
+          "box": "countdown",
+          "label": "猶予時間"
+        },
+        {
+          "fromSec": 6,
+          "toSec": 9,
+          "box": "cancel"
+        }
+      ]
+    },
+    {
+      "id": "usage-15",
+      "scene": "public-page",
+      "type": "recording",
+      "offsetMark": "blog",
+      "offsetSec": -0.3
+    },
+    {
+      "id": "usage-16",
+      "scene": "chapter-agents",
+      "type": "chapter",
+      "chapter": "AI エージェントとの連携"
+    },
+    {
+      "id": "usage-17",
+      "scene": "claude-mcp-add",
+      "type": "terminal",
+      "terminal": {
+        "title": "~/my-blog — zsh",
+        "steps": [
+          {
+            "comment": "# README のコマンドで、このサーバーの MCP を追加"
+          },
+          {
+            "cmd": "claude mcp add --transport http m-ai-blog http://localhost:3000/mcp",
+            "output": [
+              "Added HTTP MCP server m-ai-blog with URL: http://localhost:3000/mcp to local config"
+            ]
+          },
+          {
+            "cmd": "claude",
+            "output": [
+              "",
+              "> /mcp",
+              "  m-ai-blog · △ needs authentication",
+              "  → Authenticate"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "usage-18",
+      "scene": "mcp-consent",
+      "type": "recording",
+      "offsetMark": "consent",
+      "offsetSec": -0.3,
+      "highlights": [
+        {
+          "fromSec": 1,
+          "toSec": 4,
+          "box": "scopes",
+          "label": "任せる操作"
+        },
+        {
+          "fromSec": 4.2,
+          "toSec": 6.8,
+          "box": "blogs",
+          "label": "対象のブログ"
+        }
+      ]
+    },
+    {
+      "id": "usage-19",
+      "scene": "mcp-consent",
+      "type": "recording",
+      "offsetMark": "publish-scope",
+      "offsetSec": -0.5,
+      "highlights": [
+        {
+          "fromSec": 0.5,
+          "toSec": 6,
+          "box": "publish",
+          "label": "既定ではオフ"
+        }
+      ]
+    },
+    {
+      "id": "usage-20",
+      "scene": "mcp-draft",
+      "type": "recording",
+      "offsetMark": "before",
+      "offsetSec": -0.3,
+      "highlights": [
+        {
+          "fromSec": 1.6,
+          "toSec": 3.6,
+          "box": "draft",
+          "label": "エージェントが書いた下書き"
+        }
+      ]
+    },
+    {
+      "id": "usage-21",
+      "scene": "suggestions",
+      "type": "recording",
+      "offsetMark": "suggestions",
+      "offsetSec": -0.5,
+      "highlights": [
+        {
+          "fromSec": 0.5,
+          "toSec": 6,
+          "box": "suggestion"
+        }
+      ]
+    },
+    {
+      "id": "usage-22",
+      "scene": "agents",
+      "type": "recording",
+      "offsetMark": "agents",
+      "offsetSec": -0.3,
+      "highlights": [
+        {
+          "fromSec": 2.5,
+          "toSec": 6.5,
+          "box": "revoke",
+          "label": "いつでも解除"
+        }
+      ]
+    },
+    {
+      "id": "usage-23",
+      "scene": "chapter-revisions",
+      "type": "chapter",
+      "chapter": "リビジョンの表示"
+    },
+    {
+      "id": "usage-24",
+      "scene": "revision-settings",
+      "type": "recording",
+      "offsetMark": "panel",
+      "offsetSec": -0.5,
+      "highlights": [
+        {
+          "fromSec": 0.8,
+          "toSec": 7,
+          "box": "level"
+        }
+      ]
+    },
+    {
+      "id": "usage-25",
+      "scene": "revision-settings",
+      "type": "recording"
+    },
+    {
+      "id": "usage-26",
+      "scene": "revisions",
+      "type": "recording",
+      "offsetMark": "list",
+      "offsetSec": -0.3
+    },
+    {
+      "id": "usage-27",
+      "scene": "chapter-appearance",
+      "type": "chapter",
+      "chapter": "サイトの見た目"
+    },
+    {
+      "id": "usage-28",
+      "scene": "site-settings",
+      "type": "recording",
+      "offsetMark": "site",
+      "offsetSec": -0.3
+    },
+    {
+      "id": "usage-29",
+      "scene": "theme",
+      "type": "recording",
+      "offsetMark": "import",
+      "offsetSec": -0.5,
+      "highlights": [
+        {
+          "fromSec": 0.5,
+          "toSec": 4,
+          "box": "import",
+          "label": "テーマファイルを読み込む"
+        }
+      ]
+    },
+    {
+      "id": "usage-30",
+      "scene": "theme",
+      "type": "recording",
+      "offsetMark": "preview",
+      "offsetSec": -0.5
+    },
+    {
+      "id": "usage-31",
+      "scene": "chapter-follow",
+      "type": "chapter",
+      "chapter": "フォローとマイページ"
+    },
+    {
+      "id": "usage-32",
+      "scene": "follow",
+      "type": "recording",
+      "offsetMark": "blog",
+      "offsetSec": -0.3
+    },
+    {
+      "id": "usage-33",
+      "scene": "my-page",
+      "type": "recording",
+      "offsetMark": "timeline",
+      "offsetSec": -0.3,
+      "highlights": [
+        {
+          "fromSec": 0.8,
+          "toSec": 5.5,
+          "box": "timeline",
+          "label": "フォロー中のブログの新着"
+        }
+      ]
+    },
+    {
+      "id": "usage-34",
+      "scene": "chapter-org",
+      "type": "chapter",
+      "chapter": "Org"
+    },
+    {
+      "id": "usage-35",
+      "scene": "org-members",
+      "type": "recording",
+      "offsetMark": "members",
+      "offsetSec": -0.3,
+      "zoom": [
+        {
+          "atSec": 0.8,
+          "zoom": 1.5,
+          "box": "members"
+        }
+      ]
+    },
+    {
+      "id": "usage-36",
+      "scene": "org-invite",
+      "type": "recording",
+      "offsetMark": "invite",
+      "offsetSec": -0.3,
+      "zoom": [
+        {
+          "atSec": 0.6,
+          "zoom": 1.5,
+          "box": "invite"
+        }
+      ]
+    },
+    {
+      "id": "usage-37",
+      "scene": "org-offer",
+      "type": "recording",
+      "offsetSec": 0,
+      "note": "サーバー間の掲載申請 (Phase 3C)。2 インスタンス構成で収録する"
+    },
+    {
+      "id": "usage-38",
+      "scene": "edit-grant",
+      "type": "recording",
+      "offsetSec": 0,
+      "note": "委任編集グラント (Phase 3C)"
+    },
+    {
+      "id": "usage-39",
+      "scene": "ending",
+      "type": "ending",
+      "minSec": 5
+    }
+  ]
+}
