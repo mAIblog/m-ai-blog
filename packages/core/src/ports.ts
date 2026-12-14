@@ -43,9 +43,16 @@ export interface KeyValueStore {
   delete(key: string): Promise<void>;
 }
 
+export interface RenderWarning {
+  code: string;
+  message: string;
+  line?: number;
+}
+
 export interface RenderResult {
   html: string;
   excerpt: string;
+  warnings?: RenderWarning[];
 }
 
 /** Markdown -> HTML. Implemented by packages/markdown; injected by the server. */

@@ -1,3 +1,4 @@
+import type { OAuthHelpers } from '@cloudflare/workers-oauth-provider';
 import type { JobMessage } from '@m-ai-blog/core';
 
 export interface ServerEnv {
@@ -5,6 +6,12 @@ export interface ServerEnv {
   MEDIA: R2Bucket;
   JOBS: Queue<JobMessage>;
   KV: KVNamespace;
+  /** Grants, tokens and DCR clients of workers-oauth-provider (agents / MCP). */
+  OAUTH_KV: KVNamespace;
+  /** Injected by workers-oauth-provider for requests it routes. */
+  OAUTH_PROVIDER?: OAuthHelpers;
+  /** HMAC key for /preview/:token links; falls back to BETTER_AUTH_SECRET. */
+  PREVIEW_SECRET?: string;
   BETTER_AUTH_SECRET?: string;
   BETTER_AUTH_URL?: string;
   GITHUB_CLIENT_ID?: string;

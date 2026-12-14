@@ -7,6 +7,7 @@ import type {
   OrgRole,
   PostStatus,
   RegistrationMode,
+  SuggestionStatus,
 } from './domain.ts';
 import type { RevisionDisplayLevel } from './settings/revision-display.ts';
 import type { SiteRepository } from './site/repository.ts';
@@ -93,8 +94,46 @@ export interface ApprovalRecord {
   blogId: Id;
   revisionId: Id;
   approvedBy: Id;
+  /** Set when an agent published under the blog's auto-publish policy. */
+  agentClientId: string | null;
   approvedAt: Date;
   invalidatedAt: Date | null;
+}
+
+export interface SuggestionRecord {
+  id: Id;
+  blogId: Id;
+  revisionId: Id;
+  rangeStart: number;
+  rangeEnd: number;
+  originalText: string | null;
+  replacement: string;
+  comment: string | null;
+  status: SuggestionStatus;
+  authorKind: AuthorKind;
+  authorUserId: Id | null;
+  agentClientId: string | null;
+  resolvedByUserId: Id | null;
+  resolvedAt: Date | null;
+  appliedRevisionId: Id | null;
+  createdAt: Date;
+}
+
+export type NewSuggestion = Omit<
+  SuggestionRecord,
+  'id' | 'createdAt' | 'status' | 'resolvedByUserId' | 'resolvedAt' | 'appliedRevisionId'
+>;
+
+export interface AgentPolicyRecord {
+  blogId: Id;
+  autoPublishEnabled: boolean;
+  dailyLimit: number;
+  /** null or empty: any topic. */
+  allowedTopics: string[] | null;
+  /** null: any connected agent. */
+  allowedClientIds: string[] | null;
+  graceMinutes: number;
+  updatedAt: Date | null;
 }
 
 export type AssetStatus = 'pending' | 'ready';
@@ -250,7 +289,12 @@ export interface Repository extends SiteRepository {
   deleteRevision(id: Id): Promise<void>;
   updateRevision(id: Id, patch: RevisionPatch): Promise<RevisionRecord>;
 
-  insertApproval(input: { blogId: Id; revisionId: Id; approvedBy: Id }): Promise<ApprovalRecord>;
+  insertApproval(input: {
+    blogId: Id;
+    revisionId: Id;
+    approvedBy: Id;
+    agentClientId?: string | null;
+  }): Promise<ApprovalRecord>;
   findActiveApproval(revisionId: Id): Promise<ApprovalRecord | null>;
   invalidateApprovals(postId: Id, at: Date): Promise<number>;
 
@@ -272,4 +316,26 @@ export interface Repository extends SiteRepository {
   consumeUploadToken(tokenHash: string, at: Date): Promise<boolean>;
 
   insertAudit(entry: AuditEntry): Promise<void>;
+  countAudit(query: { blogId: Id; action: string; since: Date }): Promise<number>;
+
+  insertSuggestions(input: NewSuggestion[]): Promise<SuggestionRecord[]>;
+  getSuggestion(id: Id): Promise<SuggestionRecord | null>;
+  /** Suggestions on any revision of the post, oldest first. */
+  listSuggestions(postId: Id, status?: SuggestionStatus): Promise<SuggestionRecord[]>;
+  /** Resolves an open suggestion; null when it was no longer open. */
+  resolveSuggestion(
+    id: Id,
+    patch: {
+      status: Exclude<SuggestionStatus, 'open'>;
+      resolvedByUserId: Id;
+      resolvedAt: Date;
+      appliedRevisionId?: Id | null;
+    },
+  ): Promise<SuggestionRecord | null>;
+
+  getAgentPolicy(blogId: Id): Promise<AgentPolicyRecord | null>;
+  upsertAgentPolicy(
+    blogId: Id,
+    patch: Partial<Omit<AgentPolicyRecord, 'blogId' | 'updatedAt'>> & { updatedByUserId: Id },
+  ): Promise<AgentPolicyRecord>;
 }

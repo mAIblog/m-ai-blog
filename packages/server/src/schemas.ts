@@ -124,6 +124,47 @@ export const instanceGeneralSchema = z.object({
     .optional(),
 });
 
+export const suggestionsQuery = z.object({
+  status: z.enum(['open', 'accepted', 'rejected']).optional(),
+});
+
+export const createSuggestionsSchema = z.object({
+  revisionId: id,
+  suggestions: z
+    .array(
+      z.object({
+        rangeStart: z.number().int().min(0),
+        rangeEnd: z.number().int().min(0),
+        replacement: z.string().max(100_000),
+        comment: z.string().max(2000).nullable().optional(),
+      }),
+    )
+    .min(1)
+    .max(50),
+});
+
+export const agentPolicySchema = z.object({
+  autoPublishEnabled: z.boolean().optional(),
+  dailyLimit: z.number().int().min(0).max(100).optional(),
+  allowedTopics: z.array(z.string().max(50)).max(50).nullable().optional(),
+  graceMinutes: z
+    .number()
+    .int()
+    .min(0)
+    .max(7 * 24 * 60)
+    .optional(),
+});
+
+export const previewLinkSchema = z.object({
+  revisionId: id.optional(),
+  ttlSeconds: z
+    .number()
+    .int()
+    .min(60)
+    .max(7 * 24 * 60 * 60)
+    .optional(),
+});
+
 export const pageQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   offset: z.coerce.number().int().min(0).default(0),

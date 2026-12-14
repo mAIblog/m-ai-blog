@@ -1,3 +1,4 @@
+export * from './agent/index.ts';
 export * from './domain.ts';
 export * from './errors.ts';
 export * from './feed.ts';

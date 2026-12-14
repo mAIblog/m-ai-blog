@@ -29,6 +29,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           <Link to="/dashboard">
             <strong>ダッシュボード</strong>
           </Link>
+          <Link to="/dashboard/agents">接続中のエージェント</Link>
         </nav>
         <div className="dash-row dash-small">
           <span className="dash-muted">{me.data.user.name}</span>

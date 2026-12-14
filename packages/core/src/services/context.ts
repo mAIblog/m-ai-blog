@@ -16,6 +16,9 @@ export interface ServiceConfig {
   maxUploadBytes: number;
   uploadTokenTtlSeconds: number;
   allowedUploadMimes: readonly string[];
+  /** HMAC key for signed preview URLs; previews are disabled without it. */
+  previewSecret: string | null;
+  previewTtlSeconds: number;
 }
 
 export const defaultServiceConfig: ServiceConfig = {
@@ -23,6 +26,8 @@ export const defaultServiceConfig: ServiceConfig = {
   maxUploadBytes: 10 * 1024 * 1024,
   uploadTokenTtlSeconds: 15 * 60,
   allowedUploadMimes: DEFAULT_UPLOAD_MIMES,
+  previewSecret: null,
+  previewTtlSeconds: 24 * 60 * 60,
 };
 
 export interface ServiceContext {

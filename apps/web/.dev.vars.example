@@ -1,5 +1,7 @@
 # Copy to .dev.vars for local development.
 BETTER_AUTH_SECRET=change-me-to-a-random-32-char-string
+# Optional: HMAC key for signed preview URLs (/preview/:token). Defaults to BETTER_AUTH_SECRET.
+# PREVIEW_SECRET=
 # Optional: enables GitHub login when both are set.
 # GITHUB_CLIENT_ID=
 # GITHUB_CLIENT_SECRET=

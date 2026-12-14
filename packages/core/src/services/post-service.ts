@@ -1,6 +1,6 @@
 import type { ChangeKind, Id } from '../domain.ts';
 import { DomainError, isDomainError, notFound } from '../errors.ts';
-import { agentClientIdOf, type Principal } from '../principal.ts';
+import { agentClientIdOf, agentPrincipal, type Principal } from '../principal.ts';
 import type {
   ApprovalRecord,
   BlogRecord,
@@ -9,6 +9,7 @@ import type {
   RevisionRecord,
 } from '../repository.ts';
 import { contentHash, generateSlug, isValidSlug } from '../util.ts';
+import { DEFAULT_AGENT_POLICY, evaluateAgentPolicy, topicsOf } from '../agent/policy.ts';
 import { audit } from './audit.ts';
 import type { ServiceContext } from './context.ts';
 import {
@@ -21,6 +22,9 @@ import {
 
 /** Cloudflare Queues caps message delay at 12 hours; longer waits are re-enqueued. */
 export const MAX_QUEUE_DELAY_SECONDS = 12 * 60 * 60;
+
+/** Audit action of agent publishes; also the source of the daily quota. */
+export const AGENT_PUBLISH_ACTION = 'post.agent_publish';
 
 export interface DraftContent {
   title: string;
@@ -111,6 +115,7 @@ export class PostService {
     principal: Principal,
     postId: Id,
     input: UpdateDraftInput,
+    options: { assistedBy?: string | null } = {},
   ): Promise<PostWithRevision & { created: boolean }> {
     const { repo } = this.#ctx;
     const { post, blog } = await this.#loadPost(postId);
@@ -143,7 +148,7 @@ export class PostService {
 
     let revision: RevisionRecord;
     try {
-      revision = await this.#insertRevision(principal, post, head, next);
+      revision = await this.#insertRevision(principal, post, head, next, options.assistedBy);
     } catch (error) {
       if (isDomainError(error) && error.code === 'conflict') {
         const latest = await repo.getPost(postId);
@@ -314,20 +319,115 @@ export class PostService {
       metadata: { scheduledAt: scheduledAt.toISOString() },
     });
 
-    const job = { type: 'post.publish' as const, postId: post.id, revisionId: revision.id };
-    if (this.#ctx.config.publishMode === 'immediate') {
+    return { approval, ...(await this.#dispatchPublish(updated, revision.id, scheduledAt, now)) };
+  }
+
+  /**
+   * Agent publishing under the blog's auto-publish policy (design §5). Never immediate: the
+   * post is scheduled after the policy grace period so a human can still cancel it.
+   */
+  async agentPublish(
+    principal: Principal,
+    postId: Id,
+    input: { revisionId: Id } & ChangeMeta,
+  ): Promise<ApproveResult> {
+    if (principal.via !== 'agent') {
+      throw new DomainError('forbidden', 'use approve from the web UI', {
+        reason: 'agent_only',
+      });
+    }
+    const { repo, clock } = this.#ctx;
+    const { post, blog } = await this.#loadPost(postId);
+    const access = await getBlogAccess(repo, blog, principal.userId);
+    assertCanWritePost(access, post, principal);
+    if (!access.capabilities.has('approve')) {
+      throw new DomainError('forbidden', 'the authorizing user cannot approve in this blog', {
+        reason: 'approve_capability_required',
+      });
+    }
+    if (post.headRevisionId !== input.revisionId) throw staleBase(post.headRevisionId);
+    if (post.status !== 'draft' && post.status !== 'awaiting_approval') {
+      throw new DomainError('invalid_state', `cannot publish from ${post.status}`);
+    }
+    if (post.publishedRevisionId === input.revisionId) {
+      throw new DomainError('invalid_state', 'revision is already published');
+    }
+    const head = await this.#requireRevision(input.revisionId);
+    const policy = { ...DEFAULT_AGENT_POLICY, ...(await repo.getAgentPolicy(blog.id)) };
+    const now = clock.now();
+    const publishedInLast24h = await repo.countAudit({
+      blogId: blog.id,
+      action: AGENT_PUBLISH_ACTION,
+      since: new Date(now.getTime() - 24 * 60 * 60 * 1000),
+    });
+    const decision = evaluateAgentPolicy(policy, {
+      clientId: principal.agentClientId,
+      topics: topicsOf(head.frontmatterJson),
+      publishedInLast24h,
+    });
+    if (!decision.allowed) {
+      throw new DomainError('forbidden', decision.message, {
+        reason: 'agent_policy',
+        rule: decision.rule,
+      });
+    }
+
+    const settings = await repo.getInstanceSettings();
+    const graceMinutes = Math.max(policy.graceMinutes, settings.publishGraceMinutes);
+    const scheduledAt = new Date(now.getTime() + graceMinutes * 60_000);
+    const revision = await this.#applyChangeMeta(head.id, input);
+    const approval = await repo.insertApproval({
+      blogId: blog.id,
+      revisionId: revision.id,
+      approvedBy: principal.userId,
+      agentClientId: principal.agentClientId,
+    });
+    const updated = await repo.updatePost(
+      post.id,
+      { status: 'scheduled', scheduledAt },
+      { headRevisionId: revision.id, status: ['draft', 'awaiting_approval'] },
+    );
+    if (!updated) {
+      await repo.invalidateApprovals(post.id, now);
+      throw new DomainError('conflict', 'post changed concurrently', { reason: 'approval_stale' });
+    }
+    await audit(this.#ctx, principal, {
+      blogId: blog.id,
+      action: AGENT_PUBLISH_ACTION,
+      targetType: 'post',
+      targetId: post.id,
+      revisionId: revision.id,
+      revisionHash: revision.contentHash,
+      metadata: { scheduledAt: scheduledAt.toISOString(), graceMinutes },
+    });
+    return {
+      approval,
+      ...(await this.#dispatchPublish(updated, revision.id, scheduledAt, now, { agent: true })),
+    };
+  }
+
+  async #dispatchPublish(
+    post: PostRecord,
+    revisionId: Id,
+    scheduledAt: Date,
+    now: Date,
+    options: { agent?: boolean } = {},
+  ): Promise<Omit<ApproveResult, 'approval'>> {
+    const job = { type: 'post.publish' as const, postId: post.id, revisionId };
+    // Immediate mode is a local-dev shortcut for human approval; agents always keep the grace period.
+    if (this.#ctx.config.publishMode === 'immediate' && !options.agent) {
       const publish = await this.executePublish(job, { ignoreSchedule: true });
-      const latest = (await repo.getPost(post.id)) ?? updated;
-      return { post: latest, approval, dispatch: 'immediate', publish };
+      const latest = (await this.#ctx.repo.getPost(post.id)) ?? post;
+      return { post: latest, dispatch: 'immediate', publish };
     }
     if (this.#ctx.jobs) {
       const delaySeconds = Math.max(0, Math.ceil((scheduledAt.getTime() - now.getTime()) / 1000));
       await this.#ctx.jobs.send(job, {
         delaySeconds: Math.min(delaySeconds, MAX_QUEUE_DELAY_SECONDS),
       });
-      return { post: updated, approval, dispatch: 'queue' };
+      return { post, dispatch: 'queue' };
     }
-    return { post: updated, approval, dispatch: 'none' };
+    return { post, dispatch: 'none' };
   }
 
   /** Withdraws a review request or cancels a scheduled publish (back to draft). */
@@ -397,16 +497,20 @@ export class PostService {
     );
     if (!updated) return { status: 'skipped', reason: 'concurrent_change' };
 
-    await audit(this.#ctx, null, {
-      blogId: post.blogId,
-      actorUserId: approval.approvedBy,
-      action: 'post.publish',
-      targetType: 'post',
-      targetId: post.id,
-      revisionId: revision.id,
-      revisionHash: revision.contentHash,
-      metadata: { approvalId: approval.id, previousRevisionId },
-    });
+    await audit(
+      this.#ctx,
+      approval.agentClientId ? agentPrincipal(approval.approvedBy, approval.agentClientId) : null,
+      {
+        blogId: post.blogId,
+        actorUserId: approval.approvedBy,
+        action: 'post.publish',
+        targetType: 'post',
+        targetId: post.id,
+        revisionId: revision.id,
+        revisionHash: revision.contentHash,
+        metadata: { approvalId: approval.id, previousRevisionId },
+      },
+    );
     if (previousRevisionId && previousRevisionId !== revision.id) {
       await hooks.emit('post:afterUpdate', { post: updated, revision, previousRevisionId });
     } else {
@@ -525,6 +629,7 @@ export class PostService {
     post: PostRecord,
     parent: RevisionRecord | null,
     content: DraftContent,
+    assistedBy?: string | null,
   ): Promise<RevisionRecord> {
     return this.#ctx.repo.insertRevision({
       blogId: post.blogId,
@@ -533,7 +638,8 @@ export class PostService {
       parentId: parent?.id ?? null,
       authorKind: principal.via === 'agent' ? 'agent' : 'human',
       authorUserId: principal.userId,
-      agentClientId: agentClientIdOf(principal),
+      // A human applying an agent's suggestion keeps the agent recorded for AI-involvement display.
+      agentClientId: agentClientIdOf(principal) ?? assistedBy ?? null,
       title: content.title,
       bodyMd: content.bodyMd,
       frontmatterJson: content.frontmatter ?? null,

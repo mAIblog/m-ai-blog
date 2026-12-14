@@ -16,6 +16,9 @@ import { feedRoutes, publicApiRoutes } from './routes/public.ts';
 import { settingsRoutes } from './routes/settings.ts';
 import { appearanceRoutes, siteMediaRoutes, siteRoutes } from './routes/site.ts';
 import { themeRoutes } from './routes/themes.ts';
+import { agentPolicyRoutes, postAgentRoutes, suggestionRoutes } from './routes/agent.ts';
+import { agentRoutes, oauthRoutes } from './oauth/routes.ts';
+import { createServerWorker } from './oauth/provider.ts';
 import { buildServices, type ServiceOptions } from './services.ts';
 import type { AppEnv } from './types.ts';
 
@@ -69,7 +72,11 @@ export const createApp = (options: AppOptions = {}) => {
     await next();
   });
 
-  app.use('/api/*', principalMiddleware(options.resolvePrincipal ?? sessionPrincipalResolver));
+  const resolvePrincipal = principalMiddleware(
+    options.resolvePrincipal ?? sessionPrincipalResolver,
+  );
+  app.use('/api/*', resolvePrincipal);
+  app.use('/oauth/*', resolvePrincipal);
 
   app.get('/api/me', requireSession(), (c) => c.json({ user: c.get('user') }));
 
@@ -85,9 +92,15 @@ export const createApp = (options: AppOptions = {}) => {
   app.route('/media/site', siteMediaRoutes);
   app.route('/media', mediaRoutes);
   app.route('/', feedRoutes);
+  // Registered after the routers above so their public routes keep precedence.
+  app.route('/api/posts', postAgentRoutes);
+  app.route('/api/blogs', agentPolicyRoutes);
+  app.route('/api/suggestions', suggestionRoutes);
+  app.route('/api/agents', agentRoutes);
+  app.route('/oauth', oauthRoutes);
 
-  // Placeholders for later phases (MCP, OAuth provider, ActivityPub).
-  for (const prefix of ['/mcp', '/oauth', '/.well-known', '/inbox', '/users']) {
+  // Placeholders for later phases (ActivityPub).
+  for (const prefix of ['/inbox', '/users']) {
     app.all(prefix, (c) => c.json({ error: 'not_implemented' }, 501));
     app.all(`${prefix}/*`, (c) => c.json({ error: 'not_implemented' }, 501));
   }
@@ -96,7 +109,16 @@ export const createApp = (options: AppOptions = {}) => {
 
   app.onError((err, c) => errorResponse(c, err));
 
-  return app;
+  return Object.assign(app, { servicesFor });
 };
 
 export type ServerApp = ReturnType<typeof createApp>;
+
+/**
+ * The Worker-facing entry for server paths: workers-oauth-provider in front of the Hono app
+ * (OAuth discovery/token/registration and the bearer-protected /mcp).
+ */
+export const createServer = (options: AppOptions = {}) => {
+  const app = createApp(options);
+  return createServerWorker({ app, services: app.servicesFor });
+};

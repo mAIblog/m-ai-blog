@@ -1,4 +1,5 @@
 import {
+  AgentToolRegistry,
   createServices,
   HookBus,
   type Renderer,
@@ -14,6 +15,8 @@ export interface ServiceOptions {
   renderer?: Renderer;
   hooks?: HookBus;
   config?: Partial<ServiceConfig>;
+  /** Plugin MCP tools. */
+  agentTools?: AgentToolRegistry;
 }
 
 export function buildServices(env: ServerEnv, options: ServiceOptions = {}): Services {
@@ -27,8 +30,10 @@ export function buildServices(env: ServerEnv, options: ServiceOptions = {}): Ser
     hooks: options.hooks ?? new HookBus(),
     blobs: env.MEDIA ? r2BlobStore(env.MEDIA) : null,
     jobs: env.JOBS ? cloudflareJobQueue(env.JOBS) : null,
+    agentTools: options.agentTools ?? new AgentToolRegistry(),
     config: {
       ...(env.PUBLISH_MODE === 'immediate' && { publishMode: 'immediate' as const }),
+      previewSecret: env.PREVIEW_SECRET ?? env.BETTER_AUTH_SECRET ?? null,
       ...options.config,
     },
   });

@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite-plus';
 
 export default defineConfig({
@@ -29,5 +30,17 @@ export default defineConfig({
   },
   test: {
     include: ['packages/*/src/**/*.test.ts', 'apps/*/src/**/*.test.ts'],
+    server: {
+      deps: {
+        // Transform it so the cloudflare:workers alias below applies.
+        inline: ['@cloudflare/workers-oauth-provider'],
+      },
+    },
+    alias: {
+      // workers-oauth-provider imports it; tests run on Node.
+      'cloudflare:workers': fileURLToPath(
+        new URL('./packages/server/test-shims/cloudflare-workers.ts', import.meta.url),
+      ),
+    },
   },
 });

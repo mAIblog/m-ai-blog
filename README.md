@@ -46,6 +46,34 @@ pnpm build
 pnpm --filter @m-ai-blog/web start   # wrangler dev (http://localhost:8787)
 ```
 
+## AI エージェント (MCP) をつなぐ
+
+`/mcp` は MCP サーバー (Streamable HTTP、ステートレス) です。認可は OAuth 2.1 (動的クライアント登録 + PKCE) で、
+ブラウザでログインして同意画面 (`/dashboard/agents/consent`) から許可する操作と対象ブログを選びます。
+接続の一覧と解除はダッシュボードの「接続中のエージェント」(`/dashboard/agents`) にあります。
+
+Claude Code から (ローカル):
+
+```sh
+claude mcp add --transport http m-ai-blog http://localhost:3000/mcp
+# Claude Code で /mcp → m-ai-blog → Authenticate。ブラウザで同意すると接続されます
+```
+
+- スコープ: `posts:read` (必須) / `drafts:write` / `assets:write` / `review:request` / `posts:publish`。
+  `posts:publish` は同意画面で既定オフです。さらにブログ設定の「エージェント公開ポリシー」(既定オフ、1 日の上限、許可トピック、猶予時間) を満たしたときだけ、承認なしで公開を**予約**できます。
+- 承認 (approve) と修正提案の採用・却下は Web のセッションからしかできません。
+- OAuth のクライアント・グラント・トークンは KV の `OAUTH_KV` に保存されます。
+- 発行者 (issuer) と MCP のリソース URL は `BETTER_AUTH_URL` (未設定ならリクエストのオリジン) から決まります。
+  ビルド結果を `wrangler dev` で試すときは `BETTER_AUTH_URL` と同じポートで起動してください:
+  `pnpm --filter @m-ai-blog/web start -- --port 3000`。
+- `/preview/:token` は未公開リビジョンの署名付き一時 URL です (ログイン不要、noindex)。署名鍵は `PREVIEW_SECRET`、未設定なら `BETTER_AUTH_SECRET` を使います。
+
+実際の MCP クライアントで一通り確かめるスモークテスト (起動中のローカル worker に対して実行。サインアップできる状態の DB が必要です):
+
+```sh
+node packages/server/scripts/mcp-smoke.ts http://localhost:3000
+```
+
 ## DB スキーマを変えたとき
 
 ```sh
@@ -57,6 +85,8 @@ pnpm db:migrate:local   # wrangler d1 migrations apply DB --local
 
 ## メモ
 
-- `wrangler.jsonc` の D1 / KV の ID はローカル用のプレースホルダです。デプロイ前に実際の ID に置き換えてください。
+- `wrangler.jsonc` の D1 / KV (`KV`, `OAUTH_KV`) の ID はローカル用のプレースホルダです。デプロイ前に実際の ID に置き換えてください。
 - `@cloudflare/vite-plugin` は v1 系 (1.72.x) に固定しています。v2 は `cloudflare.config.ts` と `cf` CLI 前提で、Waku 1.0.0-rc.6 の Cloudflare アダプタ (wrangler 設定を前提にした build) と組み合わせられないためです。
 - `waku` と `react` はバージョンを完全に固定しています (design.md §1.1)。
+- `agents` は pnpm の `minimumReleaseAge` を満たす 0.36.0 に固定しています。`@modelcontextprotocol/server` / `client` はその peer に合わせて 2.4.0 です。
+- `@cloudflare/workers-oauth-provider` と `agents/mcp/server` はトップレベルで `cloudflare:workers` を読むため、サーバー側では動的 import しています (Waku の SSG が Node で動くため)。テストでは `packages/server/test-shims/cloudflare-workers.ts` に差し替えています。

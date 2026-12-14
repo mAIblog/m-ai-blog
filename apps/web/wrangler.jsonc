@@ -30,6 +30,11 @@
       "binding": "KV",
       "id": "00000000000000000000000000000000",
     },
+    {
+      // workers-oauth-provider: agent (MCP) clients, grants and tokens
+      "binding": "OAUTH_KV",
+      "id": "00000000000000000000000000000001",
+    },
   ],
   "queues": {
     "producers": [{ "binding": "JOBS", "queue": "m-ai-blog-jobs" }],

@@ -89,6 +89,8 @@ export const suggestions = sqliteTable(
       .references(() => revisions.id, { onDelete: 'cascade' }),
     rangeStart: integer().notNull(),
     rangeEnd: integer().notNull(),
+    // text of the range when suggested; lets a suggestion follow a moved head
+    originalText: text(),
     replacement: text().notNull(),
     comment: text(),
     status: text({ enum: ['open', 'accepted', 'rejected'] })
@@ -99,6 +101,9 @@ export const suggestions = sqliteTable(
     agentClientId: text(),
     resolvedByUserId: text().references(() => users.id, { onDelete: 'set null' }),
     resolvedAt: timestampMs(),
+    appliedRevisionId: text().references((): AnySQLiteColumn => revisions.id, {
+      onDelete: 'set null',
+    }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -121,6 +126,8 @@ export const approvals = sqliteTable(
     approvedBy: text()
       .notNull()
       .references(() => users.id),
+    // set when an agent published under the blog's auto-publish policy
+    agentClientId: text(),
     approvedAt: createdAt(),
     invalidatedAt: timestampMs(),
   },

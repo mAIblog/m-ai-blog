@@ -175,7 +175,10 @@ export class RevisionService {
       if (display.showAiInvolvement) {
         const previousNumber = published[index - 1]?.number ?? 0;
         version.aiInvolved = revisions.some(
-          (r) => r.number > previousNumber && r.number <= rev.number && r.authorKind === 'agent',
+          (r) =>
+            r.number > previousNumber &&
+            r.number <= rev.number &&
+            (r.authorKind === 'agent' || r.agentClientId !== null),
         );
       }
       return version;

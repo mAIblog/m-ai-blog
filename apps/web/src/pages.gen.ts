@@ -4,6 +4,20 @@
 import type { PathsForPages, GetConfigResponse, SearchCodecsForPages } from 'waku/router';
 
 // prettier-ignore
+import type { getConfig as File_HandleSlugDiffRange_getConfig } from './pages/@[handle]/[slug]/diff/[range]';
+// prettier-ignore
+import type { getConfig as File_HandleSlugIndex_getConfig } from './pages/@[handle]/[slug]/index';
+// prettier-ignore
+import type { getConfig as File_HandleSlugRevisions_getConfig } from './pages/@[handle]/[slug]/revisions';
+// prettier-ignore
+import type { getConfig as File_HandleIndex_getConfig } from './pages/@[handle]/index';
+// prettier-ignore
+import type { getConfig as File_AdminSite_getConfig } from './pages/admin/site';
+// prettier-ignore
+import type { getConfig as File_DashboardAgentsConsent_getConfig } from './pages/dashboard/agents/consent';
+// prettier-ignore
+import type { getConfig as File_DashboardAgentsIndex_getConfig } from './pages/dashboard/agents/index';
+// prettier-ignore
 import type { getConfig as File_DashboardBlogsBlogId_getConfig } from './pages/dashboard/blogs/[blogId]';
 // prettier-ignore
 import type { getConfig as File_DashboardIndex_getConfig } from './pages/dashboard/index';
@@ -18,6 +32,8 @@ import type { getConfig as File_Index_getConfig } from './pages/index';
 // prettier-ignore
 import type { getConfig as File_Login_getConfig } from './pages/login';
 // prettier-ignore
+import type { getConfig as File_PreviewToken_getConfig } from './pages/preview/[token]';
+// prettier-ignore
 import type { getConfig as File_Signup_getConfig } from './pages/signup';
 // prettier-ignore
 import type { getConfig as File_Layout_getConfig } from './pages/_layout';
@@ -26,6 +42,13 @@ import type { getConfig as File_DashboardLayout_getConfig } from './pages/dashbo
 
 // prettier-ignore
 type Page =
+| ({ path: '/@[handle]/[slug]/diff/[range]' } & GetConfigResponse<typeof File_HandleSlugDiffRange_getConfig>)
+| ({ path: '/@[handle]/[slug]' } & GetConfigResponse<typeof File_HandleSlugIndex_getConfig>)
+| ({ path: '/@[handle]/[slug]/revisions' } & GetConfigResponse<typeof File_HandleSlugRevisions_getConfig>)
+| ({ path: '/@[handle]' } & GetConfigResponse<typeof File_HandleIndex_getConfig>)
+| ({ path: '/admin/site' } & GetConfigResponse<typeof File_AdminSite_getConfig>)
+| ({ path: '/dashboard/agents/consent' } & GetConfigResponse<typeof File_DashboardAgentsConsent_getConfig>)
+| ({ path: '/dashboard/agents' } & GetConfigResponse<typeof File_DashboardAgentsIndex_getConfig>)
 | ({ path: '/dashboard/blogs/[blogId]' } & GetConfigResponse<typeof File_DashboardBlogsBlogId_getConfig>)
 | ({ path: '/dashboard' } & GetConfigResponse<typeof File_DashboardIndex_getConfig>)
 | ({ path: '/dashboard/posts/[id]' } & GetConfigResponse<typeof File_DashboardPostsIdIndex_getConfig>)
@@ -33,6 +56,7 @@ type Page =
 | ({ path: '/dashboard/posts/[id]/revisions' } & GetConfigResponse<typeof File_DashboardPostsIdRevisions_getConfig>)
 | ({ path: '/' } & GetConfigResponse<typeof File_Index_getConfig>)
 | ({ path: '/login' } & GetConfigResponse<typeof File_Login_getConfig>)
+| ({ path: '/preview/[token]' } & GetConfigResponse<typeof File_PreviewToken_getConfig>)
 | ({ path: '/signup' } & GetConfigResponse<typeof File_Signup_getConfig>);
 
 // prettier-ignore

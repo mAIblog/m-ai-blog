@@ -13,6 +13,7 @@ import {
   publicPostPath,
 } from './format.ts';
 import { useNow, useResource } from './hooks.ts';
+import { AgentPolicyForm } from './agent-policy-form.tsx';
 import { RevisionDisplayForm } from './revision-display-form.tsx';
 import type { MyBlogJson, PostStatus, PostSummaryJson, PostWithRevisionJson } from './types.ts';
 import { ErrorText, StatusBadge } from './ui.tsx';
@@ -202,6 +203,13 @@ export function BlogDashboard({ blogId }: { blogId: string }) {
             公開ページに更新日・更新履歴・差分をどこまで出すかを決めます。記事ごとに上書きできます。
           </p>
           <RevisionDisplayForm target={{ kind: 'blog', blogId }} canEdit={canManage} />
+        </section>
+        <section className="dash-panel">
+          <h2>エージェント公開ポリシー</h2>
+          <p className="dash-muted dash-small">
+            AI エージェントが人間の承認なしに公開予約できる条件です。既定ではオフです。
+          </p>
+          <AgentPolicyForm blogId={blogId} />
         </section>
         {entry.actor.kind === 'org' && canManage && (
           <section className="dash-panel">

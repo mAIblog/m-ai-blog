@@ -1,0 +1,69 @@
+import { DomainError } from '../errors.ts';
+import type { Principal } from '../principal.ts';
+import type { Services } from '../services/index.ts';
+import type { AgentGrantProps, AgentScope } from './scopes.ts';
+
+/** MCP tool annotations (hints for clients; never trusted for authorization). */
+export interface AgentToolAnnotations {
+  title?: string;
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
+  idempotentHint?: boolean;
+  openWorldHint?: boolean;
+}
+
+export interface AgentToolContext {
+  principal: Extract<Principal, { via: 'agent' }>;
+  grant: AgentGrantProps;
+  services: Services;
+  /** Public origin of this instance (for absolute URLs). */
+  origin: string;
+  /** Throws unless the token was granted access to the blog. */
+  assertBlog(blogId: string): void;
+}
+
+/**
+ * A tool exposed over MCP. `inputSchema` must be a Standard Schema with JSON Schema support
+ * (a zod v4 object); the MCP layer validates arguments before `handler` runs. The handler's
+ * return value is serialized as JSON.
+ */
+export interface AgentToolDefinition<Input = never> {
+  name: string;
+  title?: string;
+  description: string;
+  requiredScope: AgentScope;
+  annotations?: AgentToolAnnotations;
+  inputSchema: unknown;
+  /** Set when the result echoes user- or third-party-authored text. */
+  returnsUntrustedContent?: boolean;
+  handler(input: Input, ctx: AgentToolContext): Promise<unknown>;
+}
+
+// oxlint-disable-next-line typescript/no-explicit-any
+export type AnyAgentTool = AgentToolDefinition<any>;
+
+const TOOL_NAME = /^[a-z][a-z0-9_]{1,63}$/;
+
+/** Registry plugins use to add MCP tools (design §6 `mcp:registerTools`). */
+export class AgentToolRegistry {
+  readonly #tools = new Map<string, AnyAgentTool>();
+
+  register<Input>(tool: AgentToolDefinition<Input>): this {
+    if (!TOOL_NAME.test(tool.name)) {
+      throw new DomainError('validation', `invalid tool name: ${tool.name}`);
+    }
+    if (this.#tools.has(tool.name)) {
+      throw new DomainError('conflict', `tool already registered: ${tool.name}`);
+    }
+    this.#tools.set(tool.name, tool as AnyAgentTool);
+    return this;
+  }
+
+  list(): AnyAgentTool[] {
+    return [...this.#tools.values()];
+  }
+
+  get(name: string): AnyAgentTool | undefined {
+    return this.#tools.get(name);
+  }
+}

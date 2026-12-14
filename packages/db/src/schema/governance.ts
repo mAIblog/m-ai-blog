@@ -55,6 +55,8 @@ export const agentPolicies = sqliteTable('agent_policies', {
     .primaryKey()
     .references(() => blogs.id, { onDelete: 'cascade' }),
   autoPublishEnabled: boolean().notNull().default(false),
+  dailyLimit: integer().notNull().default(3),
+  allowedTopics: text({ mode: 'json' }).$type<string[]>(),
   allowedClientIds: text({ mode: 'json' }).$type<string[]>(),
   graceMinutes: integer().notNull().default(10),
   updatedByUserId: text().references(() => users.id, { onDelete: 'set null' }),

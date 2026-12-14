@@ -1,8 +1,22 @@
-import { and, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import {
   DomainError,
   type ActorRecord,
+  type AgentPolicyRecord,
   type AssetRecord,
   type BlogRecord,
   type InstanceSettingsRecord,
@@ -19,6 +33,7 @@ export type AnyDatabase = BaseSQLiteDatabase<'async', any, typeof schema>;
 
 const {
   actors,
+  agentPolicies,
   approvals,
   assets,
   auditLog,
@@ -28,9 +43,39 @@ const {
   orgs,
   posts,
   revisions,
+  suggestions,
   uploadTokens,
   users,
 } = schema;
+
+const suggestionColumns = {
+  id: suggestions.id,
+  blogId: suggestions.blogId,
+  revisionId: suggestions.revisionId,
+  rangeStart: suggestions.rangeStart,
+  rangeEnd: suggestions.rangeEnd,
+  originalText: suggestions.originalText,
+  replacement: suggestions.replacement,
+  comment: suggestions.comment,
+  status: suggestions.status,
+  authorKind: suggestions.authorKind,
+  authorUserId: suggestions.authorUserId,
+  agentClientId: suggestions.agentClientId,
+  resolvedByUserId: suggestions.resolvedByUserId,
+  resolvedAt: suggestions.resolvedAt,
+  appliedRevisionId: suggestions.appliedRevisionId,
+  createdAt: suggestions.createdAt,
+};
+
+const toAgentPolicy = (row: typeof agentPolicies.$inferSelect): AgentPolicyRecord => ({
+  blogId: row.blogId,
+  autoPublishEnabled: row.autoPublishEnabled,
+  dailyLimit: row.dailyLimit,
+  allowedTopics: row.allowedTopics ?? null,
+  allowedClientIds: row.allowedClientIds ?? null,
+  graceMinutes: row.graceMinutes,
+  updatedAt: row.updatedAt,
+});
 
 const actorColumns = {
   id: actors.id,
@@ -442,6 +487,75 @@ export function createRepository(db: AnyDatabase): Repository {
         revisionHash: entry.revisionHash ?? null,
         metadata: entry.metadata ?? null,
       });
+    },
+
+    async countAudit(query) {
+      const rows = await db
+        .select({ n: count() })
+        .from(auditLog)
+        .where(
+          and(
+            eq(auditLog.blogId, query.blogId),
+            eq(auditLog.action, query.action),
+            gte(auditLog.createdAt, query.since),
+          ),
+        );
+      return rows[0]?.n ?? 0;
+    },
+
+    async insertSuggestions(input) {
+      if (input.length === 0) return [];
+      return db.insert(suggestions).values(input).returning(suggestionColumns);
+    },
+
+    async getSuggestion(id) {
+      return first(
+        await db.select(suggestionColumns).from(suggestions).where(eq(suggestions.id, id)).limit(1),
+      );
+    },
+
+    async listSuggestions(postId, status) {
+      const conditions: SQL[] = [eq(revisions.postId, postId)];
+      if (status) conditions.push(eq(suggestions.status, status));
+      return db
+        .select(suggestionColumns)
+        .from(suggestions)
+        .innerJoin(revisions, eq(revisions.id, suggestions.revisionId))
+        .where(and(...conditions))
+        .orderBy(asc(suggestions.createdAt), asc(suggestions.rangeStart));
+    },
+
+    async resolveSuggestion(id, patch) {
+      const rows = await db
+        .update(suggestions)
+        .set({
+          status: patch.status,
+          resolvedByUserId: patch.resolvedByUserId,
+          resolvedAt: patch.resolvedAt,
+          appliedRevisionId: patch.appliedRevisionId ?? null,
+        })
+        .where(and(eq(suggestions.id, id), eq(suggestions.status, 'open')))
+        .returning(suggestionColumns);
+      return first(rows);
+    },
+
+    async getAgentPolicy(blogId) {
+      const row = first(
+        await db.select().from(agentPolicies).where(eq(agentPolicies.blogId, blogId)).limit(1),
+      );
+      return row ? toAgentPolicy(row) : null;
+    },
+
+    async upsertAgentPolicy(blogId, patch) {
+      const rows = await db
+        .insert(agentPolicies)
+        .values({ blogId, ...patch })
+        .onConflictDoUpdate({
+          target: agentPolicies.blogId,
+          set: { ...patch, updatedAt: new Date() },
+        })
+        .returning();
+      return toAgentPolicy(must(first(rows), 'agent policy'));
     },
   };
 }

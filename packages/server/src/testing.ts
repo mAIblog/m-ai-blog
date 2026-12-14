@@ -14,7 +14,8 @@ import {
 } from '@m-ai-blog/core';
 import { createRepository } from '@m-ai-blog/db';
 import { createTestDatabase, insertTestUser, type TestDatabase } from '@m-ai-blog/db/testing';
-import { createApp } from './app.ts';
+import { createApp, createServer } from './app.ts';
+import type { PrincipalResolver } from './middleware/principal.ts';
 import type { ServerEnv } from './env.ts';
 
 // Test doubles shared by service and API tests.
@@ -76,6 +77,89 @@ export class MemoryJobQueue implements JobQueue {
     for (const message of messages) this.sent.push({ message });
   }
 }
+
+interface KvEntry {
+  value: string;
+  expiresAt: number | null;
+  metadata: unknown;
+}
+
+/** In-memory KVNamespace subset used by workers-oauth-provider and the consent store. */
+export class MemoryKV {
+  readonly entries = new Map<string, KvEntry>();
+
+  #live(key: string): KvEntry | null {
+    const entry = this.entries.get(key);
+    if (!entry) return null;
+    if (entry.expiresAt !== null && entry.expiresAt <= Date.now()) {
+      this.entries.delete(key);
+      return null;
+    }
+    return entry;
+  }
+
+  async get(key: string, options?: 'text' | 'json' | { type?: 'text' | 'json' }) {
+    const entry = this.#live(key);
+    if (!entry) return null;
+    const type = typeof options === 'string' ? options : options?.type;
+    return type === 'json' ? JSON.parse(entry.value) : entry.value;
+  }
+
+  async getWithMetadata(key: string, options?: 'text' | 'json' | { type?: 'text' | 'json' }) {
+    const entry = this.#live(key);
+    return {
+      value: entry ? await this.get(key, options) : null,
+      metadata: entry?.metadata ?? null,
+    };
+  }
+
+  async put(
+    key: string,
+    value: string,
+    options: { expirationTtl?: number; expiration?: number; metadata?: unknown } = {},
+  ) {
+    const expiresAt = options.expirationTtl
+      ? Date.now() + options.expirationTtl * 1000
+      : options.expiration
+        ? options.expiration * 1000
+        : null;
+    this.entries.set(key, { value, expiresAt, metadata: options.metadata ?? null });
+  }
+
+  async delete(key: string) {
+    this.entries.delete(key);
+  }
+
+  async list(options: { prefix?: string; limit?: number; cursor?: string | null } = {}) {
+    const names = [...this.entries.keys()]
+      .filter((k) => k.startsWith(options.prefix ?? '') && this.#live(k))
+      .toSorted();
+    const start = options.cursor ? Number(options.cursor) : 0;
+    const limit = options.limit ?? 1000;
+    const page = names.slice(start, start + limit);
+    const done = start + limit >= names.length;
+    return {
+      keys: page.map((name) => {
+        const entry = this.entries.get(name);
+        return {
+          name,
+          metadata: entry?.metadata ?? undefined,
+          ...(entry?.expiresAt && { expiration: Math.floor(entry.expiresAt / 1000) }),
+        };
+      }),
+      list_complete: done,
+      ...(done ? {} : { cursor: String(start + limit) }),
+      cacheStatus: null,
+    };
+  }
+}
+
+export const fakeExecutionContext = (): ExecutionContext =>
+  ({
+    waitUntil: () => undefined,
+    passThroughOnException: () => undefined,
+    props: {},
+  }) as unknown as ExecutionContext;
 
 export class FakeClock implements Clock {
   current: Date;
@@ -140,16 +224,46 @@ export function createHarness(config: Partial<ServiceConfig> = {}): Harness {
   };
 }
 
+const headerPrincipal: PrincipalResolver = async (c) => {
+  const userId = c.req.header('x-test-user');
+  if (!userId) return null;
+  const agent = c.req.header('x-test-agent');
+  return agent ? agentPrincipal(userId, agent) : sessionPrincipal(userId);
+};
+
+/**
+ * Full server entry (workers-oauth-provider + Hono) on the harness, with in-memory OAuth KV.
+ * Requests carry the signed-in user in x-test-user like createTestApp.
+ */
+export function createTestServer(harness: Harness, origin = 'http://localhost:3000') {
+  const kv = new MemoryKV();
+  const server = createServer({
+    services: () => harness.services,
+    resolvePrincipal: headerPrincipal,
+  });
+  const env = { OAUTH_KV: kv, BETTER_AUTH_URL: origin } as unknown as ServerEnv;
+  const handle = (request: Request) => {
+    // workerd always sets Host; Node's Request does not.
+    const headers = new Headers(request.headers);
+    if (!headers.has('host')) headers.set('host', new URL(request.url).host);
+    return server.fetch(new Request(request, { headers }), env, fakeExecutionContext());
+  };
+  return {
+    kv,
+    env,
+    origin,
+    handle,
+    /** fetch-compatible, for MCP clients. */
+    fetch: (input: string | URL | Request, init?: RequestInit) =>
+      handle(input instanceof Request ? input : new Request(input, init)),
+  };
+}
+
 /** Hono app wired to the harness. Principal comes from x-test-user / x-test-agent headers. */
 export function createTestApp(harness: Harness) {
   const app = createApp({
     services: () => harness.services,
-    resolvePrincipal: async (c) => {
-      const userId = c.req.header('x-test-user');
-      if (!userId) return null;
-      const agent = c.req.header('x-test-agent');
-      return agent ? agentPrincipal(userId, agent) : sessionPrincipal(userId);
-    },
+    resolvePrincipal: headerPrincipal,
   });
   const env = {} as ServerEnv;
   return {

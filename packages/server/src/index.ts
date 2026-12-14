@@ -1,5 +1,6 @@
 export {
   createApp,
+  createServer,
   isServerPath,
   SERVER_PATH_PREFIXES,
   type AppOptions,
@@ -8,6 +9,15 @@ export {
 export { getAuth, type Auth, type AuthSession } from './auth.ts';
 export type { ServerEnv } from './env.ts';
 export { handleQueue } from './queue.ts';
+export { agentTools, buildMcpServer, UNTRUSTED_NOTICE } from './mcp/server.ts';
+export { BUILTIN_TOOLS } from './mcp/tools.ts';
+export {
+  AUTHORIZE_PATH,
+  CONSENT_PAGE_PATH,
+  MCP_PATH,
+  REGISTER_PATH,
+  TOKEN_PATH,
+} from './oauth/provider.ts';
 export {
   createMarkdownRenderer,
   plainTextRenderer,

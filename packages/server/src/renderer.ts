@@ -25,7 +25,7 @@ export function createMarkdownRenderer(options: MarkdownRendererOptions = {}): R
         internalOrigins: options.internalOrigins ?? [],
         excerptLength: EXCERPT_LENGTH,
       });
-      return { html: result.html, excerpt: result.excerpt };
+      return { html: result.html, excerpt: result.excerpt, warnings: result.warnings };
     },
   };
 }

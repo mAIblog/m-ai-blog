@@ -113,5 +113,7 @@ export interface EditGrant {
 export interface AgentPolicy {
   blogId: Id;
   autoPublishEnabled: boolean;
+  dailyLimit: number;
+  allowedTopics: string[] | null;
   graceMinutes: number;
 }

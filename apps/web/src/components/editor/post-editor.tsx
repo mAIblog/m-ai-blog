@@ -24,9 +24,11 @@ import {
 } from './markdown-actions.ts';
 import { APPROVER_ROLES, usePostData, type PostData } from './post-data.ts';
 import { PostNav } from './post-nav.tsx';
+import { PreviewLinkButton } from './preview-link.tsx';
+import { SuggestionsPanel, type AcceptedSuggestion } from './suggestions-panel.tsx';
 import { RevisionDisplayForm } from './revision-display-form.tsx';
-import type { AssetJson, PostJson, PostWithRevisionJson } from './types.ts';
-import { Dialog, ErrorText } from './ui.tsx';
+import type { AssetJson, PostJson, PostWithRevisionJson, RevisionJson } from './types.ts';
+import { AuthorKindBadge, Dialog, ErrorText } from './ui.tsx';
 
 const AUTOSAVE_DELAY_MS = 1500;
 const RETRY_DELAY_MS = 5000;
@@ -77,6 +79,12 @@ function EditorForm({ initial }: { initial: PostData }) {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(0);
   const [dragging, setDragging] = useState(false);
+  // The loaded revision when an agent wrote it or it applied an agent suggestion.
+  const [aiRevision, setAiRevision] = useState<RevisionJson | null>(() =>
+    initial.revision.authorKind === 'agent' || initial.revision.agentClientId
+      ? initial.revision
+      : null,
+  );
 
   const baseRef = useRef(initial.revision.id);
   const restRef = useRef(readFrontmatter(initial.revision.frontmatterJson).rest);
@@ -127,6 +135,7 @@ function EditorForm({ initial }: { initial: PostData }) {
       baseRef.current = result.revision.id;
       setPost(result.post);
       if (payload.slug !== undefined) setSlugMessage(null);
+      if (result.created) setAiRevision(null);
       dispatch({ type: 'save_success', at: new Date() });
     } catch (e) {
       if (isApiError(e) && e.status === 409 && e.reason === 'stale_base') {
@@ -270,6 +279,15 @@ function EditorForm({ initial }: { initial: PostData }) {
     dispatch({ type: 'reset', at: new Date(conflict.revision.createdAt) });
   };
 
+  const loadAccepted = (result: AcceptedSuggestion) => {
+    baseRef.current = result.revision.id;
+    restRef.current = readFrontmatter(result.revision.frontmatterJson).rest;
+    setPost(result.post);
+    setFields(fieldsOf(result.revision, result.post));
+    setAiRevision(result.revision);
+    dispatch({ type: 'reset', at: new Date(result.revision.createdAt) });
+  };
+
   const resolveWithMine = () => {
     if (!conflict) return;
     baseRef.current = conflict.revision.id;
@@ -370,6 +388,16 @@ function EditorForm({ initial }: { initial: PostData }) {
         </div>
       </div>
       <ErrorText error={uploadError} />
+      {aiRevision && (
+        <p className="dash-notice dash-small">
+          <AuthorKindBadge kind="agent" clientId={aiRevision.agentClientId} /> 表示中の版 (r
+          {aiRevision.number}) は
+          {aiRevision.authorKind === 'agent'
+            ? ' AI エージェントが書きました。'
+            : ' AI エージェントの提案を採用して作られました。'}
+          公開ページでは AI 関与として表示されます (ブログの設定による)。
+        </p>
+      )}
 
       <div className="editor-split" data-view={view}>
         <div
@@ -430,6 +458,21 @@ function EditorForm({ initial }: { initial: PostData }) {
           {view !== 'edit' && <MarkdownPreview source={fields.body} />}
         </div>
       </div>
+
+      <SuggestionsPanel
+        postId={post.id}
+        body={fields.body}
+        dirty={save.editVersion > save.savedVersion || save.status === 'saving'}
+        onAccepted={loadAccepted}
+      />
+
+      <details className="dash-panel">
+        <summary>共有用プレビュー</summary>
+        <p className="dash-muted dash-small">
+          ログインしていない人にも、保存済みの最新版を期限付きで見せられます。
+        </p>
+        <PreviewLinkButton postId={post.id} disabled={save.editVersion > save.savedVersion} />
+      </details>
 
       <details className="dash-panel">
         <summary>この記事の設定</summary>

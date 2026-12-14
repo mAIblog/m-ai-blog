@@ -12,7 +12,7 @@ describe('server app', () => {
   });
 
   it('returns 501 for not-yet-implemented prefixes', async () => {
-    const res = await createApp().request('/mcp', { method: 'POST' }, env);
+    const res = await createApp().request('/inbox', { method: 'POST' }, env);
     expect(res.status).toBe(501);
   });
 });

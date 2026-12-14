@@ -1,0 +1,316 @@
+import { DomainError, sessionPrincipal, type Principal } from '@m-ai-blog/core';
+import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
+import { createHarness, createTestApp, type Harness } from './testing.ts';
+
+let h: Harness;
+let alice: Principal;
+let blogId: string;
+
+beforeEach(async () => {
+  h = createHarness({ previewSecret: 'secret-for-tests', publishMode: 'immediate' });
+  alice = h.addUser('alice');
+  blogId = (
+    await h.services.blogs.createUserBlog(alice, { handle: 'alice', displayName: 'A', title: 'A' })
+  ).blog.id;
+});
+
+afterEach(() => h.database.close());
+
+const expectDomainError = async (promise: Promise<unknown>, code: string, reason?: string) => {
+  const error = await promise.then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(DomainError);
+  expect((error as DomainError).code).toBe(code);
+  if (reason) expect((error as DomainError).details?.reason).toBe(reason);
+  return error as DomainError;
+};
+
+const draft = (principal: Principal, body = 'The quick brown fox.\n', topics = ['cloudflare']) =>
+  h.services.posts.createDraft(principal, {
+    blogId,
+    title: 'Post',
+    bodyMd: body,
+    frontmatter: { topics },
+  });
+
+describe('agent publish policy', () => {
+  const agent = () => h.agent('alice', 'claude');
+
+  it('is closed by default and to web sessions', async () => {
+    const { post, revision } = await draft(agent());
+    await expectDomainError(
+      h.services.posts.agentPublish(agent(), post.id, { revisionId: revision.id }),
+      'forbidden',
+      'agent_policy',
+    );
+    await expectDomainError(
+      h.services.posts.agentPublish(alice, post.id, { revisionId: revision.id }),
+      'forbidden',
+      'agent_only',
+    );
+    // Agents can never use the human approve path.
+    await h.services.posts.requestReview(agent(), post.id, { revisionId: revision.id });
+    await expectDomainError(
+      h.services.posts.approve(agent(), post.id, { revisionId: revision.id }),
+      'forbidden',
+      'session_required',
+    );
+  });
+
+  it('schedules after the grace period (even in immediate mode) and counts the daily limit', async () => {
+    await h.services.agentPolicies.update(alice, blogId, {
+      autoPublishEnabled: true,
+      dailyLimit: 1,
+      graceMinutes: 15,
+    });
+    const first = await draft(agent());
+    const result = await h.services.posts.agentPublish(agent(), first.post.id, {
+      revisionId: first.revision.id,
+      changeNote: 'by agent',
+    });
+    expect(result.post.status).toBe('scheduled');
+    expect(result.approval.agentClientId).toBe('claude');
+    expect(result.dispatch).toBe('queue');
+    expect(h.jobs.sent[0]?.delaySeconds).toBe(15 * 60);
+
+    // A human can still cancel during the grace period.
+    await h.services.posts.cancelSchedule(alice, first.post.id);
+    const second = await draft(agent());
+    await expectDomainError(
+      h.services.posts.agentPublish(agent(), second.post.id, { revisionId: second.revision.id }),
+      'forbidden',
+      'agent_policy',
+    );
+    h.clock.advanceMinutes(24 * 60 + 1);
+    const later = await h.services.posts.agentPublish(agent(), second.post.id, {
+      revisionId: second.revision.id,
+    });
+    expect(later.post.status).toBe('scheduled');
+    h.clock.advanceMinutes(15);
+    const published = await h.services.posts.executePublish({
+      postId: second.post.id,
+      revisionId: second.revision.id,
+    });
+    expect(published.status).toBe('published');
+    const audit = h.database.sqlite
+      .prepare("SELECT agent_client_id FROM audit_log WHERE action = 'post.publish'")
+      .all();
+    expect(audit).toEqual([{ agent_client_id: 'claude' }]);
+  });
+
+  it('restricts topics and needs an approver behind the token', async () => {
+    await h.services.agentPolicies.update(alice, blogId, {
+      autoPublishEnabled: true,
+      allowedTopics: ['Cloudflare'],
+    });
+    const off = await draft(agent(), 'x', ['php']);
+    const error = await expectDomainError(
+      h.services.posts.agentPublish(agent(), off.post.id, { revisionId: off.revision.id }),
+      'forbidden',
+      'agent_policy',
+    );
+    expect(error.details?.rule).toBe('topics');
+
+    // An org author cannot approve, so an agent acting for them cannot publish either.
+    const org = await h.services.blogs.createOrgBlog(alice, {
+      handle: 'org',
+      displayName: 'O',
+      title: 'O',
+    });
+    h.addUser('bob');
+    await h.services.blogs.addOrgMember(alice, org.blog.id, { userId: 'bob', role: 'author' });
+    await h.services.agentPolicies.update(alice, org.blog.id, { autoPublishEnabled: true });
+    const bobAgent = h.agent('bob', 'claude');
+    const bobs = await h.services.posts.createDraft(bobAgent, {
+      blogId: org.blog.id,
+      title: 't',
+      bodyMd: 'b',
+    });
+    await expectDomainError(
+      h.services.posts.agentPublish(bobAgent, bobs.post.id, { revisionId: bobs.revision.id }),
+      'forbidden',
+      'approve_capability_required',
+    );
+  });
+
+  it('only lets blog managers change the policy from a web session', async () => {
+    await expectDomainError(
+      h.services.agentPolicies.update(agent(), blogId, { autoPublishEnabled: true }),
+      'forbidden',
+      'session_required',
+    );
+    const view = await h.services.agentPolicies.get(agent(), blogId);
+    expect(view).toMatchObject({ autoPublishEnabled: false, dailyLimit: 3, canEdit: false });
+  });
+});
+
+describe('suggestions', () => {
+  it('accepts an agent suggestion as a new human revision marked AI-assisted', async () => {
+    const { post, revision } = await draft(alice);
+    const [s] = await h.services.suggestions.create(h.agent('alice', 'claude'), revision.id, [
+      { originalText: 'quick', replacement: 'slow', comment: 'tone' },
+    ]);
+    expect(s).toMatchObject({ rangeStart: 4, rangeEnd: 9, status: 'open', authorKind: 'agent' });
+
+    await expectDomainError(
+      h.services.suggestions.accept(h.agent('alice', 'claude'), s?.id ?? ''),
+      'forbidden',
+      'session_required',
+    );
+    const result = await h.services.suggestions.accept(alice, s?.id ?? '');
+    expect(result.revision).toMatchObject({
+      bodyMd: 'The slow brown fox.\n',
+      authorKind: 'human',
+      agentClientId: 'claude',
+      number: 2,
+    });
+    expect(result.suggestion).toMatchObject({
+      status: 'accepted',
+      appliedRevisionId: result.revision.id,
+    });
+    expect(result.post.headRevisionId).toBe(result.revision.id);
+    expect(await h.services.suggestions.list(alice, post.id, 'open')).toEqual([]);
+  });
+
+  it('re-anchors on a newer head and rejects stale or resolved ones', async () => {
+    const { post, revision } = await draft(alice);
+    const agent = h.agent('alice', 'claude');
+    const [brown, fox] = await h.services.suggestions.create(agent, revision.id, [
+      { originalText: 'brown', replacement: 'red' },
+      { originalText: 'fox', replacement: 'cat' },
+    ]);
+    await h.services.posts.updateDraft(alice, post.id, {
+      baseRevisionId: revision.id,
+      bodyMd: 'Intro. The quick brown dog.\n',
+    });
+    const moved = await h.services.suggestions.accept(alice, brown?.id ?? '');
+    expect(moved.revision.bodyMd).toBe('Intro. The quick red dog.\n');
+    await expectDomainError(
+      h.services.suggestions.accept(alice, fox?.id ?? ''),
+      'conflict',
+      'suggestion_stale',
+    );
+    await h.services.suggestions.reject(alice, fox?.id ?? '');
+    await expectDomainError(h.services.suggestions.reject(alice, fox?.id ?? ''), 'invalid_state');
+  });
+
+  it('validates ranges', async () => {
+    const { revision } = await draft(alice);
+    await expectDomainError(
+      h.services.suggestions.create(alice, revision.id, [
+        { rangeStart: 5, rangeEnd: 999, replacement: 'x' },
+      ]),
+      'validation',
+    );
+  });
+
+  it('is exposed over the HTTP API', async () => {
+    const { post, revision } = await draft(alice);
+    const { request } = createTestApp(h);
+    const created = await request(`/api/posts/${post.id}/suggestions`, {
+      method: 'POST',
+      user: 'alice',
+      body: JSON.stringify({
+        revisionId: revision.id,
+        suggestions: [{ rangeStart: 0, rangeEnd: 3, replacement: 'A' }],
+      }),
+    });
+    expect(created.status).toBe(201);
+    const { suggestions } = (await created.json()) as { suggestions: Array<{ id: string }> };
+    const list = await request(`/api/posts/${post.id}/suggestions?status=open`, { user: 'alice' });
+    expect(((await list.json()) as { suggestions: unknown[] }).suggestions).toHaveLength(1);
+    const agentAccept = await request(`/api/suggestions/${suggestions[0]?.id}/accept`, {
+      method: 'POST',
+      user: 'alice',
+      agent: 'claude',
+    });
+    expect(agentAccept.status).toBe(403);
+    const accepted = await request(`/api/suggestions/${suggestions[0]?.id}/accept`, {
+      method: 'POST',
+      user: 'alice',
+    });
+    expect(accepted.status).toBe(200);
+    expect(((await accepted.json()) as { revision: { bodyMd: string } }).revision.bodyMd).toBe(
+      'A quick brown fox.\n',
+    );
+  });
+});
+
+describe('previews', () => {
+  it('signs expiring links to unpublished revisions', async () => {
+    const { post, revision } = await draft(alice);
+    const link = await h.services.previews.createLink(alice, post.id, { ttlSeconds: 600 });
+    expect(link.path).toBe(`/preview/${link.token}`);
+    const resolved = await h.services.previews.resolve(link.token);
+    expect(resolved.revision.id).toBe(revision.id);
+    expect(resolved.html).toContain('quick brown fox');
+
+    await expectDomainError(
+      h.services.previews.resolve(`${link.token.slice(0, -2)}xx`),
+      'not_found',
+    );
+    const forged = link.token.replace(revision.id, crypto.randomUUID());
+    await expectDomainError(h.services.previews.resolve(forged), 'not_found');
+    h.clock.advanceMinutes(11);
+    await expectDomainError(h.services.previews.resolve(link.token), 'gone');
+
+    const bob = h.addUser('bob');
+    await expectDomainError(h.services.previews.createLink(bob, post.id), 'not_found');
+  });
+
+  it('reports broken media and internal links', async () => {
+    const { revision } = await draft(
+      alice,
+      '![a](/media/blogs/none.png)\n[x](/@alice/missing)\n[y](http://example.com)\n',
+    );
+    const warnings = await h.services.previews.warnings(sessionPrincipal('alice'), revision.id);
+    expect(warnings.map((w) => w.code)).toEqual([
+      'broken-media',
+      'broken-internal-link',
+      'insecure-link',
+    ]);
+  });
+
+  it('serves preview links over the HTTP API', async () => {
+    const { post } = await draft(alice);
+    const { request } = createTestApp(h);
+    const res = await request(`/api/posts/${post.id}/preview-link`, {
+      method: 'POST',
+      user: 'alice',
+      body: '{}',
+    });
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as { url: string }).url).toMatch(/\/preview\/[0-9a-f-]+\.\d+\./);
+  });
+});
+
+describe('agent policy API', () => {
+  it('reads and updates the policy', async () => {
+    const { request } = createTestApp(h);
+    const put = await request(`/api/blogs/${blogId}/agent-policy`, {
+      method: 'PUT',
+      user: 'alice',
+      body: JSON.stringify({
+        autoPublishEnabled: true,
+        dailyLimit: 5,
+        allowedTopics: [' React ', 'react'],
+      }),
+    });
+    expect(put.status).toBe(200);
+    expect(await put.json()).toMatchObject({
+      autoPublishEnabled: true,
+      dailyLimit: 5,
+      allowedTopics: ['react'],
+      canEdit: true,
+    });
+    const asAgent = await request(`/api/blogs/${blogId}/agent-policy`, {
+      method: 'PUT',
+      user: 'alice',
+      agent: 'claude',
+      body: JSON.stringify({ dailyLimit: 50 }),
+    });
+    expect(asAgent.status).toBe(403);
+  });
+});

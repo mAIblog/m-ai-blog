@@ -1,13 +1,17 @@
 import { HookBus } from '../hooks.ts';
 import { systemClock, type BlobStore, type Clock, type JobQueue, type Renderer } from '../ports.ts';
 import type { Repository } from '../repository.ts';
+import { AgentToolRegistry } from '../agent/tools.ts';
+import { AgentPolicyService } from './agent-policy-service.ts';
 import { AssetService } from './asset-service.ts';
 import { BlogService } from './blog-service.ts';
 import { defaultServiceConfig, type ServiceConfig, type ServiceContext } from './context.ts';
 import { PostService } from './post-service.ts';
+import { PreviewService } from './preview-service.ts';
 import { PublicService } from './public-service.ts';
 import { RevisionService } from './revision-service.ts';
 import { SettingsService } from './settings-service.ts';
+import { SuggestionService } from './suggestion-service.ts';
 import { SiteService } from '../site/site-service.ts';
 import { ThemeService } from '../site/theme-service.ts';
 
@@ -19,6 +23,8 @@ export interface ServiceDeps {
   blobs?: BlobStore | null;
   jobs?: JobQueue | null;
   config?: Partial<ServiceConfig>;
+  /** Extra MCP tools (plugins); built-in tools are registered by the server. */
+  agentTools?: AgentToolRegistry;
 }
 
 export interface Services {
@@ -31,6 +37,10 @@ export interface Services {
   public: PublicService;
   site: SiteService;
   themes: ThemeService;
+  suggestions: SuggestionService;
+  agentPolicies: AgentPolicyService;
+  previews: PreviewService;
+  agentTools: AgentToolRegistry;
 }
 
 export function createServices(deps: ServiceDeps): Services {
@@ -43,24 +53,32 @@ export function createServices(deps: ServiceDeps): Services {
     jobs: deps.jobs ?? null,
     config: { ...defaultServiceConfig, ...deps.config },
   };
+  const posts = new PostService(context);
   return {
     context,
     blogs: new BlogService(context),
-    posts: new PostService(context),
+    posts,
     revisions: new RevisionService(context),
     settings: new SettingsService(context),
     assets: new AssetService(context),
     public: new PublicService(context),
     site: new SiteService(context),
     themes: new ThemeService(context),
+    suggestions: new SuggestionService(context, posts),
+    agentPolicies: new AgentPolicyService(context),
+    previews: new PreviewService(context),
+    agentTools: deps.agentTools ?? new AgentToolRegistry(),
   };
 }
 
+export * from './agent-policy-service.ts';
 export * from './asset-service.ts';
 export * from './blog-service.ts';
 export * from './context.ts';
 export * from './permissions.ts';
 export * from './post-service.ts';
+export * from './preview-service.ts';
 export * from './public-service.ts';
 export * from './revision-service.ts';
 export * from './settings-service.ts';
+export * from './suggestion-service.ts';
