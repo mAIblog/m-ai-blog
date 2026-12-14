@@ -1,0 +1,2 @@
+/* KaTeX stylesheet for math in .md-body (fonts are resolved relative to the katex package). */
+@import 'katex/dist/katex.min.css';

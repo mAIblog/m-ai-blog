@@ -1,0 +1,318 @@
+import { strToU8, zipSync } from 'fflate';
+import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
+import { createMarkdownRenderer } from './renderer.ts';
+import { createHarness, createTestApp, type Harness } from './testing.ts';
+
+let h: Harness;
+let api: ReturnType<typeof createTestApp>;
+
+beforeEach(() => {
+  h = createHarness();
+  h.addUser('alice');
+  h.addUser('admin', 'admin');
+  api = createTestApp(h);
+});
+
+afterEach(() => h.database.close());
+
+const json = (body: unknown) => JSON.stringify(body);
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+
+const themeZip = (
+  manifest: Record<string, unknown>,
+  css = '',
+  extra: Record<string, Uint8Array> = {},
+) =>
+  zipSync({
+    'theme.json': strToU8(JSON.stringify(manifest)),
+    ...(css && { 'theme.css': strToU8(css) }),
+    ...extra,
+  });
+
+const paper = {
+  id: 'paper',
+  name: 'Paper',
+  version: '1.0.0',
+  tokens: { color: { light: { accent: '#884422' } } },
+  assets: [{ path: 'assets/bg.png', type: 'image' }],
+};
+const paperCss =
+  '.site-header { background: url(assets/bg.png) } .bad { background: url(https://evil.example/x.png) }';
+
+const importTheme = (zip: Uint8Array, user = 'admin', query = '') =>
+  api.request(`/api/themes/import${query}`, {
+    method: 'POST',
+    user,
+    headers: { 'Content-Type': 'application/zip' },
+    body: zip,
+  });
+
+describe('site API', () => {
+  it('serves public settings and restricts updates to admins', async () => {
+    const res = await api.request('/api/site');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      name: 'm-ai-blog',
+      tagline: null,
+      logoUrl: null,
+      activeThemeId: 'default',
+      allowBlogAppearanceOverride: true,
+    });
+
+    const update = { name: 'Ikablog', tagline: '  hello ' };
+    expect((await api.request('/api/site', { method: 'PUT', body: json(update) })).status).toBe(
+      401,
+    );
+    expect(
+      (await api.request('/api/site', { method: 'PUT', user: 'alice', body: json(update) })).status,
+    ).toBe(403);
+    const ok = await api.request('/api/site', { method: 'PUT', user: 'admin', body: json(update) });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ name: 'Ikablog', tagline: 'hello' });
+  });
+
+  it('uploads site images, serves them under /media/site and replaces old files', async () => {
+    const form = new FormData();
+    form.set('file', new File([PNG], 'logo.png', { type: 'image/png' }));
+    const res = await api.request('/api/site/images/logo', {
+      method: 'PUT',
+      user: 'admin',
+      body: form,
+    });
+    expect(res.status).toBe(200);
+    const { logoUrl } = (await res.json()) as { logoUrl: string };
+    expect(logoUrl).toMatch(/^\/media\/site\/logo\/.+\.png$/);
+
+    const media = await api.request(logoUrl);
+    expect(media.status).toBe(200);
+    expect(media.headers.get('Content-Type')).toBe('image/png');
+    expect(new Uint8Array(await media.arrayBuffer())).toEqual(PNG);
+
+    const second = await api.request('/api/site/images/logo', {
+      method: 'PUT',
+      user: 'admin',
+      headers: { 'Content-Type': 'image/png' },
+      body: PNG,
+    });
+    const next = ((await second.json()) as { logoUrl: string }).logoUrl;
+    expect(next).not.toBe(logoUrl);
+    expect((await api.request(logoUrl)).status).toBe(404);
+
+    const cleared = await api.request('/api/site/images/logo', { method: 'DELETE', user: 'admin' });
+    expect(((await cleared.json()) as { logoUrl: null }).logoUrl).toBeNull();
+    expect(h.blobs.objects.size).toBe(0);
+  });
+
+  it('rejects SVG and unknown kinds', async () => {
+    const svg = await api.request('/api/site/images/logo', {
+      method: 'PUT',
+      user: 'admin',
+      headers: { 'Content-Type': 'image/svg+xml' },
+      body: '<svg onload="alert(1)"/>',
+    });
+    expect(svg.status).toBe(415);
+    const unknown = await api.request('/api/site/images/banner', {
+      method: 'PUT',
+      user: 'admin',
+      headers: { 'Content-Type': 'image/png' },
+      body: PNG,
+    });
+    expect(unknown.status).toBe(400);
+  });
+});
+
+describe('themes API', () => {
+  it('lists built-in themes for admins only', async () => {
+    expect((await api.request('/api/themes', { user: 'alice' })).status).toBe(403);
+    const res = await api.request('/api/themes', { user: 'admin' });
+    const { themes } = (await res.json()) as { themes: Array<{ id: string; active: boolean }> };
+    expect(themes.map((t) => [t.id, t.active])).toEqual([
+      ['default', true],
+      ['night', false],
+    ]);
+  });
+
+  it('imports a zip, previews, activates and serves the compiled css', async () => {
+    const zip = themeZip(paper, paperCss, { 'assets/bg.png': PNG });
+    expect((await importTheme(zip, 'alice')).status).toBe(403);
+    const res = await importTheme(zip);
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as {
+      theme: { id: string; active: boolean };
+      warnings: string[];
+    };
+    expect(body.theme).toMatchObject({ id: 'paper', active: false });
+    expect(body.warnings.some((w) => w.includes('evil.example'))).toBe(true);
+
+    const preview = await api.request('/api/themes/paper/preview', { user: 'admin' });
+    const { css } = (await preview.json()) as { css: string };
+    expect(css).toContain('--mb-color-accent:#884422;');
+    expect(css).toMatch(/url\("\/media\/site\/themes\/paper\/[0-9a-f]+\/assets\/bg\.png"\)/);
+    expect(css).not.toContain('evil');
+
+    // Still the default until activated.
+    expect((await h.services.themes.active()).id).toBe('default');
+    const act = await api.request('/api/themes/paper/activate', { method: 'POST', user: 'admin' });
+    expect(act.status).toBe(200);
+    const active = await h.services.themes.active();
+    expect(active.id).toBe('paper');
+    expect(active.css).toContain('@layer theme {');
+
+    const assetUrl = /url\("([^"]+bg\.png)"\)/.exec(active.css)![1]!;
+    const media = await api.request(assetUrl);
+    expect(media.status).toBe(200);
+    expect(new Uint8Array(await media.arrayBuffer())).toEqual(PNG);
+
+    expect(
+      ((await (await api.request('/api/site')).json()) as { activeThemeId: string }).activeThemeId,
+    ).toBe('paper');
+  });
+
+  it('exports a theme that imports again unchanged', async () => {
+    await importTheme(themeZip(paper, paperCss, { 'assets/bg.png': PNG }));
+    const res = await api.request('/api/themes/paper/export', { user: 'admin' });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Type')).toBe('application/zip');
+    expect(res.headers.get('Content-Disposition')).toContain('paper-1.0.0.zip');
+    const exported = new Uint8Array(await res.arrayBuffer());
+    const again = await importTheme(exported, 'admin', '?replace=1');
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as { replaced: boolean }).replaced).toBe(true);
+    // Old assets are removed on replace; only the new copy remains.
+    expect([...h.blobs.objects.keys()].filter((k) => k.endsWith('bg.png'))).toHaveLength(1);
+
+    const builtin = await api.request('/api/themes/default/export', { user: 'admin' });
+    expect(builtin.status).toBe(200);
+  });
+
+  it('rejects duplicates, reserved ids and invalid archives', async () => {
+    const zip = themeZip(paper, '', { 'assets/bg.png': PNG });
+    expect((await importTheme(zip)).status).toBe(201);
+    const dup = await importTheme(zip);
+    expect(dup.status).toBe(409);
+    expect(((await dup.json()) as { details: { reason: string } }).details.reason).toBe(
+      'theme_exists',
+    );
+
+    expect((await importTheme(themeZip({ id: 'default', name: 'x' }))).status).toBe(409);
+    expect((await importTheme(new Uint8Array([1, 2, 3]))).status).toBe(400);
+    const missing = await importTheme(themeZip(paper));
+    expect(missing.status).toBe(400);
+    expect(((await missing.json()) as { details: { reason: string } }).details.reason).toBe(
+      'missing_asset',
+    );
+  });
+
+  it('deletes inactive imported themes only', async () => {
+    await importTheme(themeZip(paper, '', { 'assets/bg.png': PNG }));
+    await api.request('/api/themes/paper/activate', { method: 'POST', user: 'admin' });
+    expect(
+      (await api.request('/api/themes/paper', { method: 'DELETE', user: 'admin' })).status,
+    ).toBe(409);
+    expect(
+      (await api.request('/api/themes/default', { method: 'DELETE', user: 'admin' })).status,
+    ).toBe(409);
+    await api.request('/api/themes/night/activate', { method: 'POST', user: 'admin' });
+    expect(
+      (await api.request('/api/themes/paper', { method: 'DELETE', user: 'admin' })).status,
+    ).toBe(204);
+    expect(h.blobs.objects.size).toBe(0);
+    expect(
+      (await api.request('/api/themes/paper/activate', { method: 'POST', user: 'admin' })).status,
+    ).toBe(404);
+  });
+});
+
+describe('blog appearance API', () => {
+  async function setupBlog() {
+    const res = await api.request('/api/blogs', {
+      method: 'POST',
+      user: 'alice',
+      body: json({ handle: 'alice', displayName: 'Alice', title: 'Blog' }),
+    });
+    return ((await res.json()) as { blog: { id: string } }).blog.id;
+  }
+
+  it('lets blog managers override accent, header image, icon and title', async () => {
+    const blogId = await setupBlog();
+    const form = new FormData();
+    form.set('blogId', blogId);
+    form.set('file', new File([PNG], 'h.png', { type: 'image/png' }));
+    const upload = await api.request('/api/assets', { method: 'POST', user: 'alice', body: form });
+    const { asset } = (await upload.json()) as { asset: { id: string; url: string } };
+
+    const res = await api.request(`/api/blogs/${blogId}/appearance`, {
+      method: 'PUT',
+      user: 'alice',
+      body: json({ title: 'New title', accentColor: '#336699', headerImageAssetId: asset.id }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      title: 'New title',
+      accentColor: '#336699',
+      overrideAllowed: true,
+      effective: { accentColor: '#336699', headerImageUrl: asset.url, iconUrl: null },
+    });
+
+    expect(
+      (
+        await api.request(`/api/blogs/${blogId}/appearance`, {
+          method: 'PUT',
+          user: 'admin',
+          body: json({ title: 'x' }),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await api.request(`/api/blogs/${blogId}/appearance`, {
+          method: 'PUT',
+          user: 'alice',
+          body: json({ accentColor: 'red;} body{x' }),
+        })
+      ).status,
+    ).toBe(400);
+  });
+
+  it('ignores and blocks overrides when the admin disallows them', async () => {
+    const blogId = await setupBlog();
+    await api.request(`/api/blogs/${blogId}/appearance`, {
+      method: 'PUT',
+      user: 'alice',
+      body: json({ accentColor: '#336699' }),
+    });
+    await api.request('/api/site', {
+      method: 'PUT',
+      user: 'admin',
+      body: json({ allowBlogAppearanceOverride: false }),
+    });
+    expect((await h.services.site.getBlogAppearance(blogId)).accentColor).toBeNull();
+    const blocked = await api.request(`/api/blogs/${blogId}/appearance`, {
+      method: 'PUT',
+      user: 'alice',
+      body: json({ accentColor: '#000000' }),
+    });
+    expect(blocked.status).toBe(403);
+    // The title is not an override and stays editable.
+    const title = await api.request(`/api/blogs/${blogId}/appearance`, {
+      method: 'PUT',
+      user: 'alice',
+      body: json({ title: 'Renamed' }),
+    });
+    expect(title.status).toBe(200);
+  });
+});
+
+describe('markdown renderer', () => {
+  it('renders Zenn markdown with Shiki highlighting and an excerpt', async () => {
+    const renderer = createMarkdownRenderer();
+    const { html, excerpt } = await renderer.render(
+      '# Title\n\nHello **world**\n\n```ts\nconst a = 1;\n```\n\n<script>alert(1)</script>\n',
+    );
+    expect(html).toContain('<strong>world</strong>');
+    expect(html).toContain('--shiki-light');
+    expect(html).not.toContain('<script>');
+    expect(excerpt).toContain('Hello world');
+  });
+});

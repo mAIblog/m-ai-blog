@@ -1,0 +1,96 @@
+import { requestNotFound } from 'waku/router/server';
+import { accentStyle } from '../../../lib/blog-page.ts';
+import { formatDate, isoDate } from '../../../lib/format.ts';
+import { atLeast, loadPublicPost, wasUpdated } from '../../../lib/post-page.ts';
+import { requestUrl } from '../../../lib/site-server.ts';
+import { extractToc } from '../../../lib/toc.ts';
+
+export default async function PostPage({ handle, slug }: { handle: string; slug: string }) {
+  const loaded = await loadPublicPost(handle, slug);
+  if (!loaded) {
+    requestNotFound();
+    return null;
+  }
+  const { post, appearance } = loaded;
+  const url = requestUrl();
+  const base = `/@${post.author.handle}/${post.slug}`;
+  const toc = extractToc(post.html);
+  const versions = post.revisionDisplay.history?.length ?? 0;
+  const updated = atLeast(post, 'updated') && wasUpdated(post);
+
+  return (
+    <article className="post" style={accentStyle(appearance)}>
+      <title>{post.title}</title>
+      <meta property="og:title" content={post.title} />
+      <meta property="og:type" content="article" />
+      <meta property="og:url" content={new URL(base, url.origin).toString()} />
+      {post.excerpt && <meta property="og:description" content={post.excerpt} />}
+      {post.excerpt && <meta name="description" content={post.excerpt} />}
+      {post.publishedAt && (
+        <meta property="article:published_time" content={isoDate(post.publishedAt)} />
+      )}
+      {updated && (
+        <meta property="article:modified_time" content={isoDate(post.revisionDisplay.updatedAt)} />
+      )}
+      <link rel="canonical" href={new URL(base, url.origin).toString()} />
+      <link
+        rel="alternate"
+        type="application/rss+xml"
+        title={appearance?.title ?? post.author.displayName}
+        href={`/@${post.author.handle}/feed.xml`}
+      />
+
+      <header className="post-head">
+        <p className="post-blog">
+          <a href={`/@${post.author.handle}`}>{appearance?.title ?? post.author.displayName}</a>
+        </p>
+        <h1 className="post-title">{post.title}</h1>
+        <p className="post-meta">
+          <a href={`/@${post.author.handle}`}>{post.author.displayName}</a>
+          {post.publishedAt && (
+            <span>
+              公開 <time dateTime={isoDate(post.publishedAt)}>{formatDate(post.publishedAt)}</time>
+            </span>
+          )}
+          {updated && (
+            <span>
+              最終更新{' '}
+              <time dateTime={isoDate(post.revisionDisplay.updatedAt)}>
+                {formatDate(post.revisionDisplay.updatedAt)}
+              </time>
+            </span>
+          )}
+          {atLeast(post, 'history') && versions > 1 && (
+            <a href={`${base}/revisions`}>更新履歴({versions}版)</a>
+          )}
+        </p>
+      </header>
+
+      <div className={toc.length >= 2 ? 'post-layout has-toc' : 'post-layout'}>
+        {toc.length >= 2 && (
+          <nav className="toc" aria-label="目次">
+            <p className="toc-title">目次</p>
+            <ol>
+              {toc.map((item) => (
+                <li key={item.id} className={`toc-l${item.level}`}>
+                  <a href={`#${item.id}`}>{item.text}</a>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        )}
+        <div className="md-body" dangerouslySetInnerHTML={{ __html: post.html }} />
+      </div>
+
+      {atLeast(post, 'history') && versions > 1 && (
+        <footer className="post-foot">
+          <a href={`${base}/revisions`}>この記事の更新履歴を見る</a>
+        </footer>
+      )}
+    </article>
+  );
+}
+
+export const getConfig = async () => {
+  return { render: 'dynamic' } as const;
+};

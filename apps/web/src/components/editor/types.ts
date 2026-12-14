@@ -1,0 +1,112 @@
+import type { RevisionDisplayLevel } from '@m-ai-blog/core';
+
+// JSON shapes returned by packages/server (dates are ISO strings on the wire).
+
+export type PostStatus = 'draft' | 'awaiting_approval' | 'scheduled' | 'published';
+export type BlogRole = 'owner' | 'admin' | 'editor' | 'author';
+export type ChangeKind = 'major' | 'minor';
+
+export interface ActorJson {
+  id: string;
+  kind: 'user' | 'org';
+  handle: string;
+  displayName: string;
+  summary: string | null;
+  userId: string | null;
+}
+
+export interface BlogJson {
+  id: string;
+  actorId: string;
+  title: string;
+  description: string | null;
+  revisionDisplayLevel: RevisionDisplayLevel | null;
+}
+
+export interface MyBlogJson {
+  blog: BlogJson;
+  actor: ActorJson;
+  role: BlogRole;
+}
+
+export interface PostJson {
+  id: string;
+  blogId: string;
+  authorUserId: string | null;
+  slug: string;
+  status: PostStatus;
+  headRevisionId: string | null;
+  publishedRevisionId: string | null;
+  scheduledAt: string | null;
+  publishedAt: string | null;
+  revisionDisplayLevel: RevisionDisplayLevel | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RevisionJson {
+  id: string;
+  postId: string;
+  number: number;
+  parentId: string | null;
+  authorKind: 'human' | 'agent';
+  authorUserId: string | null;
+  agentClientId: string | null;
+  title: string;
+  bodyMd: string;
+  frontmatterJson: unknown;
+  contentHash: string;
+  changeNote: string | null;
+  changeKind: ChangeKind | null;
+  publishedAt: string | null;
+  createdAt: string;
+}
+
+export interface PostWithRevisionJson {
+  post: PostJson;
+  revision: RevisionJson;
+}
+
+export interface PostSummaryJson {
+  post: PostJson;
+  title: string;
+  excerpt: string | null;
+}
+
+export interface AssetJson {
+  id: string;
+  url: string;
+  mime: string;
+  filename: string | null;
+  size: number;
+}
+
+export interface ResolvedDisplayJson {
+  level: RevisionDisplayLevel;
+  clampedByCap: boolean;
+  source: 'instance' | 'blog' | 'post';
+}
+
+export interface InstanceDisplayJson {
+  default: RevisionDisplayLevel;
+  cap: RevisionDisplayLevel;
+  showEditor: boolean;
+  showAiInvolvement: boolean;
+  allowedLevels: RevisionDisplayLevel[];
+}
+
+export interface BlogDisplayJson {
+  level: RevisionDisplayLevel | null;
+  showEditor: boolean | null;
+  showAiInvolvement: boolean | null;
+  effective: ResolvedDisplayJson;
+  cap: RevisionDisplayLevel;
+  allowedLevels: RevisionDisplayLevel[];
+}
+
+export interface PostDisplayJson {
+  level: RevisionDisplayLevel | null;
+  effective: ResolvedDisplayJson;
+  cap: RevisionDisplayLevel;
+  allowedLevels: RevisionDisplayLevel[];
+}

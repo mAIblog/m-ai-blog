@@ -1,0 +1,33 @@
+import { defineConfig } from 'vite-plus';
+
+export default defineConfig({
+  fmt: {
+    ignorePatterns: [
+      '**/dist/**',
+      '**/migrations/**',
+      '**/worker-configuration.d.ts',
+      'pnpm-lock.yaml',
+      'docs/**',
+    ],
+    singleQuote: true,
+    semi: true,
+    printWidth: 100,
+  },
+  lint: {
+    ignorePatterns: ['**/dist/**', '**/migrations/**', '**/worker-configuration.d.ts'],
+    plugins: ['typescript', 'unicorn', 'oxc'],
+    options: {
+      typeAware: true,
+      typeCheck: true,
+    },
+    overrides: [
+      {
+        files: ['apps/web/**'],
+        plugins: ['react'],
+      },
+    ],
+  },
+  test: {
+    include: ['packages/*/src/**/*.test.ts', 'apps/*/src/**/*.test.ts'],
+  },
+});

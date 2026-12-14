@@ -1,0 +1,275 @@
+import type {
+  ActorKind,
+  AuthorKind,
+  ChangeKind,
+  Id,
+  InstanceRole,
+  OrgRole,
+  PostStatus,
+  RegistrationMode,
+} from './domain.ts';
+import type { RevisionDisplayLevel } from './settings/revision-display.ts';
+import type { SiteRepository } from './site/repository.ts';
+
+// Persistence port for the service layer. packages/db implements it with Drizzle.
+
+export interface InstanceSettingsRecord {
+  name: string;
+  registrationMode: RegistrationMode;
+  revisionDisplayDefault: RevisionDisplayLevel;
+  revisionDisplayCap: RevisionDisplayLevel;
+  revisionShowEditor: boolean;
+  revisionShowAiInvolvement: boolean;
+  publishGraceMinutes: number;
+}
+
+export interface UserRecord {
+  id: Id;
+  name: string;
+  role: InstanceRole;
+}
+
+export interface ActorRecord {
+  id: Id;
+  kind: ActorKind;
+  handle: string;
+  displayName: string;
+  summary: string | null;
+  userId: Id | null;
+}
+
+export interface BlogRecord {
+  id: Id;
+  actorId: Id;
+  title: string;
+  description: string | null;
+  revisionDisplayLevel: RevisionDisplayLevel | null;
+  revisionShowEditor: boolean | null;
+  revisionShowAiInvolvement: boolean | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface PostRecord {
+  id: Id;
+  blogId: Id;
+  ownerActorId: Id;
+  authorUserId: Id | null;
+  slug: string;
+  status: PostStatus;
+  headRevisionId: Id | null;
+  publishedRevisionId: Id | null;
+  scheduledAt: Date | null;
+  publishedAt: Date | null;
+  revisionDisplayLevel: RevisionDisplayLevel | null;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
+export interface RevisionRecord {
+  id: Id;
+  blogId: Id;
+  postId: Id;
+  number: number;
+  parentId: Id | null;
+  authorKind: AuthorKind;
+  authorUserId: Id | null;
+  agentClientId: string | null;
+  title: string;
+  bodyMd: string;
+  frontmatterJson: unknown;
+  contentHash: string;
+  html: string | null;
+  excerpt: string | null;
+  changeNote: string | null;
+  changeKind: ChangeKind | null;
+  publishedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface ApprovalRecord {
+  id: Id;
+  blogId: Id;
+  revisionId: Id;
+  approvedBy: Id;
+  approvedAt: Date;
+  invalidatedAt: Date | null;
+}
+
+export type AssetStatus = 'pending' | 'ready';
+
+export interface AssetRecord {
+  id: Id;
+  blogId: Id;
+  r2Key: string;
+  filename: string | null;
+  mime: string;
+  size: number;
+  status: AssetStatus;
+  uploadedByUserId: Id | null;
+  createdAt: Date;
+}
+
+export interface UploadTokenRecord {
+  tokenHash: string;
+  assetId: Id;
+  blogId: Id;
+  mime: string;
+  size: number;
+  expiresAt: Date;
+  usedAt: Date | null;
+}
+
+export interface AuditEntry {
+  blogId: Id | null;
+  actorUserId: Id | null;
+  agentClientId?: string | null;
+  action: string;
+  targetType?: string | null;
+  targetId?: string | null;
+  revisionId?: Id | null;
+  revisionHash?: string | null;
+  metadata?: Record<string, unknown> | null;
+}
+
+export interface PublishedEntry {
+  post: PostRecord;
+  revision: RevisionRecord;
+  actor: ActorRecord;
+}
+
+/** published: has a public version; drafts: head is not the published version. */
+export type PostVisibility = 'published' | 'drafts' | 'all';
+
+export interface PostListQuery {
+  blogId: Id;
+  visibility: PostVisibility;
+  limit: number;
+  offset: number;
+}
+
+export type PostPatch = Partial<
+  Pick<
+    PostRecord,
+    | 'slug'
+    | 'status'
+    | 'headRevisionId'
+    | 'publishedRevisionId'
+    | 'scheduledAt'
+    | 'publishedAt'
+    | 'revisionDisplayLevel'
+    | 'deletedAt'
+  >
+>;
+
+/** Optimistic guard: the update applies only when every given field still matches. */
+export interface PostGuard {
+  headRevisionId?: Id | null;
+  status?: PostStatus[];
+}
+
+export type NewRevision = Omit<
+  RevisionRecord,
+  'id' | 'createdAt' | 'html' | 'excerpt' | 'publishedAt'
+>;
+
+export type RevisionPatch = Partial<
+  Pick<RevisionRecord, 'html' | 'excerpt' | 'changeNote' | 'changeKind' | 'publishedAt'>
+>;
+
+export interface Repository extends SiteRepository {
+  getInstanceSettings(): Promise<InstanceSettingsRecord>;
+  updateInstanceSettings(patch: Partial<InstanceSettingsRecord>): Promise<InstanceSettingsRecord>;
+
+  getUser(id: Id): Promise<UserRecord | null>;
+  /** Case-insensitive lookup. */
+  findUserByEmail(email: string): Promise<UserRecord | null>;
+
+  getActor(id: Id): Promise<ActorRecord | null>;
+  getActors(ids: Id[]): Promise<ActorRecord[]>;
+  findActorByHandle(handle: string): Promise<ActorRecord | null>;
+  findActorByUserId(userId: Id): Promise<ActorRecord | null>;
+  /** Throws DomainError('conflict') when the handle is taken. */
+  createActor(input: {
+    kind: ActorKind;
+    handle: string;
+    displayName: string;
+    summary?: string | null;
+    userId: Id | null;
+  }): Promise<ActorRecord>;
+  createOrg(input: { actorId: Id; createdByUserId: Id }): Promise<void>;
+  addOrgMember(input: { orgActorId: Id; userId: Id; role: OrgRole }): Promise<void>;
+  getOrgRole(orgActorId: Id, userId: Id): Promise<OrgRole | null>;
+  listOrgMemberships(userId: Id): Promise<Array<{ orgActorId: Id; role: OrgRole }>>;
+
+  getBlog(id: Id): Promise<BlogRecord | null>;
+  getBlogByActorId(actorId: Id): Promise<BlogRecord | null>;
+  listBlogsByActorIds(actorIds: Id[]): Promise<BlogRecord[]>;
+  createBlog(input: {
+    actorId: Id;
+    title: string;
+    description?: string | null;
+  }): Promise<BlogRecord>;
+  updateBlog(
+    id: Id,
+    patch: Partial<
+      Pick<
+        BlogRecord,
+        | 'title'
+        | 'description'
+        | 'revisionDisplayLevel'
+        | 'revisionShowEditor'
+        | 'revisionShowAiInvolvement'
+      >
+    >,
+  ): Promise<BlogRecord>;
+
+  getPost(id: Id): Promise<PostRecord | null>;
+  getPostBySlug(blogId: Id, slug: string): Promise<PostRecord | null>;
+  /** Throws DomainError('conflict') when the slug is taken in the blog. */
+  createPost(input: {
+    blogId: Id;
+    ownerActorId: Id;
+    authorUserId: Id | null;
+    slug: string;
+  }): Promise<PostRecord>;
+  /** Returns null when the guard did not match (concurrent change). */
+  updatePost(id: Id, patch: PostPatch, guard?: PostGuard): Promise<PostRecord | null>;
+  /** Excludes soft-deleted posts. Newest first. */
+  listPosts(query: PostListQuery): Promise<PostRecord[]>;
+  /** Published, non-deleted posts with their published revision; newest publish first. */
+  listPublishedEntries(query: { blogId?: Id; limit: number }): Promise<PublishedEntry[]>;
+
+  getRevision(id: Id): Promise<RevisionRecord | null>;
+  getRevisions(ids: Id[]): Promise<RevisionRecord[]>;
+  /** Ascending by number. */
+  listRevisions(postId: Id): Promise<RevisionRecord[]>;
+  /** Throws DomainError('conflict') when (post_id, number) already exists. */
+  insertRevision(input: NewRevision): Promise<RevisionRecord>;
+  deleteRevision(id: Id): Promise<void>;
+  updateRevision(id: Id, patch: RevisionPatch): Promise<RevisionRecord>;
+
+  insertApproval(input: { blogId: Id; revisionId: Id; approvedBy: Id }): Promise<ApprovalRecord>;
+  findActiveApproval(revisionId: Id): Promise<ApprovalRecord | null>;
+  invalidateApprovals(postId: Id, at: Date): Promise<number>;
+
+  insertAsset(input: Omit<AssetRecord, 'id' | 'createdAt'>): Promise<AssetRecord>;
+  getAsset(id: Id): Promise<AssetRecord | null>;
+  getAssetByKey(key: string): Promise<AssetRecord | null>;
+  updateAsset(id: Id, patch: Partial<Pick<AssetRecord, 'status' | 'size'>>): Promise<AssetRecord>;
+  listAssets(blogId: Id): Promise<AssetRecord[]>;
+  deleteAsset(id: Id): Promise<void>;
+
+  insertUploadToken(
+    input: Omit<UploadTokenRecord, 'usedAt'> & {
+      createdByUserId: Id | null;
+      agentClientId: string | null;
+    },
+  ): Promise<void>;
+  getUploadToken(tokenHash: string): Promise<UploadTokenRecord | null>;
+  /** Atomically marks the token used; false when it was already used or expired. */
+  consumeUploadToken(tokenHash: string, at: Date): Promise<boolean>;
+
+  insertAudit(entry: AuditEntry): Promise<void>;
+}

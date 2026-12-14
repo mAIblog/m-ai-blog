@@ -1,0 +1,340 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
+import { isServerPath } from './app.ts';
+import { createHarness, createTestApp, type Harness } from './testing.ts';
+
+let h: Harness;
+let api: ReturnType<typeof createTestApp>;
+
+beforeEach(() => {
+  h = createHarness();
+  h.addUser('alice');
+  h.addUser('admin', 'admin');
+  api = createTestApp(h);
+});
+
+afterEach(() => h.database.close());
+
+const json = (body: unknown) => JSON.stringify(body);
+
+async function setupPost() {
+  const blogRes = await api.request('/api/blogs', {
+    method: 'POST',
+    user: 'alice',
+    body: json({ handle: 'alice', displayName: 'Alice', title: 'Blog' }),
+  });
+  expect(blogRes.status).toBe(201);
+  const { blog } = (await blogRes.json()) as { blog: { id: string } };
+  const postRes = await api.request('/api/posts', {
+    method: 'POST',
+    user: 'alice',
+    body: json({ blogId: blog.id, slug: 'first', title: 'First', bodyMd: 'a\nb\n' }),
+  });
+  expect(postRes.status).toBe(201);
+  const { post, revision } = (await postRes.json()) as {
+    post: { id: string };
+    revision: { id: string };
+  };
+  return { blogId: blog.id, postId: post.id, revisionId: revision.id };
+}
+
+async function publishViaApi(postId: string, revisionId: string) {
+  expect(
+    (
+      await api.request(`/api/posts/${postId}/review`, {
+        method: 'POST',
+        user: 'alice',
+        body: json({ revisionId }),
+      })
+    ).status,
+  ).toBe(200);
+  const res = await api.request(`/api/posts/${postId}/approve`, {
+    method: 'POST',
+    user: 'alice',
+    body: json({ revisionId }),
+  });
+  expect(res.status).toBe(200);
+  h.clock.advanceMinutes(10);
+  await h.services.posts.executePublish({ postId, revisionId });
+}
+
+describe('REST API', () => {
+  it('requires authentication for write endpoints', async () => {
+    expect((await api.request('/api/blogs')).status).toBe(401);
+    expect((await api.request('/api/posts', { method: 'POST', body: json({}) })).status).toBe(401);
+  });
+
+  it('validates input with 400', async () => {
+    const res = await api.request('/api/posts', {
+      method: 'POST',
+      user: 'alice',
+      body: json({ blogId: 'x' }),
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe('validation');
+  });
+
+  it('enforces optimistic locking via baseRevisionId or If-Match', async () => {
+    const { postId, revisionId } = await setupPost();
+    const ok = await api.request(`/api/posts/${postId}`, {
+      method: 'PATCH',
+      user: 'alice',
+      headers: { 'If-Match': `"${revisionId}"` },
+      body: json({ bodyMd: 'v2' }),
+    });
+    expect(ok.status).toBe(201);
+    expect(ok.headers.get('ETag')).not.toBe(`"${revisionId}"`);
+
+    const stale = await api.request(`/api/posts/${postId}`, {
+      method: 'PATCH',
+      user: 'alice',
+      body: json({ baseRevisionId: revisionId, bodyMd: 'v3' }),
+    });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({
+      error: 'conflict',
+      details: { reason: 'stale_base' },
+    });
+
+    const missing = await api.request(`/api/posts/${postId}`, {
+      method: 'PATCH',
+      user: 'alice',
+      body: json({ bodyMd: 'v4' }),
+    });
+    expect(missing.status).toBe(428);
+  });
+
+  it('rejects approval from agent tokens', async () => {
+    const { postId, revisionId } = await setupPost();
+    await api.request(`/api/posts/${postId}/review`, {
+      method: 'POST',
+      user: 'alice',
+      agent: 'claude',
+      body: json({ revisionId }),
+    });
+    const res = await api.request(`/api/posts/${postId}/approve`, {
+      method: 'POST',
+      user: 'alice',
+      agent: 'claude',
+      body: json({ revisionId }),
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ reason: 'session_required' });
+  });
+
+  it('exposes the publish schedule and lets it be cancelled', async () => {
+    const { postId, revisionId } = await setupPost();
+    await api.request(`/api/posts/${postId}/review`, {
+      method: 'POST',
+      user: 'alice',
+      body: json({ revisionId }),
+    });
+    await api.request(`/api/posts/${postId}/approve`, {
+      method: 'POST',
+      user: 'alice',
+      body: json({ revisionId }),
+    });
+    const schedule = await api.request(`/api/posts/${postId}/publish-schedule`, { user: 'alice' });
+    expect(await schedule.json()).toMatchObject({ status: 'scheduled', revisionId });
+    const cancel = await api.request(`/api/posts/${postId}/publish-schedule`, {
+      method: 'DELETE',
+      user: 'alice',
+    });
+    expect(((await cancel.json()) as { post: { status: string } }).post.status).toBe('draft');
+  });
+
+  it('serves public pages, history and diff according to the display level', async () => {
+    const { postId, revisionId } = await setupPost();
+    await publishViaApi(postId, revisionId);
+    const patched = (await (
+      await api.request(`/api/posts/${postId}`, {
+        method: 'PATCH',
+        user: 'alice',
+        body: json({ baseRevisionId: revisionId, bodyMd: 'a\nc\n' }),
+      })
+    ).json()) as { revision: { id: string } };
+    await publishViaApi(postId, patched.revision.id);
+
+    const page = await api.request('/api/public/@alice/first');
+    expect(page.status).toBe(200);
+    expect(await page.json()).toMatchObject({
+      title: 'First',
+      html: '<article>a\nc\n</article>',
+      revisionDisplay: { level: 'off', diffAvailable: false },
+    });
+    expect((await api.request(`/api/posts/${postId}/revisions`)).status).toBe(403);
+
+    const setLevel = await api.request('/api/settings/revision-display', {
+      method: 'PUT',
+      user: 'admin',
+      body: json({ default: 'diff' }),
+    });
+    expect(setLevel.status).toBe(200);
+    const history = (await (await api.request(`/api/posts/${postId}/revisions`)).json()) as {
+      versions: unknown[];
+    };
+    expect(history.versions).toHaveLength(2);
+    const diff = await api.request(`/api/posts/${postId}/diff?from=1&to=2`);
+    expect(diff.status).toBe(200);
+    expect(await diff.json()).toMatchObject({ from: { version: 1 }, to: { version: 2 } });
+
+    const profile = await api.request('/api/public/@alice');
+    expect(((await profile.json()) as { posts: unknown[] }).posts).toHaveLength(1);
+    expect((await api.request('/api/public/@nobody')).status).toBe(404);
+  });
+
+  it('returns 400 when a blog level exceeds the instance cap', async () => {
+    const { blogId } = await setupPost();
+    await api.request('/api/settings/revision-display', {
+      method: 'PUT',
+      user: 'admin',
+      body: json({ cap: 'updated' }),
+    });
+    const res = await api.request(`/api/settings/revision-display/blogs/${blogId}`, {
+      method: 'PUT',
+      user: 'alice',
+      body: json({ level: 'history' }),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ details: { reason: 'exceeds_cap' } });
+    const nonAdmin = await api.request('/api/settings/revision-display', {
+      method: 'PUT',
+      user: 'alice',
+      body: json({ cap: 'diff' }),
+    });
+    expect(nonAdmin.status).toBe(403);
+  });
+
+  it('runs the two-step upload with a one-time token and serves media with cache headers', async () => {
+    const { blogId } = await setupPost();
+    const bytes = new Uint8Array([1, 2, 3, 4]);
+    const ticketRes = await api.request('/api/assets/upload-url', {
+      method: 'POST',
+      user: 'alice',
+      body: json({ blogId, filename: 'x.png', mime: 'image/png', size: bytes.byteLength }),
+    });
+    expect(ticketRes.status).toBe(201);
+    const ticket = (await ticketRes.json()) as { assetId: string; uploadUrl: string };
+    const path = new URL(ticket.uploadUrl).pathname;
+
+    const put = () =>
+      api.request(path, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: bytes });
+    expect((await put()).status).toBe(200);
+    expect((await put()).status).toBe(410);
+
+    const fin = await api.request(`/api/assets/${ticket.assetId}/finalize`, {
+      method: 'POST',
+      user: 'alice',
+    });
+    const { asset } = (await fin.json()) as { asset: { url: string; id: string } };
+    const media = await api.request(asset.url);
+    expect(media.status).toBe(200);
+    expect(media.headers.get('Content-Type')).toBe('image/png');
+    expect(media.headers.get('Cache-Control')).toContain('immutable');
+    expect(new Uint8Array(await media.arrayBuffer())).toEqual(bytes);
+    const cached = await api.request(asset.url, { headers: { 'If-None-Match': `"${asset.id}"` } });
+    expect(cached.status).toBe(304);
+    expect((await api.request('/media/blogs/nope.png')).status).toBe(404);
+  });
+
+  it('accepts multipart browser uploads', async () => {
+    const { blogId } = await setupPost();
+    const form = new FormData();
+    form.set('blogId', blogId);
+    form.set('file', new File([new Uint8Array([9, 9])], 'p.webp', { type: 'image/webp' }));
+    const res = await api.request('/api/assets', { method: 'POST', user: 'alice', body: form });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ asset: { mime: 'image/webp', status: 'ready' } });
+  });
+
+  it('renames the slug of an unpublished post without creating a revision', async () => {
+    const { blogId, postId, revisionId } = await setupPost();
+    const renamed = await api.request(`/api/posts/${postId}`, {
+      method: 'PATCH',
+      user: 'alice',
+      body: json({ baseRevisionId: revisionId, slug: 'renamed' }),
+    });
+    expect(renamed.status).toBe(200);
+    expect(await renamed.json()).toMatchObject({
+      created: false,
+      post: { slug: 'renamed' },
+      revision: { id: revisionId },
+    });
+
+    await api.request('/api/posts', {
+      method: 'POST',
+      user: 'alice',
+      body: json({ blogId, slug: 'other', title: 'Other', bodyMd: '' }),
+    });
+    const taken = await api.request(`/api/posts/${postId}`, {
+      method: 'PATCH',
+      user: 'alice',
+      body: json({ baseRevisionId: revisionId, slug: 'other' }),
+    });
+    expect(taken.status).toBe(409);
+    expect(await taken.json()).toMatchObject({ details: { reason: 'slug_taken' } });
+
+    await publishViaApi(postId, revisionId);
+    const locked = await api.request(`/api/posts/${postId}`, {
+      method: 'PATCH',
+      user: 'alice',
+      body: json({ baseRevisionId: revisionId, slug: 'again' }),
+    });
+    expect(locked.status).toBe(409);
+    expect(await locked.json()).toMatchObject({ details: { reason: 'slug_locked' } });
+  });
+
+  it('adds org members by email', async () => {
+    h.addUser('bob');
+    const orgRes = await api.request('/api/blogs', {
+      method: 'POST',
+      user: 'alice',
+      body: json({ kind: 'org', handle: 'team', displayName: 'Team', title: 'Team blog' }),
+    });
+    const { blog } = (await orgRes.json()) as { blog: { id: string } };
+    const added = await api.request(`/api/blogs/${blog.id}/members`, {
+      method: 'POST',
+      user: 'alice',
+      body: json({ email: 'BOB@example.test', role: 'author' }),
+    });
+    expect(added.status).toBe(201);
+    expect(await added.json()).toEqual({ userId: 'bob' });
+    const bobBlogs = (await (await api.request('/api/blogs', { user: 'bob' })).json()) as {
+      blogs: Array<{ role: string }>;
+    };
+    expect(bobBlogs.blogs).toMatchObject([{ role: 'author' }]);
+
+    const unknown = await api.request(`/api/blogs/${blog.id}/members`, {
+      method: 'POST',
+      user: 'alice',
+      body: json({ email: 'nobody@example.test', role: 'author' }),
+    });
+    expect(unknown.status).toBe(404);
+    const empty = await api.request(`/api/blogs/${blog.id}/members`, {
+      method: 'POST',
+      user: 'alice',
+      body: json({ role: 'author' }),
+    });
+    expect(empty.status).toBe(400);
+  });
+
+  it('serves RSS and Atom feeds', async () => {
+    const { postId, revisionId } = await setupPost();
+    await publishViaApi(postId, revisionId);
+    const rss = await api.request('http://blog.test/feed.xml');
+    expect(rss.headers.get('Content-Type')).toContain('application/rss+xml');
+    expect(await rss.text()).toContain('http://blog.test/@alice/first');
+    const atom = await api.request('http://blog.test/@alice/feed.xml?format=atom');
+    expect(atom.headers.get('Content-Type')).toContain('application/atom+xml');
+    expect((await api.request('http://blog.test/@nobody/feed.xml')).status).toBe(404);
+  });
+});
+
+describe('isServerPath (feeds and media)', () => {
+  it('routes feeds and media to the server app', () => {
+    expect(isServerPath('/feed.xml')).toBe(true);
+    expect(isServerPath('/@alice/feed.xml')).toBe(true);
+    expect(isServerPath('/media/blogs/x/y.png')).toBe(true);
+    expect(isServerPath('/@alice')).toBe(false);
+    expect(isServerPath('/@alice/first')).toBe(false);
+  });
+});

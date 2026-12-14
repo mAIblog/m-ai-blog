@@ -1,0 +1,213 @@
+# m-ai-blog 設計検討 (v0.1 / 2026-12-14)
+
+Zenn ライクな個人・小規模チーム向けブログ基盤。AI と推敲し、MCP で投稿でき、プラグインで拡張でき、同じソフトのブログ同士でフォローできる。
+
+> 調査は 4 つのエージェントで分担した (Vite+/Void、Cloudflare/MCP、連合/プラグイン、Zenn/承認フロー)。バージョンや API は実装前に公式 docs で再確認すること。
+
+## 1. 技術スタック
+
+| 層 | 採用案 | 理由 |
+|---|---|---|
+| ツールチェーン | **Vite+ 1.0** (`vp`) のモノレポ | MIT。Vite 8、Vitest、Oxlint/Oxfmt、tsdown、`vp run` が 1 つの設定で揃う |
+| Worker の入口 | **Hono** + `@cloudflare/vite-plugin` | API、/mcp、/.well-known、AP inbox、OAuth を受け持つ。Vercel にも載る |
+| SSR と管理画面 | **Waku 1.0-rc**(**採用決定** 2026-12-14、rc の間の追従コストは許容する。§1.1)/ React Router v8(撤退時の移行先) | Waku は公式 Cloudflare アダプタ + `@cloudflare/vite-plugin` で workerd 上で開発でき、Vite 8 前提 |
+| DB | **D1**(単一 DB、全表に `blog_id`) | 個人〜小規模なら DB を分ける必要はない |
+| メディア | **R2** + Images binding | 署名付き PUT / 自前の `/upload/:token` |
+| 非同期処理 | **Queues**(配信 fan-out)、**Workflows**(承認待ち → 公開) | `step.waitForEvent` で人間の Approve を待てる |
+| 認証(Web) | **Better Auth**(D1 ネイティブ) | GitHub/Google ログイン、Passkey |
+| 認証(MCP) | **workers-oauth-provider**(OAuth 2.1 + DCR) | ユーザーが同意画面でエージェントにスコープを渡す |
+| MCP | Agents SDK の **`createMcpHandler`**(ステートレス、Streamable HTTP) | `McpAgent` は非推奨。DO は不要 |
+| 連合 | **Fedify**(`@fedify/hono` + `@fedify/cfworkers`) | 同じソフト同士も ActivityPub でつなぐ。Mastodon からもフォローできる |
+| Markdown | markdown-it + Zenn 互換プラグイン(zenn-markdown-html は MIT)、Shiki は fine-grained + JS 正規表現エンジン | WASM の制約を避ける。HTML への変換は保存時に 1 回だけ |
+
+### 1.1 Waku 採用時の方針
+- 最新は `1.0.0-rc.6`(2026-12-07)。rc 版でも各リリースに破壊的変更があるので、**`waku` と `react` のバージョンを完全に固定**し、リリースノートを読んでから上げる。
+- **Waku を薄く使う**: `src/waku.server.tsx` のアダプタの `middlewareFns` で、`/api`・`/mcp`・`/.well-known`・`/inbox`・`/oauth` を別の Hono アプリ(`packages/server`)に振り分ける。それ以外のパスだけ `next()` で Waku に渡す。Waku を外すときは、入口を付け替えるだけで済む。
+- **セッション cookie の発行・検証は Hono 側で行う**。Waku に cookie の書き込み API がないため、RSC 側は読むだけにする。
+- 管理画面は Server Actions に頼りすぎず、Hono の API を叩く(MCP と同じドメイン層を使える)。
+- Queues・cron は `adapter(router, { handlers: { queue, scheduled } })` で同じ Worker に載せる。**Durable Objects は Waku の Worker には定義できない**ので、必要になったら `workers/realtime` を別 Worker にして service binding で呼ぶ。
+- Vite+ との関係: Waku は独自の CLI(`waku dev/build`)と `waku.config.ts` を使うので、`vp dev/build` は使えない見込み。**`vp run`(タスク実行)・`vp check`・`vp test`・`vp pack` はモノレポ全体で使い、apps/web のビルドだけを `waku build` に任せる**。
+
+### ポータビリティ方針
+`packages/core` では `cloudflare:workers` を直接 import しない。`Database` / `BlobStore` / `Queue` / `KV` のポートを定義し、`adapters/cloudflare` で実装する。Void は Cloudflare Workers 上で動くので、CF アダプタのまま載る。Vercel は `adapters/node-postgres`(Drizzle で SQLite と Postgres の両方に対応)を後から足す。**ORM は Drizzle**(D1 と Postgres の両方に対応)。
+
+## 2. モノレポ構成
+
+```
+apps/
+  web/                 # Waku(公開ページ、管理画面、マイページ)。waku.server.tsx でパスを packages/server に振り分ける
+packages/
+  server/              # Hono: /api, /mcp, /oauth, /.well-known, /inbox(Fedify)。Waku に依存しない
+  core/                # ドメイン: Blog, Post, Revision, Approval, Follow。ポートの定義
+  db/                  # Drizzle のスキーマとマイグレーション
+  markdown/            # Zenn 互換レンダラ(サーバー、ブラウザのプレビュー共通)
+  mcp/                 # MCP ツール定義(core を呼ぶだけ)
+  plugin-sdk/          # definePlugin、フックの型
+  adapters/cloudflare/ # D1, R2, Queues, Workflows, KV
+plugins/
+  activitypub/         # Fedify。コア同梱(既定で有効)
+  i18n/                # 翻訳リビジョン、hreflang、ルーティング
+  ogp-image/ ...
+```
+
+## 3. ドメインモデル(D1)
+
+- **配布モデル: サーバーごとにインストールする**(1 デプロイ = 1 インスタンス = 1 ドメイン)。各インスタンスに複数のユーザーと Org を置ける。
+- `instance_settings`(登録方式: 招待制 / 承認制 / 公開)、`users`(インスタンスでのロール: admin / member)
+- `actors`(`kind`=user|org, `handle`)← ユーザーと Org は同じ「公開主体」として扱い、どちらも `@handle@host` を持つ
+- `orgs` / `org_members`(role: owner / admin / editor / author)
+- `posts.owner_actor_id` はユーザーか Org のいずれか。Org の記事には `author_user_id` を別に持つ
+- `posts`(`blog_id`, `slug`, `status`, `head_revision_id`, `published_revision_id`)
+- `revisions`(追記のみ: `parent_id`, `author_kind`=human|agent, `agent_client_id`, `body_md`, `frontmatter_json`, `content_hash`, `html`)
+- `suggestions`(AI の提案: revision の範囲、置換テキスト、状態 open / accepted / rejected)
+- `approvals`(`revision_id`, `approved_by`, `approved_at`)← **承認はリビジョンに紐づける**
+- `assets`(R2 のキー、MIME、サイズ、`blog_id`)
+- `follows`(`follower_user_id` → `local_blog_id` | `remote_actor_id`)、`remote_actors`、`inbox_items`(マイページのタイムライン)
+- `audit_log`(actor、操作、リビジョンのハッシュ)
+- `agent_policies`(ブログごとの自動公開ポリシー)
+
+## 4. 投稿の状態遷移
+
+```
+draft ──request_review──▶ awaiting_approval ──approve(rev)──▶ scheduled ──(猶予 N 分)──▶ published
+  ▲                              │                                  │
+  └──────── 本文更新で承認が無効になる ───┘                      cancel ──▶ draft
+```
+
+- **人間の Approve は Web セッション(Passkey)でのみ受け付ける。MCP のトークンでは呼べない。**
+- `approve` は特定の `revision_id` を承認する。承認後に head が変われば承認は無効になる(承認した内容と公開される内容のずれを防ぐ)。
+- `scheduled` に取り消し猶予を設ける。ActivityPub への配信は猶予が明けてから(連合先に出た内容は取り消せない)。
+- 実装は Workflows で行う: `waitForEvent('approved')` → `sleep(猶予)` → 公開 → `afterPublish` フック(AP 配信など)。
+
+### 4.1 公開済み記事を編集したとき
+1. 編集は新しいリビジョンとして積まれる。公開中の版(`published_revision_id`)はそのまま残り、読者には旧版が見え続ける。
+2. 新しい版も同じ承認フロー(§4)を通る。Approve で `published_revision_id` が切り替わる。
+3. コアが `post:afterUpdate` フックを発火する(コアは ActivityPub を知らない)。
+4. ActivityPub プラグインがフックを受けて `Update(Article)` を Queue に積む。**数分間の集約(debounce)をかけ、連続した修正は最後の版だけを配る。**
+5. Org に再配布している記事(§7.1)は、B の Group も `Update` を Announce する。
+6. 削除時は `Delete` と `Tombstone` を配る。
+
+- 下書きの保存や AI の提案は外に出さない。連合に出るのは「公開版が切り替わったとき」だけ。
+- ActivityPub プラグインを無効にしても、コアの編集と承認の流れは変わらない(フックの受け手がいなくなるだけ)。
+- `Article.updated` に更新日時を入れ、本文の末尾に「更新履歴」へのリンクを付ける(履歴表示が有効な場合だけ)。
+
+### 4.2 リビジョン表示(コアの基本機能)
+- **リビジョン表示はコア機能として持つ**(2026-12-15 決定)。プラグインにはしない。
+- 公開する対象は「公開された版」だけ。下書き、AI の提案、却下された版は出さない。
+- 公開時に `change_note`(変更メモ、任意)と `change_kind`(major / minor)を付けられる。MCP の `publish` / `request_review` にも同じ引数を持たせ、AI に変更メモの下書きを書かせる。
+- 表示のレベル:
+
+| レベル | 公開ページに出るもの |
+|---|---|
+| `off` | 何も出さない(公開日だけ) |
+| `updated` | 「最終更新: 日付」 |
+| `history` | 上記 + 更新履歴の一覧(版番号、日時、変更メモ、編集者、AI 関与の有無) |
+| `diff` | 上記 + 任意の 2 版の差分表示(`/posts/:slug/revisions/:n`、`…/diff/:a..:b`) |
+
+- **設定の継承: インスタンス → ブログ(ユーザー / Org)→ 記事。** 下位で上書きでき、未設定なら上位の値を使う。
+- **上限はインスタンスの設定を優先する**(2026-12-15 決定)。設定画面では上限を超える選択肢を無効表示にして、選べないようにする。
+- 管理者があとから上限を下げると、保存済みの値が上限を超えることがある。そのため、表示時の解決処理でも上限で切り詰める(UI では「上限により history で表示中」と示す)。
+- 値の持ち方(案): インスタンスの値は `NOT NULL DEFAULT 'off'` にする。ブログと記事の `null` は「上位の設定に従う」を意味する。継承は必ずインスタンスの値で終わるため、解決後の値が未定義になることはない。
+- 「編集者」と「AI 関与」の表示は、それぞれ別のオン/オフにする(Org の記事でメンバー名を出したくない場合に対応するため)。
+- ActivityPub の `Update` を配るかどうかは表示設定とは独立させる。リモートのコピーが古いまま残るのを防ぐため、常に配る。
+
+## 5. MCP ツール
+
+| ツール | 必要なスコープ | 備考 |
+|---|---|---|
+| `list_blogs` / `list_posts` / `get_post` | `posts:read` | |
+| `create_draft` / `update_draft(post_id, base_revision_id, …)` | `drafts:write` | 楽観ロック |
+| `suggest_edits(revision_id, suggestions[])` | `drafts:write` | 本文を直接書き換えずに提案として出す |
+| `render_preview(revision_id)` | `posts:read` | プレビュー URL とリンク切れなどの警告を返す |
+| `request_upload_url(filename, mime, size)` → PUT → `finalize_asset` | `assets:write` | 推奨方式。base64 の直接送信は 1〜2MB までの小さな画像のみ |
+| `request_review(revision_id, note)` | `review:request` | 人間に通知する |
+| `publish(revision_id)` | **`posts:publish`** | 既定ではトークンに付与しない。付与時もサーバー側の `agent_policies` で判定。`destructiveHint` を付ける |
+
+- プラグインが `mcpTools` を追加できる(例: i18n が `translate_post` を追加)。
+- 「AI が最後まで投稿できる」は、**同意画面で `posts:publish` を渡し、かつブログ側の自動公開ポリシーを有効にする**という二重のオプトインで実現する。
+
+## 6. プラグインアーキテクチャ(2 層)
+
+1. **Native(ビルド時、信頼済み)**: `definePlugin({ name, hooks, routes, migrations, mcpTools, markdown, adminUi })`。設定ファイルに書いて再デプロイする。ActivityPub と i18n はこの層。
+2. **Sandboxed(ランタイム、任意)**: Cloudflare の Dynamic Workers(Worker Loader)で isolate を分け、`globalOutbound` を制限し、機能は RPC binding で渡す(EmDash と同じ方式)。Webhook、POSSE、通知、推敲ルール向け。Vercel では無効になる。
+- 主なフック: `markdown:extend`、`post:beforePublish`(ゲート、拒否できる)、`post:afterPublish`、`routes:register`、`mcp:registerTools`、`admin:panels`
+- Phase 1 では Native 層だけを作る。
+
+## 6.1 テーマとサイトのカスタマイズ(2026-12-15 追加)
+
+**サイト名、ロゴ、ファビコン、OGP 画像、カラーテーマ、スタイルは、インスタンスごとに自由に設定できる。** mAIblog のロゴ(`docs/brand/final`)はソフトウェアとしての既定値で、各インスタンスが差し替える。
+
+- **設定の階層**: インスタンス(サイト全体)→ ブログ(ユーザー / Org)。ブログ単位で上書きできる項目(アクセントカラー、ヘッダー画像、ブログ名、アイコン)と、インスタンスでのみ設定できる項目(サイト名、ロゴ、テーマ本体)を分ける。管理者は、ブログごとの上書きを許可するかどうかを決められる。
+- **テーマの実体は「デザイントークン + CSS」で、JS は含まない。** 実行時にインポートしても安全に扱えるようにするため。
+  - `theme.json`: `name`, `version`, `author`, `license`, `tokens`(color.light / color.dark、font、radius、spacing、content-width)、`layout`(組み込みレイアウトの選択: `list` / `cards` / `magazine`、ヘッダー形式)、`assets`(フォント、画像)
+  - `theme.css`(任意): 追加の CSS。`@layer theme` に閉じ込め、`@import` と外部 URL は、宣言したアセットに限って許可する。サニタイズしてから保存する。
+  - 配布形式は `.zip`(`theme.json` + `theme.css` + `assets/`)。管理画面からインポートとエクスポートができる。アセットは R2 に保存する。
+- **描画**: トークンは CSS カスタムプロパティ(`--mb-color-bg` など)として `<head>` に注入する。ライトとダークは `prefers-color-scheme` と手動の切り替えの両方に対応する。Markdown 本文の CSS(`packages/markdown/styles.css`)もこのトークンを参照する。
+- **プレビュー**: インポートしたテーマは、適用前に管理画面でプレビューできる(記事の承認フローと同じ「確認してから適用」の考え方)。
+- **コードを含むテーマ**(React コンポーネントでレイアウトを差し替えるもの)は Native プラグイン(§6)として扱い、ビルド時に組み込む。
+- 組み込みテーマ: `default`(墨グレー #2b2d31 / #efeeeb、Barlow Condensed の見出し)と、ダークを基調にした 1 種類程度。
+
+## 7. ブログ同士のフォロー
+
+- 各ブログを ActivityPub の Actor にする(`@blog@host`)。記事は `Article`(全文 HTML、`summary`、FEP-b2b8 の `preview` Note 付き)として配信する。
+- ログインユーザーは、自分の Actor から `Follow` を送る。受け取った `Create(Article)` は `inbox_items` に保存し、マイページで一覧表示する。
+- 同じソフト同士は NodeInfo の `software.name` で判別し、拡張機能(リアクションの同期など)を有効にする。
+- 同一インスタンス内のフォローは DB の参照だけで済ませる(連合を通さない)。
+- フォロー対象が RSS しかないサイトの場合は、フィードのポーリングに切り替える(後回し)。
+
+## 7.1 サーバーをまたいだ Org への共同公開
+
+「サーバー A のユーザーの記事を、サーバー B の Org の記事としても公開し、B のメンバーも編集できる」機能。
+
+**原則: 記事の正本(canonical)は 1 つだけ置き、作者のサーバー A に持たせる。** ActivityPub はオリジンが同じ actor からしか Update を受け付けない(FEP-fe34)ため、B が A の記事を直接書き換える標準の方法はない。そこで「公開」は標準の仕組み、「編集」は独自の委任 API で実現する。
+
+| 機能 | 方式 |
+|---|---|
+| Org の表現 | Org を **`Group` actor**(FEP-1b12)として公開する。メンバー権限は FEP-5219 の `affiliations` に揃える |
+| 掲載申請 | A から B の Org へ `Offer{Article}` を送る。B の editor 以上が承認したら `Accept` を返す |
+| 再配布 | B の Org が `Announce`(`audience` = Org)で配る。B の Org ページは複製を表示し、`rel=canonical` で A を指す |
+| 共著の表示 | FEP-336f / FEP-f12e に寄せる(`attributedTo` は作者 1 人のまま。共著者の表示は権限を伴わない) |
+| リモート編集 | A が **記事単位・期限付きの委任グラント** を B の Org に発行する(許可する操作: suggest / edit / publish)。B の UI は、B のサーバーを経由して A の編集 API を呼ぶ(サーバー間 OAuth、HTTP Signatures で B を認証) |
+| 競合 | A 側でリビジョンに `If-Match` をかける楽観ロック。衝突したら差分マージ画面へ回す。リアルタイム共同編集は後で DO + CRDT で追加する |
+| 承認フロー | 委任された編集も A の承認フロー(§4)に乗る。Org 側に別の承認が必要なら、`post:beforePublish` で B の Accept を待つ |
+| 取り消し・削除 | 作者か Org のどちらからでも委任を取り消せる。取り消したら `Undo{Announce}` を出す。A で記事を削除したら B は掲載を外す |
+| Mastodon などからの見え方 | 「A のユーザーの Article を B の Org がブーストした」ように見える |
+
+- 同じソフト同士(NodeInfo で判別)の場合だけ、委任編集 API と共著表示を有効にする。それ以外の実装には標準の AP の範囲で見せる。
+- 実装は Phase 3 以降。まず「同じインスタンス内の Org 記事」を作り、次に「リモート掲載(Offer/Announce)」、最後に「リモート編集の委任」の順に進める。
+
+## 7.2 委任編集の認可方式の比較
+
+| | A. OAuth access token | B. 署名付き capability token(UCAN / Biscuit 系) | C. 付与レコード + HTTP Signatures(推奨) |
+|---|---|---|---|
+| 権限の実体 | A サーバーの KV にあるトークンと props | トークン自体(A が署名) | A サーバーの D1 にある `edit_grants` 行 |
+| B の認証方法 | Bearer トークン | トークン + B の鍵による所有証明 | B の Org / メンバー actor の HTTP Signature(AP で実装済みのもの) |
+| 発行の流れ | B を OAuth クライアントとして登録し、作者が A で同意する。記事単位の権限は RAR(`authorization_details`)で表す | A が署名して `Offer` に同梱して送る | 作者が A で付与し、`Offer` で通知する |
+| Org 内のメンバーへの権限の再委任 | B が自前で管理する(A からは見えない) | トークンの連鎖で権限を狭めて渡せる。A が検証できる | B がメンバー actor で署名し、A は Org の `affiliations` を参照する |
+| 取り消し | 即時(行を削除するだけ) | 期限切れを待つか、失効リストを持つ | 即時 |
+| 秘密情報の保管 | B が refresh token を保管する | B がトークンを保管する | 不要(鍵は AP 用に元からある) |
+| 新しく作るもの | OAuth サーバー間フローとリフレッシュ処理 | トークン形式、検証ライブラリ、リプレイ対策 | 付与テーブルと検証ミドルウェア |
+
+**C を採用(2026-12-14 決定)。** 正本は常に A にあり、編集リクエストは必ず A に届くので、A が DB を引くことはコストにならない。その場合、B の「サーバーに問い合わせずに検証できる」という利点は効いてこない。認証には ActivityPub 用に必ず実装する HTTP Signatures を流用できる。B の「Org 内で権限を狭めて渡す」機能が必要になったら、C の付与レコードを正としたまま、B 形式のトークンを後から追加できる。
+
+### 7.3 C 方式の実装時の注意
+- **リプレイ対策**: 署名の対象に `Date` と `Digest`(または `Content-Digest`)を含め、時刻のずれは ±5 分まで許す。書き込みは `If-Match: <revision>` を必須にして、同じ要求を 2 回処理しても結果が変わらないようにする。
+- **鍵のローテーション**: 署名の検証に失敗したら actor の鍵を取り直して 1 回だけ再検証する(Fedify の標準の動き)。
+- **所属確認のキャッシュ**: Org の `affiliations` は短い TTL(例: 5 分)でキャッシュする。メンバーを外してから A 側に反映されるまでの遅れはこの TTL で決まる。
+- **任意の絞り込み**: 付与レコードに `allowed_members`(省略可)を持たせ、Org を完全には信頼しない場合はメンバーを個別に指定できるようにする。
+- **ブラウザと AI エージェント**: B のメンバーのブラウザや MCP クライアントは actor の鍵を持たないので、必ず B のサーバーを経由して代理で署名させる。
+- **監査**: A は編集ごとに「署名した actor、Org、付与 ID、リビジョン」を `audit_log` に残す。
+
+## 8. ロードマップ
+
+| Phase | 内容 |
+|---|---|
+| 0 | Vite+ モノレポの雛形、Hono + RR v8 を CF にデプロイ、D1/Drizzle、Better Auth |
+| 1 (MVP) | 記事の CRUD、Zenn 互換 Markdown、R2 画像、リビジョン、プレビュー、Approve → 公開、RSS、トピック |
+| 2 | MCP サーバー + OAuth、MCP ツール一式、提案と差分 UI、自動公開ポリシー |
+| 3 | プラグイン SDK(Native)、ActivityPub プラグイン、フォローとマイページ |
+| 4 | i18n プラグイン、Sandboxed プラグイン、Vercel アダプタ、スクラップ / Book |
+
+## 9. 未決事項
+- 公開ページの描画方式: 完全な SSR か、保存時に生成した HTML を KV/R2 から返すか
+- ActivityPub の扱い: コア同梱か、外せるプラグインか(本書は「既定で有効なプラグイン」として扱う)

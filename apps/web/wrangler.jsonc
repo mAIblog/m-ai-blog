@@ -1,0 +1,43 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "m-ai-blog",
+  "main": "./src/waku.server",
+  // nodejs_compat (includes AsyncLocalStorage) is needed by Waku and Better Auth.
+  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./dist/public",
+    "html_handling": "drop-trailing-slash",
+  },
+  // IDs below are placeholders for local development; replace them before deploying.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "m-ai-blog",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../../packages/db/migrations",
+    },
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "m-ai-blog-media",
+    },
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "KV",
+      "id": "00000000000000000000000000000000",
+    },
+  ],
+  "queues": {
+    "producers": [{ "binding": "JOBS", "queue": "m-ai-blog-jobs" }],
+    "consumers": [{ "queue": "m-ai-blog-jobs" }],
+  },
+  "vars": {
+    "BETTER_AUTH_URL": "http://localhost:3000",
+    // Local dev publishes right after approval; remove (or set "queue") for production.
+    "PUBLISH_MODE": "immediate",
+  },
+}

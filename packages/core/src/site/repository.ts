@@ -1,0 +1,70 @@
+import type { Id } from '../domain.ts';
+
+export type SiteAssetKind = 'logo' | 'favicon' | 'ogp' | 'theme';
+
+export interface SiteSettingsRecord {
+  name: string;
+  tagline: string | null;
+  logoAssetId: Id | null;
+  faviconAssetId: Id | null;
+  ogpAssetId: Id | null;
+  activeThemeId: string;
+  allowBlogAppearanceOverride: boolean;
+}
+
+export interface ThemeRecord {
+  id: string;
+  name: string;
+  version: string;
+  manifestJson: unknown;
+  sourceCss: string;
+  css: string;
+  assetPrefix: string;
+  importedByUserId: Id | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SiteAssetRecord {
+  id: Id;
+  kind: SiteAssetKind;
+  themeId: string | null;
+  path: string | null;
+  r2Key: string;
+  mime: string;
+  size: number;
+  createdAt: Date;
+}
+
+export interface BlogAppearanceRecord {
+  title: string;
+  accentColor: string | null;
+  headerImageAssetId: Id | null;
+  iconAssetId: Id | null;
+}
+
+/** Persistence for site settings, themes and blog appearance (design §6.1). */
+export interface SiteRepository {
+  getSiteSettings(): Promise<SiteSettingsRecord>;
+  updateSiteSettings(patch: Partial<SiteSettingsRecord>): Promise<SiteSettingsRecord>;
+
+  listThemes(): Promise<ThemeRecord[]>;
+  getTheme(id: string): Promise<ThemeRecord | null>;
+  /** Inserts or replaces the theme row (assets are managed separately). */
+  saveTheme(input: Omit<ThemeRecord, 'createdAt' | 'updatedAt'>): Promise<ThemeRecord>;
+  deleteTheme(id: string): Promise<void>;
+
+  insertSiteAsset(
+    input: Omit<SiteAssetRecord, 'id' | 'createdAt'> & { uploadedByUserId: Id | null },
+  ): Promise<SiteAssetRecord>;
+  getSiteAsset(id: Id): Promise<SiteAssetRecord | null>;
+  getSiteAssetByKey(key: string): Promise<SiteAssetRecord | null>;
+  listThemeAssets(themeId: string): Promise<SiteAssetRecord[]>;
+  deleteSiteAssets(ids: Id[]): Promise<void>;
+
+  getBlogAppearance(blogId: Id): Promise<BlogAppearanceRecord | null>;
+  updateBlogAppearance(
+    blogId: Id,
+    patch: Partial<BlogAppearanceRecord>,
+  ): Promise<BlogAppearanceRecord>;
+}

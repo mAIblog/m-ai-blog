@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 160" width="560" height="160">
+  <rect width="560" height="160" fill="#f3f3f1"/>
+  <text x="60" y="110" font-family="DIN Condensed" font-weight="700" font-size="88" letter-spacing="4" fill="#111114">M</text>
+  <rect x="110" y="40" width="80" height="78" fill="#111114"/>
+  <text x="150" y="110" text-anchor="middle" dx="2" font-family="DIN Condensed" font-weight="700" font-size="88" letter-spacing="4" fill="#f3f3f1">AI</text>
+  <text x="204" y="110" font-family="DIN Condensed" font-weight="700" font-size="88" letter-spacing="4" fill="#111114">BLOG</text>
+</svg>

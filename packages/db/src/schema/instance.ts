@@ -1,0 +1,31 @@
+import { sql } from 'drizzle-orm';
+import { check, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { boolean } from './_boolean.ts';
+import { revisionDisplayLevel, updatedAt } from './_columns.ts';
+
+// Single-row table (id = 1).
+export const instanceSettings = sqliteTable(
+  'instance_settings',
+  {
+    id: integer().primaryKey().default(1),
+    name: text().notNull().default('m-ai-blog'),
+    registrationMode: text({ enum: ['invite', 'approval', 'open'] })
+      .notNull()
+      .default('invite'),
+    revisionDisplayDefault: revisionDisplayLevel().notNull().default('off'),
+    revisionDisplayCap: revisionDisplayLevel().notNull().default('diff'),
+    revisionShowEditor: boolean().notNull().default(true),
+    revisionShowAiInvolvement: boolean().notNull().default(true),
+    // grace period between approval and actual publish (design §4)
+    publishGraceMinutes: integer().notNull().default(10),
+    // site appearance (design §6.1); asset ids point at site_assets
+    tagline: text(),
+    logoAssetId: text(),
+    faviconAssetId: text(),
+    ogpAssetId: text(),
+    activeThemeId: text().notNull().default('default'),
+    allowBlogAppearanceOverride: boolean().notNull().default(true),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check('instance_settings_singleton', sql`${t.id} = 1`)],
+);

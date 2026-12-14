@@ -1,0 +1,32 @@
+{
+  "name": "@m-ai-blog/markdown",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./shiki": "./src/shiki.ts",
+    "./styles.css": "./styles.css",
+    "./katex.css": "./katex.css"
+  },
+  "scripts": {
+    "verify:workers": "node scripts/verify-workers.mjs"
+  },
+  "dependencies": {
+    "katex": "0.19.1",
+    "markdown-it": "15.0.3",
+    "markdown-it-anchor": "10.1.0",
+    "markdown-it-container": "4.0.0",
+    "markdown-it-footnote": "4.0.0",
+    "shiki": "4.6.1",
+    "xss": "1.0.17",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261208.1"
+  }
+}

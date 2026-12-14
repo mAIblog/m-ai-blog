@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 140" width="520" height="140">
+  <rect width="520" height="140" fill="#ffffff"/>
+  <g font-family="'Inter','Helvetica Neue',Arial,sans-serif" font-size="88" font-weight="800" letter-spacing="-3">
+    <text x="28" y="100" fill="#1f2933">m</text>
+    <text x="104" y="100" fill="#3b5bfd">AI</text>
+    <text x="196" y="100" fill="#1f2933">blog</text>
+  </g>
+  <path d="M188 22 l5 13 l13 5 l-13 5 l-5 13 l-5 -13 l-13 -5 l13 -5 z" fill="#ffb020"/>
+</svg>

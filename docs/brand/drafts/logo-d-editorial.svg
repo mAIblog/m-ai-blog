@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 160" width="560" height="160">
+  <rect width="560" height="160" fill="#f6f4ef"/>
+  <text x="50" y="104" font-family="Avenir Next" font-weight="500" font-size="76" letter-spacing="-1.5" fill="#16161a">m<tspan font-family="Didot" font-style="italic" font-weight="400" font-size="84" fill="#b4532a" dx="2">AI</tspan><tspan dx="4">blog</tspan></text>
+  <circle cx="382" cy="100" r="5" fill="#b4532a"/>
+</svg>

@@ -1,0 +1,447 @@
+import { and, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from 'drizzle-orm';
+import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
+import {
+  DomainError,
+  type ActorRecord,
+  type AssetRecord,
+  type BlogRecord,
+  type InstanceSettingsRecord,
+  type PostRecord,
+  type Repository,
+  type RevisionRecord,
+} from '@m-ai-blog/core';
+import * as schema from './schema/index.ts';
+import { createSiteRepository } from './site-repository.ts';
+
+// Both the D1 driver and the sqlite-proxy test driver satisfy this.
+// oxlint-disable-next-line typescript/no-explicit-any
+export type AnyDatabase = BaseSQLiteDatabase<'async', any, typeof schema>;
+
+const {
+  actors,
+  approvals,
+  assets,
+  auditLog,
+  blogs,
+  instanceSettings,
+  orgMembers,
+  orgs,
+  posts,
+  revisions,
+  uploadTokens,
+  users,
+} = schema;
+
+const actorColumns = {
+  id: actors.id,
+  kind: actors.kind,
+  handle: actors.handle,
+  displayName: actors.displayName,
+  summary: actors.summary,
+  userId: actors.userId,
+};
+
+const isUniqueViolation = (error: unknown): boolean => {
+  for (let e: unknown = error; e instanceof Error; e = e.cause) {
+    if (/UNIQUE constraint failed|SQLITE_CONSTRAINT_(UNIQUE|PRIMARYKEY)/.test(e.message))
+      return true;
+  }
+  return false;
+};
+
+async function conflictOnUnique<T>(what: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new DomainError('conflict', `${what} already exists`, { reason: `${what}_taken` });
+    }
+    throw error;
+  }
+}
+
+const first = <T>(rows: T[]): T | null => rows[0] ?? null;
+
+const must = <T>(row: T | null | undefined, what: string): T => {
+  if (!row) throw new DomainError('not_found', `${what} not found`);
+  return row;
+};
+
+const toSettings = (row: typeof instanceSettings.$inferSelect): InstanceSettingsRecord => ({
+  name: row.name,
+  registrationMode: row.registrationMode,
+  revisionDisplayDefault: row.revisionDisplayDefault,
+  revisionDisplayCap: row.revisionDisplayCap,
+  revisionShowEditor: row.revisionShowEditor,
+  revisionShowAiInvolvement: row.revisionShowAiInvolvement,
+  publishGraceMinutes: row.publishGraceMinutes,
+});
+
+export function createRepository(db: AnyDatabase): Repository {
+  const getSettingsRow = async () =>
+    first(await db.select().from(instanceSettings).where(eq(instanceSettings.id, 1)).limit(1));
+
+  return {
+    ...createSiteRepository(db),
+
+    async getInstanceSettings() {
+      let row = await getSettingsRow();
+      if (!row) {
+        await db.insert(instanceSettings).values({ id: 1 }).onConflictDoNothing();
+        row = must(await getSettingsRow(), 'instance settings');
+      }
+      return toSettings(row);
+    },
+
+    async updateInstanceSettings(patch) {
+      await this.getInstanceSettings();
+      const rows = await db
+        .update(instanceSettings)
+        .set(patch)
+        .where(eq(instanceSettings.id, 1))
+        .returning();
+      return toSettings(must(first(rows), 'instance settings'));
+    },
+
+    async getUser(id) {
+      return first(
+        await db
+          .select({ id: users.id, name: users.name, role: users.role })
+          .from(users)
+          .where(eq(users.id, id))
+          .limit(1),
+      );
+    },
+
+    async findUserByEmail(email) {
+      return first(
+        await db
+          .select({ id: users.id, name: users.name, role: users.role })
+          .from(users)
+          .where(sql`lower(${users.email}) = lower(${email})`)
+          .limit(1),
+      );
+    },
+
+    async getActor(id) {
+      return first(await db.select(actorColumns).from(actors).where(eq(actors.id, id)).limit(1));
+    },
+
+    async getActors(ids) {
+      if (ids.length === 0) return [];
+      return db.select(actorColumns).from(actors).where(inArray(actors.id, ids));
+    },
+
+    async findActorByHandle(handle) {
+      return first(
+        await db
+          .select(actorColumns)
+          .from(actors)
+          .where(sql`lower(${actors.handle}) = lower(${handle})`)
+          .limit(1),
+      );
+    },
+
+    async findActorByUserId(userId) {
+      return first(
+        await db.select(actorColumns).from(actors).where(eq(actors.userId, userId)).limit(1),
+      );
+    },
+
+    async createActor(input) {
+      const rows = await conflictOnUnique('handle', () =>
+        db
+          .insert(actors)
+          .values({
+            kind: input.kind,
+            handle: input.handle,
+            displayName: input.displayName,
+            summary: input.summary ?? null,
+            userId: input.userId,
+          })
+          .returning(actorColumns),
+      );
+      return must(first(rows), 'actor') satisfies ActorRecord;
+    },
+
+    async createOrg(input) {
+      await db.insert(orgs).values(input);
+    },
+
+    async addOrgMember(input) {
+      await db
+        .insert(orgMembers)
+        .values(input)
+        .onConflictDoUpdate({
+          target: [orgMembers.orgActorId, orgMembers.userId],
+          set: { role: input.role },
+        });
+    },
+
+    async getOrgRole(orgActorId, userId) {
+      const row = first(
+        await db
+          .select({ role: orgMembers.role })
+          .from(orgMembers)
+          .where(and(eq(orgMembers.orgActorId, orgActorId), eq(orgMembers.userId, userId)))
+          .limit(1),
+      );
+      return row?.role ?? null;
+    },
+
+    async listOrgMemberships(userId) {
+      return db
+        .select({ orgActorId: orgMembers.orgActorId, role: orgMembers.role })
+        .from(orgMembers)
+        .where(eq(orgMembers.userId, userId));
+    },
+
+    async getBlog(id) {
+      return first(await db.select().from(blogs).where(eq(blogs.id, id)).limit(1));
+    },
+
+    async getBlogByActorId(actorId) {
+      return first(await db.select().from(blogs).where(eq(blogs.actorId, actorId)).limit(1));
+    },
+
+    async listBlogsByActorIds(actorIds) {
+      if (actorIds.length === 0) return [];
+      return db.select().from(blogs).where(inArray(blogs.actorId, actorIds));
+    },
+
+    async createBlog(input) {
+      const rows = await conflictOnUnique('blog', () =>
+        db
+          .insert(blogs)
+          .values({
+            actorId: input.actorId,
+            title: input.title,
+            description: input.description ?? null,
+          })
+          .returning(),
+      );
+      return must(first(rows), 'blog') satisfies BlogRecord;
+    },
+
+    async updateBlog(id, patch) {
+      if (Object.keys(patch).length === 0) return must(await this.getBlog(id), 'blog');
+      const rows = await db.update(blogs).set(patch).where(eq(blogs.id, id)).returning();
+      return must(first(rows), 'blog');
+    },
+
+    async getPost(id) {
+      return first(await db.select().from(posts).where(eq(posts.id, id)).limit(1));
+    },
+
+    async getPostBySlug(blogId, slug) {
+      return first(
+        await db
+          .select()
+          .from(posts)
+          .where(and(eq(posts.blogId, blogId), eq(posts.slug, slug)))
+          .limit(1),
+      );
+    },
+
+    async createPost(input) {
+      const rows = await conflictOnUnique('slug', () => db.insert(posts).values(input).returning());
+      return must(first(rows), 'post') satisfies PostRecord;
+    },
+
+    async updatePost(id, patch, guard) {
+      const conditions: SQL[] = [eq(posts.id, id)];
+      if (guard?.headRevisionId !== undefined) {
+        conditions.push(
+          guard.headRevisionId === null
+            ? isNull(posts.headRevisionId)
+            : eq(posts.headRevisionId, guard.headRevisionId),
+        );
+      }
+      if (guard?.status) conditions.push(inArray(posts.status, guard.status));
+      const rows = await conflictOnUnique('slug', () =>
+        db
+          .update(posts)
+          .set({ ...patch, updatedAt: new Date() })
+          .where(and(...conditions))
+          .returning(),
+      );
+      return first(rows);
+    },
+
+    async listPosts(query) {
+      const conditions: SQL[] = [eq(posts.blogId, query.blogId), isNull(posts.deletedAt)];
+      if (query.visibility === 'published') conditions.push(isNotNull(posts.publishedRevisionId));
+      if (query.visibility === 'drafts') conditions.push(ne(posts.status, 'published'));
+      return db
+        .select()
+        .from(posts)
+        .where(and(...conditions))
+        .orderBy(
+          query.visibility === 'published' ? desc(posts.publishedAt) : desc(posts.updatedAt),
+          desc(posts.createdAt),
+        )
+        .limit(query.limit)
+        .offset(query.offset);
+    },
+
+    async listPublishedEntries(query) {
+      const conditions: SQL[] = [isNull(posts.deletedAt)];
+      if (query.blogId) conditions.push(eq(posts.blogId, query.blogId));
+      return db
+        .select({ post: posts, revision: revisions, actor: actorColumns })
+        .from(posts)
+        .innerJoin(revisions, eq(revisions.id, posts.publishedRevisionId))
+        .innerJoin(actors, eq(actors.id, posts.ownerActorId))
+        .where(and(...conditions))
+        .orderBy(desc(revisions.publishedAt), desc(posts.publishedAt))
+        .limit(query.limit);
+    },
+
+    async getRevision(id) {
+      return first(await db.select().from(revisions).where(eq(revisions.id, id)).limit(1));
+    },
+
+    async getRevisions(ids) {
+      if (ids.length === 0) return [];
+      return db.select().from(revisions).where(inArray(revisions.id, ids));
+    },
+
+    async listRevisions(postId) {
+      return db
+        .select()
+        .from(revisions)
+        .where(eq(revisions.postId, postId))
+        .orderBy(revisions.number);
+    },
+
+    async insertRevision(input) {
+      const rows = await conflictOnUnique('revision', () =>
+        db.insert(revisions).values(input).returning(),
+      );
+      return must(first(rows), 'revision') satisfies RevisionRecord;
+    },
+
+    async deleteRevision(id) {
+      await db.delete(revisions).where(eq(revisions.id, id));
+    },
+
+    async updateRevision(id, patch) {
+      const rows = await db.update(revisions).set(patch).where(eq(revisions.id, id)).returning();
+      return must(first(rows), 'revision');
+    },
+
+    async insertApproval(input) {
+      const rows = await db.insert(approvals).values(input).returning();
+      return must(first(rows), 'approval');
+    },
+
+    async findActiveApproval(revisionId) {
+      return first(
+        await db
+          .select()
+          .from(approvals)
+          .where(and(eq(approvals.revisionId, revisionId), isNull(approvals.invalidatedAt)))
+          .orderBy(desc(approvals.approvedAt))
+          .limit(1),
+      );
+    },
+
+    async invalidateApprovals(postId, at) {
+      const rows = await db
+        .update(approvals)
+        .set({ invalidatedAt: at })
+        .where(
+          and(
+            isNull(approvals.invalidatedAt),
+            inArray(
+              approvals.revisionId,
+              db.select({ id: revisions.id }).from(revisions).where(eq(revisions.postId, postId)),
+            ),
+          ),
+        )
+        .returning({ id: approvals.id });
+      return rows.length;
+    },
+
+    async insertAsset(input) {
+      const rows = await db.insert(assets).values(input).returning();
+      return must(first(rows), 'asset') satisfies AssetRecord;
+    },
+
+    async getAsset(id) {
+      return first(await db.select().from(assets).where(eq(assets.id, id)).limit(1));
+    },
+
+    async getAssetByKey(key) {
+      return first(await db.select().from(assets).where(eq(assets.r2Key, key)).limit(1));
+    },
+
+    async updateAsset(id, patch) {
+      const rows = await db.update(assets).set(patch).where(eq(assets.id, id)).returning();
+      return must(first(rows), 'asset');
+    },
+
+    async listAssets(blogId) {
+      return db
+        .select()
+        .from(assets)
+        .where(eq(assets.blogId, blogId))
+        .orderBy(desc(assets.createdAt));
+    },
+
+    async deleteAsset(id) {
+      await db.delete(assets).where(eq(assets.id, id));
+    },
+
+    async insertUploadToken(input) {
+      await db.insert(uploadTokens).values(input);
+    },
+
+    async getUploadToken(tokenHash) {
+      return first(
+        await db
+          .select({
+            tokenHash: uploadTokens.tokenHash,
+            assetId: uploadTokens.assetId,
+            blogId: uploadTokens.blogId,
+            mime: uploadTokens.mime,
+            size: uploadTokens.size,
+            expiresAt: uploadTokens.expiresAt,
+            usedAt: uploadTokens.usedAt,
+          })
+          .from(uploadTokens)
+          .where(eq(uploadTokens.tokenHash, tokenHash))
+          .limit(1),
+      );
+    },
+
+    async consumeUploadToken(tokenHash, at) {
+      const rows = await db
+        .update(uploadTokens)
+        .set({ usedAt: at })
+        .where(
+          and(
+            eq(uploadTokens.tokenHash, tokenHash),
+            isNull(uploadTokens.usedAt),
+            sql`${uploadTokens.expiresAt} > ${at.getTime()}`,
+          ),
+        )
+        .returning({ tokenHash: uploadTokens.tokenHash });
+      return rows.length === 1;
+    },
+
+    async insertAudit(entry) {
+      await db.insert(auditLog).values({
+        blogId: entry.blogId,
+        actorUserId: entry.actorUserId,
+        agentClientId: entry.agentClientId ?? null,
+        action: entry.action,
+        targetType: entry.targetType ?? null,
+        targetId: entry.targetId ?? null,
+        revisionId: entry.revisionId ?? null,
+        revisionHash: entry.revisionHash ?? null,
+        metadata: entry.metadata ?? null,
+      });
+    },
+  };
+}

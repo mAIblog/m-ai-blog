@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 200" width="560" height="200">
+  <rect width="560" height="200" fill="#121216"/>
+  <g transform="translate(40,30)">
+    <circle cx="70" cy="70" r="66" fill="none" stroke="#e9e4d8" stroke-width="1.5"/>
+    <text x="70" y="98" text-anchor="middle" font-family="Didot" font-style="italic" font-size="92" fill="#e9e4d8">m</text>
+    <path d="M112 26 l3 9 l9 3 l-9 3 l-3 9 l-3 -9 l-9 -3 l9 -3 z" fill="#c9a96e"/>
+  </g>
+  <text x="210" y="96" font-family="Didot" font-size="58" fill="#e9e4d8" letter-spacing="1">m<tspan font-style="italic" fill="#c9a96e">AI</tspan>blog</text>
+  <text x="212" y="134" font-family="Avenir Next" font-weight="500" font-size="13" letter-spacing="6" fill="#8d8a83">WRITE WITH YOUR AI</text>
+</svg>

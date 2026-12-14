@@ -1,0 +1,68 @@
+import type { PostStatus } from './types.ts';
+
+export const STATUS_LABELS: Record<PostStatus, string> = {
+  draft: '下書き',
+  awaiting_approval: '承認待ち',
+  scheduled: '予約',
+  published: '公開',
+};
+
+export const STATUS_ORDER: readonly PostStatus[] = [
+  'draft',
+  'awaiting_approval',
+  'scheduled',
+  'published',
+];
+
+/** Groups list rows by post status, keeping the order inside each group. */
+export function groupByStatus<T extends { post: { status: PostStatus } }>(
+  rows: readonly T[],
+): Record<PostStatus, T[]> {
+  const groups: Record<PostStatus, T[]> = {
+    draft: [],
+    awaiting_approval: [],
+    scheduled: [],
+    published: [],
+  };
+  for (const row of rows) groups[row.post.status].push(row);
+  return groups;
+}
+
+/** "あと 3 分 05 秒" style countdown; null once the time has passed. */
+export function formatRemaining(target: Date | string, now: Date): string | null {
+  const ms = new Date(target).getTime() - now.getTime();
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  const total = Math.ceil(ms / 1000);
+  const days = Math.floor(total / 86_400);
+  const hours = Math.floor((total % 86_400) / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  if (days > 0) return `あと ${days} 日 ${hours} 時間`;
+  if (hours > 0) return `あと ${hours} 時間 ${minutes} 分`;
+  return `あと ${minutes} 分 ${String(seconds).padStart(2, '0')} 秒`;
+}
+
+const dateTimeFormat = new Intl.DateTimeFormat('ja-JP', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+export const formatDateTime = (value: Date | string | null): string =>
+  value ? dateTimeFormat.format(new Date(value)) : '-';
+
+export function authorLabel(revision: {
+  authorKind: 'human' | 'agent';
+  agentClientId: string | null;
+}): string {
+  if (revision.authorKind === 'agent') {
+    return revision.agentClientId ? `AI (${revision.agentClientId})` : 'AI';
+  }
+  return '人間';
+}
+
+/** Public URL of a post: /@handle/slug. */
+export const publicPostPath = (handle: string, slug: string): string =>
+  `/@${encodeURIComponent(handle)}/${encodeURIComponent(slug)}`;

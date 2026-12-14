@@ -1,0 +1,62 @@
+import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { boolean } from './_boolean.ts';
+import { createdAt, id, timestampMs, updatedAt } from './_columns.ts';
+import { blogs } from './actors.ts';
+import { users } from './auth.ts';
+import { posts, revisions } from './content.ts';
+
+// Per-post, time-limited delegation to a remote org (design §7.2 option C).
+export const editGrants = sqliteTable(
+  'edit_grants',
+  {
+    id: id(),
+    blogId: text()
+      .notNull()
+      .references(() => blogs.id, { onDelete: 'cascade' }),
+    postId: text()
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    granteeActorUri: text().notNull(),
+    operations: text({ mode: 'json' }).$type<Array<'suggest' | 'edit' | 'publish'>>().notNull(),
+    allowedMembers: text({ mode: 'json' }).$type<string[]>(),
+    expiresAt: integer({ mode: 'timestamp_ms' }).notNull(),
+    revokedAt: timestampMs(),
+    createdByUserId: text().references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('edit_grants_post_idx').on(t.postId),
+    index('edit_grants_grantee_idx').on(t.granteeActorUri),
+  ],
+);
+
+export const auditLog = sqliteTable(
+  'audit_log',
+  {
+    id: id(),
+    blogId: text().references(() => blogs.id, { onDelete: 'set null' }),
+    actorUserId: text().references(() => users.id, { onDelete: 'set null' }),
+    actorUri: text(),
+    agentClientId: text(),
+    grantId: text().references(() => editGrants.id, { onDelete: 'set null' }),
+    action: text().notNull(),
+    targetType: text(),
+    targetId: text(),
+    revisionId: text().references(() => revisions.id, { onDelete: 'set null' }),
+    revisionHash: text(),
+    metadata: text({ mode: 'json' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('audit_log_blog_created_idx').on(t.blogId, t.createdAt)],
+);
+
+export const agentPolicies = sqliteTable('agent_policies', {
+  blogId: text()
+    .primaryKey()
+    .references(() => blogs.id, { onDelete: 'cascade' }),
+  autoPublishEnabled: boolean().notNull().default(false),
+  allowedClientIds: text({ mode: 'json' }).$type<string[]>(),
+  graceMinutes: integer().notNull().default(10),
+  updatedByUserId: text().references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: updatedAt(),
+});

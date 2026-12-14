@@ -1,0 +1,552 @@
+import type { ChangeKind, Id } from '../domain.ts';
+import { DomainError, isDomainError, notFound } from '../errors.ts';
+import { agentClientIdOf, type Principal } from '../principal.ts';
+import type {
+  ApprovalRecord,
+  BlogRecord,
+  PostRecord,
+  PostVisibility,
+  RevisionRecord,
+} from '../repository.ts';
+import { contentHash, generateSlug, isValidSlug } from '../util.ts';
+import { audit } from './audit.ts';
+import type { ServiceContext } from './context.ts';
+import {
+  assertCanWritePost,
+  getBlogAccess,
+  loadBlog,
+  requireBlogCapability,
+  requireSessionPrincipal,
+} from './permissions.ts';
+
+/** Cloudflare Queues caps message delay at 12 hours; longer waits are re-enqueued. */
+export const MAX_QUEUE_DELAY_SECONDS = 12 * 60 * 60;
+
+export interface DraftContent {
+  title: string;
+  bodyMd: string;
+  frontmatter?: unknown;
+}
+
+export interface CreateDraftInput extends DraftContent {
+  blogId: Id;
+  slug?: string;
+}
+
+export interface UpdateDraftInput extends Partial<DraftContent> {
+  baseRevisionId: Id;
+  /** Only while the post has never been published (public URLs stay stable). */
+  slug?: string;
+}
+
+export interface ChangeMeta {
+  changeNote?: string | null;
+  changeKind?: ChangeKind | null;
+}
+
+export interface PostWithRevision {
+  post: PostRecord;
+  revision: RevisionRecord;
+}
+
+export interface PostSummary {
+  post: PostRecord;
+  title: string;
+  excerpt: string | null;
+}
+
+export type PublishOutcome =
+  | { status: 'published'; post: PostRecord; revision: RevisionRecord }
+  | { status: 'not_due'; remainingSeconds: number }
+  | { status: 'skipped'; reason: string };
+
+export interface ApproveResult {
+  post: PostRecord;
+  approval: ApprovalRecord;
+  dispatch: 'queue' | 'immediate' | 'none';
+  publish?: PublishOutcome;
+}
+
+export class PostService {
+  readonly #ctx: ServiceContext;
+
+  constructor(ctx: ServiceContext) {
+    this.#ctx = ctx;
+  }
+
+  async createDraft(principal: Principal, input: CreateDraftInput): Promise<PostWithRevision> {
+    const { repo } = this.#ctx;
+    const blog = await loadBlog(repo, input.blogId);
+    await requireBlogCapability(repo, blog, principal, 'write');
+    const slug = input.slug ?? generateSlug();
+    if (!isValidSlug(slug)) {
+      throw new DomainError('validation', 'invalid slug', { field: 'slug' });
+    }
+    const post = await repo.createPost({
+      blogId: blog.id,
+      ownerActorId: blog.actorId,
+      authorUserId: principal.userId,
+      slug,
+    });
+    const revision = await this.#insertRevision(principal, post, null, {
+      title: input.title,
+      bodyMd: input.bodyMd,
+      frontmatter: input.frontmatter,
+    });
+    const updated = await repo.updatePost(post.id, { headRevisionId: revision.id });
+    if (!updated) throw notFound('post');
+    await audit(this.#ctx, principal, {
+      blogId: blog.id,
+      action: 'post.create_draft',
+      targetType: 'post',
+      targetId: post.id,
+      revisionId: revision.id,
+      revisionHash: revision.contentHash,
+    });
+    return { post: updated, revision };
+  }
+
+  /** Optimistic lock: baseRevisionId must still be the head. A new head voids approvals. */
+  async updateDraft(
+    principal: Principal,
+    postId: Id,
+    input: UpdateDraftInput,
+  ): Promise<PostWithRevision & { created: boolean }> {
+    const { repo } = this.#ctx;
+    const { post, blog } = await this.#loadPost(postId);
+    const access = await getBlogAccess(repo, blog, principal.userId);
+    assertCanWritePost(access, post, principal);
+
+    if (post.headRevisionId !== input.baseRevisionId) {
+      throw staleBase(post.headRevisionId);
+    }
+    const head = await this.#requireRevision(post.headRevisionId);
+    let current = post;
+    if (input.slug !== undefined && input.slug !== post.slug) {
+      current = await this.#renameSlug(principal, post, input.slug, input.baseRevisionId);
+    }
+    if (
+      input.title === undefined &&
+      input.bodyMd === undefined &&
+      input.frontmatter === undefined
+    ) {
+      return { post: current, revision: head, created: false };
+    }
+    const next: DraftContent = {
+      title: input.title ?? head.title,
+      bodyMd: input.bodyMd ?? head.bodyMd,
+      frontmatter: input.frontmatter === undefined ? head.frontmatterJson : input.frontmatter,
+    };
+    if ((await contentHash(next)) === head.contentHash) {
+      return { post: current, revision: head, created: false };
+    }
+
+    let revision: RevisionRecord;
+    try {
+      revision = await this.#insertRevision(principal, post, head, next);
+    } catch (error) {
+      if (isDomainError(error) && error.code === 'conflict') {
+        const latest = await repo.getPost(postId);
+        throw staleBase(latest?.headRevisionId ?? null);
+      }
+      throw error;
+    }
+    const updated = await repo.updatePost(
+      post.id,
+      { headRevisionId: revision.id, status: 'draft', scheduledAt: null },
+      { headRevisionId: head.id },
+    );
+    if (!updated) {
+      await repo.deleteRevision(revision.id);
+      const latest = await repo.getPost(postId);
+      throw staleBase(latest?.headRevisionId ?? null);
+    }
+    await repo.invalidateApprovals(post.id, this.#ctx.clock.now());
+    await audit(this.#ctx, principal, {
+      blogId: blog.id,
+      action: 'post.update_draft',
+      targetType: 'post',
+      targetId: post.id,
+      revisionId: revision.id,
+      revisionHash: revision.contentHash,
+      metadata: post.status === 'draft' ? null : { previousStatus: post.status },
+    });
+    return { post: updated, revision, created: true };
+  }
+
+  /** head requires draft access; published is public. */
+  async getPost(
+    principal: Principal | null,
+    postId: Id,
+    version: 'head' | 'published' = 'head',
+  ): Promise<PostWithRevision> {
+    const { repo } = this.#ctx;
+    const { post, blog } = await this.#loadPost(postId);
+    if (version === 'published') {
+      if (!post.publishedRevisionId) throw notFound('published revision');
+      return { post, revision: await this.#requireRevision(post.publishedRevisionId) };
+    }
+    const access = await getBlogAccess(repo, blog, principal?.userId ?? null);
+    if (!access.capabilities.has('read_drafts')) throw notFound('post');
+    return { post, revision: await this.#requireRevision(post.headRevisionId) };
+  }
+
+  async listPosts(
+    principal: Principal | null,
+    blogId: Id,
+    options: { visibility?: PostVisibility; limit?: number; offset?: number } = {},
+  ): Promise<PostSummary[]> {
+    const { repo } = this.#ctx;
+    const blog = await loadBlog(repo, blogId);
+    const visibility = options.visibility ?? 'published';
+    if (visibility !== 'published') {
+      const access = await getBlogAccess(repo, blog, principal?.userId ?? null);
+      if (!access.capabilities.has('read_drafts')) {
+        throw new DomainError('forbidden', 'draft access required');
+      }
+    }
+    const posts = await repo.listPosts({
+      blogId,
+      visibility,
+      limit: Math.min(options.limit ?? 20, 100),
+      offset: options.offset ?? 0,
+    });
+    const revisionIds = posts.flatMap((p) => {
+      const id = visibility === 'published' ? p.publishedRevisionId : p.headRevisionId;
+      return id ? [id] : [];
+    });
+    const byId = new Map((await repo.getRevisions(revisionIds)).map((r) => [r.id, r]));
+    return posts.map((post) => {
+      const rev = byId.get(
+        (visibility === 'published' ? post.publishedRevisionId : post.headRevisionId) ?? '',
+      );
+      return { post, title: rev?.title ?? '', excerpt: rev?.excerpt ?? null };
+    });
+  }
+
+  async requestReview(
+    principal: Principal,
+    postId: Id,
+    input: { revisionId: Id; note?: string | null } & ChangeMeta,
+  ): Promise<PostRecord> {
+    const { repo } = this.#ctx;
+    const { post, blog } = await this.#loadPost(postId);
+    const access = await getBlogAccess(repo, blog, principal.userId);
+    assertCanWritePost(access, post, principal);
+    if (post.headRevisionId !== input.revisionId) throw staleBase(post.headRevisionId);
+    if (post.status !== 'draft') {
+      throw new DomainError('invalid_state', `cannot request review from ${post.status}`);
+    }
+    if (post.publishedRevisionId === input.revisionId) {
+      throw new DomainError('invalid_state', 'revision is already published');
+    }
+    const revision = await this.#applyChangeMeta(input.revisionId, input);
+    const updated = await repo.updatePost(
+      post.id,
+      { status: 'awaiting_approval' },
+      { headRevisionId: input.revisionId, status: ['draft'] },
+    );
+    if (!updated) throw new DomainError('conflict', 'post changed concurrently');
+    await audit(this.#ctx, principal, {
+      blogId: blog.id,
+      action: 'post.request_review',
+      targetType: 'post',
+      targetId: post.id,
+      revisionId: revision.id,
+      revisionHash: revision.contentHash,
+      metadata: input.note ? { note: input.note } : null,
+    });
+    return updated;
+  }
+
+  /**
+   * Human approval of a specific revision (web session only). Schedules the publish after the
+   * instance grace period; the approval is void as soon as the head moves.
+   */
+  async approve(
+    principal: Principal,
+    postId: Id,
+    input: { revisionId: Id; publishAt?: Date | null } & ChangeMeta,
+  ): Promise<ApproveResult> {
+    requireSessionPrincipal(principal, 'approve');
+    const { repo, clock } = this.#ctx;
+    const { post, blog } = await this.#loadPost(postId);
+    await requireBlogCapability(repo, blog, principal, 'approve');
+    if (post.status !== 'awaiting_approval') {
+      throw new DomainError('invalid_state', `cannot approve from ${post.status}`);
+    }
+    if (post.headRevisionId !== input.revisionId) {
+      throw new DomainError('conflict', 'revision is no longer the head', {
+        reason: 'approval_stale',
+        headRevisionId: post.headRevisionId,
+      });
+    }
+    const settings = await repo.getInstanceSettings();
+    const now = clock.now();
+    const earliest = new Date(now.getTime() + settings.publishGraceMinutes * 60_000);
+    const scheduledAt =
+      input.publishAt && input.publishAt.getTime() > earliest.getTime()
+        ? input.publishAt
+        : earliest;
+
+    const revision = await this.#applyChangeMeta(input.revisionId, input);
+    const approval = await repo.insertApproval({
+      blogId: blog.id,
+      revisionId: revision.id,
+      approvedBy: principal.userId,
+    });
+    const updated = await repo.updatePost(
+      post.id,
+      { status: 'scheduled', scheduledAt },
+      { headRevisionId: revision.id, status: ['awaiting_approval'] },
+    );
+    if (!updated) {
+      await repo.invalidateApprovals(post.id, now);
+      throw new DomainError('conflict', 'post changed concurrently', { reason: 'approval_stale' });
+    }
+    await audit(this.#ctx, principal, {
+      blogId: blog.id,
+      action: 'post.approve',
+      targetType: 'post',
+      targetId: post.id,
+      revisionId: revision.id,
+      revisionHash: revision.contentHash,
+      metadata: { scheduledAt: scheduledAt.toISOString() },
+    });
+
+    const job = { type: 'post.publish' as const, postId: post.id, revisionId: revision.id };
+    if (this.#ctx.config.publishMode === 'immediate') {
+      const publish = await this.executePublish(job, { ignoreSchedule: true });
+      const latest = (await repo.getPost(post.id)) ?? updated;
+      return { post: latest, approval, dispatch: 'immediate', publish };
+    }
+    if (this.#ctx.jobs) {
+      const delaySeconds = Math.max(0, Math.ceil((scheduledAt.getTime() - now.getTime()) / 1000));
+      await this.#ctx.jobs.send(job, {
+        delaySeconds: Math.min(delaySeconds, MAX_QUEUE_DELAY_SECONDS),
+      });
+      return { post: updated, approval, dispatch: 'queue' };
+    }
+    return { post: updated, approval, dispatch: 'none' };
+  }
+
+  /** Withdraws a review request or cancels a scheduled publish (back to draft). */
+  async cancelSchedule(principal: Principal, postId: Id): Promise<PostRecord> {
+    const { repo, clock } = this.#ctx;
+    const { post, blog } = await this.#loadPost(postId);
+    const access = await getBlogAccess(repo, blog, principal.userId);
+    assertCanWritePost(access, post, principal);
+    if (post.status !== 'scheduled' && post.status !== 'awaiting_approval') {
+      throw new DomainError('invalid_state', `nothing to cancel in ${post.status}`);
+    }
+    const updated = await repo.updatePost(
+      post.id,
+      { status: 'draft', scheduledAt: null },
+      { status: ['scheduled', 'awaiting_approval'] },
+    );
+    if (!updated) throw new DomainError('conflict', 'post changed concurrently');
+    await repo.invalidateApprovals(post.id, clock.now());
+    await audit(this.#ctx, principal, {
+      blogId: blog.id,
+      action: 'post.cancel_schedule',
+      targetType: 'post',
+      targetId: post.id,
+      metadata: { previousStatus: post.status },
+    });
+    return updated;
+  }
+
+  /** Queue consumer entry point. Re-checks every precondition; safe to run more than once. */
+  async executePublish(
+    job: { postId: Id; revisionId: Id },
+    options: { ignoreSchedule?: boolean } = {},
+  ): Promise<PublishOutcome> {
+    const { repo, clock, renderer, hooks } = this.#ctx;
+    const post = await repo.getPost(job.postId);
+    if (!post || post.deletedAt) return { status: 'skipped', reason: 'post_missing' };
+    if (post.status !== 'scheduled') return { status: 'skipped', reason: 'not_scheduled' };
+    if (post.headRevisionId !== job.revisionId)
+      return { status: 'skipped', reason: 'head_changed' };
+    const approval = await repo.findActiveApproval(job.revisionId);
+    if (!approval) return { status: 'skipped', reason: 'approval_missing' };
+    const now = clock.now();
+    if (!options.ignoreSchedule && post.scheduledAt && post.scheduledAt.getTime() > now.getTime()) {
+      return {
+        status: 'not_due',
+        remainingSeconds: Math.ceil((post.scheduledAt.getTime() - now.getTime()) / 1000),
+      };
+    }
+
+    const current = await this.#requireRevision(job.revisionId);
+    const rendered = await renderer.render(current.bodyMd);
+    const revision = await repo.updateRevision(current.id, {
+      html: rendered.html,
+      excerpt: rendered.excerpt,
+      publishedAt: current.publishedAt ?? now,
+    });
+    const previousRevisionId = post.publishedRevisionId;
+    const updated = await repo.updatePost(
+      post.id,
+      {
+        status: 'published',
+        publishedRevisionId: revision.id,
+        publishedAt: post.publishedAt ?? now,
+        scheduledAt: null,
+      },
+      { headRevisionId: revision.id, status: ['scheduled'] },
+    );
+    if (!updated) return { status: 'skipped', reason: 'concurrent_change' };
+
+    await audit(this.#ctx, null, {
+      blogId: post.blogId,
+      actorUserId: approval.approvedBy,
+      action: 'post.publish',
+      targetType: 'post',
+      targetId: post.id,
+      revisionId: revision.id,
+      revisionHash: revision.contentHash,
+      metadata: { approvalId: approval.id, previousRevisionId },
+    });
+    if (previousRevisionId && previousRevisionId !== revision.id) {
+      await hooks.emit('post:afterUpdate', { post: updated, revision, previousRevisionId });
+    } else {
+      await hooks.emit('post:afterPublish', { post: updated, revision });
+    }
+    return { status: 'published', post: updated, revision };
+  }
+
+  async unpublish(principal: Principal, postId: Id): Promise<PostRecord> {
+    const { repo, clock, hooks } = this.#ctx;
+    const { post, blog } = await this.#loadPost(postId);
+    await requireBlogCapability(repo, blog, principal, 'approve');
+    if (!post.publishedRevisionId) throw new DomainError('invalid_state', 'post is not published');
+    const updated = await repo.updatePost(post.id, {
+      status: 'draft',
+      publishedRevisionId: null,
+      publishedAt: null,
+      scheduledAt: null,
+    });
+    if (!updated) throw notFound('post');
+    await repo.invalidateApprovals(post.id, clock.now());
+    await audit(this.#ctx, principal, {
+      blogId: blog.id,
+      action: 'post.unpublish',
+      targetType: 'post',
+      targetId: post.id,
+      revisionId: post.publishedRevisionId,
+    });
+    await hooks.emit('post:afterDelete', { post: updated, reason: 'unpublished' });
+    return updated;
+  }
+
+  /** Soft delete. Published posts need approve rights; drafts only need write rights. */
+  async deletePost(principal: Principal, postId: Id): Promise<void> {
+    const { repo, clock, hooks } = this.#ctx;
+    const { post, blog } = await this.#loadPost(postId);
+    const access = await getBlogAccess(repo, blog, principal.userId);
+    if (post.publishedRevisionId) {
+      if (!access.capabilities.has('approve')) {
+        throw new DomainError('forbidden', 'missing capability: approve');
+      }
+    } else {
+      assertCanWritePost(access, post, principal);
+    }
+    const now = clock.now();
+    const updated = await repo.updatePost(post.id, { deletedAt: now, scheduledAt: null });
+    if (!updated) throw notFound('post');
+    await repo.invalidateApprovals(post.id, now);
+    await audit(this.#ctx, principal, {
+      blogId: blog.id,
+      action: 'post.delete',
+      targetType: 'post',
+      targetId: post.id,
+    });
+    if (post.publishedRevisionId) {
+      await hooks.emit('post:afterDelete', { post: updated, reason: 'deleted' });
+    }
+  }
+
+  async #renameSlug(
+    principal: Principal,
+    post: PostRecord,
+    slug: string,
+    baseRevisionId: Id,
+  ): Promise<PostRecord> {
+    if (!isValidSlug(slug)) {
+      throw new DomainError('validation', 'invalid slug', { field: 'slug' });
+    }
+    if (post.publishedRevisionId || post.publishedAt) {
+      throw new DomainError('invalid_state', 'slug cannot change after publishing', {
+        reason: 'slug_locked',
+      });
+    }
+    const renamed = await this.#ctx.repo.updatePost(
+      post.id,
+      { slug },
+      { headRevisionId: baseRevisionId },
+    );
+    if (!renamed) {
+      const latest = await this.#ctx.repo.getPost(post.id);
+      throw staleBase(latest?.headRevisionId ?? null);
+    }
+    await audit(this.#ctx, principal, {
+      blogId: post.blogId,
+      action: 'post.update_slug',
+      targetType: 'post',
+      targetId: post.id,
+      metadata: { from: post.slug, to: slug },
+    });
+    return renamed;
+  }
+
+  async #loadPost(postId: Id): Promise<{ post: PostRecord; blog: BlogRecord }> {
+    const { repo } = this.#ctx;
+    const post = await repo.getPost(postId);
+    if (!post || post.deletedAt) throw notFound('post');
+    return { post, blog: await loadBlog(repo, post.blogId) };
+  }
+
+  async #requireRevision(id: Id | null): Promise<RevisionRecord> {
+    const revision = id ? await this.#ctx.repo.getRevision(id) : null;
+    if (!revision) throw notFound('revision');
+    return revision;
+  }
+
+  async #applyChangeMeta(revisionId: Id, meta: ChangeMeta): Promise<RevisionRecord> {
+    const patch: ChangeMeta = {};
+    if (meta.changeNote !== undefined) patch.changeNote = meta.changeNote;
+    if (meta.changeKind !== undefined) patch.changeKind = meta.changeKind;
+    if (Object.keys(patch).length === 0) return this.#requireRevision(revisionId);
+    return this.#ctx.repo.updateRevision(revisionId, patch);
+  }
+
+  async #insertRevision(
+    principal: Principal,
+    post: PostRecord,
+    parent: RevisionRecord | null,
+    content: DraftContent,
+  ): Promise<RevisionRecord> {
+    return this.#ctx.repo.insertRevision({
+      blogId: post.blogId,
+      postId: post.id,
+      number: (parent?.number ?? 0) + 1,
+      parentId: parent?.id ?? null,
+      authorKind: principal.via === 'agent' ? 'agent' : 'human',
+      authorUserId: principal.userId,
+      agentClientId: agentClientIdOf(principal),
+      title: content.title,
+      bodyMd: content.bodyMd,
+      frontmatterJson: content.frontmatter ?? null,
+      contentHash: await contentHash(content),
+      changeNote: null,
+      changeKind: null,
+    });
+  }
+}
+
+function staleBase(headRevisionId: Id | null): DomainError {
+  return new DomainError('conflict', 'base revision is not the current head', {
+    reason: 'stale_base',
+    headRevisionId,
+  });
+}

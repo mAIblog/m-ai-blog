@@ -1,0 +1,27 @@
+{
+  "name": "m-ai-blog",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @m-ai-blog/web dev",
+    "build": "pnpm --filter @m-ai-blog/web build",
+    "check": "vp check",
+    "check:fix": "vp check --fix",
+    "lint": "vp lint",
+    "fmt": "vp fmt",
+    "test": "vp test",
+    "db:generate": "pnpm --filter @m-ai-blog/db generate",
+    "db:migrate:local": "pnpm --filter @m-ai-blog/web db:migrate:local",
+    "typecheck": "tsc -p packages/core && tsc -p packages/db && tsc -p packages/theme && tsc -p packages/markdown && tsc -p packages/server && tsc -p apps/web"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261211.1",
+    "typescript": "7.0.2",
+    "vite-plus": "1.10.0",
+    "wrangler": "4.173.1"
+  },
+  "engines": {
+    "node": ">=24.11.0"
+  },
+  "packageManager": "pnpm@12.15.0"
+}

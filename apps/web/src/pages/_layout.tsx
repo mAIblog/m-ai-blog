@@ -1,0 +1,118 @@
+import type { ReactNode } from 'react';
+import { ThemeToggle } from '../components/site/theme-toggle.tsx';
+import { getServices, getViewer, orNull, readCookie, requestUrl } from '../lib/site-server.ts';
+import '@m-ai-blog/markdown/katex.css';
+import '../styles/site.css';
+import '../styles.css';
+
+const DEFAULT_SITE_NAMES = new Set(['m-ai-blog', 'mAIblog']);
+
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const services = getServices();
+  const url = requestUrl();
+  const [site, viewer] = await Promise.all([services.site.getSite(), getViewer()]);
+
+  let theme = await services.themes.active();
+  let previewing = false;
+  const previewId = url.searchParams.get('theme-preview');
+  if (previewId && viewer?.isAdmin) {
+    const preview = await orNull(() => services.themes.preview(viewer.principal, previewId));
+    if (preview) {
+      theme = preview;
+      previewing = true;
+    }
+  }
+
+  const cookieMode = readCookie('mb-color-mode');
+  const mode = cookieMode === 'light' || cookieMode === 'dark' ? cookieMode : 'system';
+  const ogImage = new URL(site.ogpUrl ?? '/brand/ogp.png', url.origin).toString();
+  const { layout, scheme, name: themeName } = theme.manifest;
+
+  return (
+    <>
+      <style href={`mb-theme-${theme.id}`} precedence="mb-theme">
+        {theme.css}
+      </style>
+      {site.faviconUrl ? (
+        <link rel="icon" href={site.faviconUrl} />
+      ) : (
+        <>
+          <link rel="icon" href="/favicon.ico" sizes="any" />
+          <link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png" />
+        </>
+      )}
+      <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
+      <link rel="alternate" type="application/rss+xml" title={site.name} href="/feed.xml" />
+      <meta name="theme-color" content={scheme === 'dark-only' ? '#1f2023' : '#efeeeb'} />
+      <meta property="og:site_name" content={site.name} />
+      <meta property="og:image" content={ogImage} />
+      <meta name="twitter:card" content="summary_large_image" />
+      {site.tagline && <meta name="description" content={site.tagline} />}
+
+      <div className="site" data-list={layout.list} data-header={layout.header}>
+        {previewing && (
+          <div className="preview-banner" role="status">
+            テーマ「{themeName}」をプレビュー中(まだ適用されていません)
+            <a href="/admin/site">サイト設定に戻る</a>
+          </div>
+        )}
+        <header className="site-header">
+          <div className="site-header-inner">
+            <a href="/" className="brand" aria-label={`${site.name} トップ`}>
+              {site.logoUrl ? (
+                <img className="brand-logo" src={site.logoUrl} alt={site.name} />
+              ) : DEFAULT_SITE_NAMES.has(site.name) ? (
+                <>
+                  <img
+                    className="brand-logo logo-light"
+                    src="/brand/mAIblog-logo.svg"
+                    alt="mAIblog"
+                  />
+                  <img
+                    className="brand-logo logo-dark"
+                    src="/brand/mAIblog-logo-inverse.svg"
+                    alt=""
+                  />
+                </>
+              ) : (
+                <>
+                  <img className="brand-mark" src="/brand/mAIblog-mark-small.svg" alt="" />
+                  <span className="brand-name">{site.name}</span>
+                </>
+              )}
+            </a>
+            {site.tagline && layout.header === 'centered' && (
+              <p className="site-tagline">{site.tagline}</p>
+            )}
+            <nav className="site-nav" aria-label="サイト">
+              {viewer ? (
+                <>
+                  <a href="/dashboard">ダッシュボード</a>
+                  {viewer.isAdmin && <a href="/admin/site">サイト設定</a>}
+                </>
+              ) : (
+                <>
+                  <a href="/login">ログイン</a>
+                  <a href="/signup">新規登録</a>
+                </>
+              )}
+              {scheme === 'auto' && <ThemeToggle initial={mode} />}
+            </nav>
+          </div>
+        </header>
+        <main className="site-main">{children}</main>
+        <footer className="site-footer">
+          <div className="site-footer-inner">
+            <span>{site.name}</span>
+            <a href="/feed.xml">RSS</a>
+            <span className="muted">Powered by mAIblog</span>
+          </div>
+        </footer>
+      </div>
+    </>
+  );
+}
+
+export const getConfig = async () => {
+  return { render: 'dynamic' } as const;
+};

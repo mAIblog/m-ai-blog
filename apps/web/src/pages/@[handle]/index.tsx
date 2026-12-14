@@ -1,0 +1,71 @@
+import { requestNotFound } from 'waku/router/server';
+import { PostList } from '../../components/site/post-list.tsx';
+import { accentStyle, pageFromUrl, PAGE_SIZE_DEFAULT } from '../../lib/blog-page.ts';
+import { getServices, orNull, requestUrl } from '../../lib/site-server.ts';
+
+export default async function BlogPage({ handle }: { handle: string }) {
+  const services = getServices();
+  const url = requestUrl();
+  const { page, limit, offset } = pageFromUrl(url);
+  const profile = await orNull(() => services.public.getProfile(handle, { limit, offset }));
+  if (!profile) {
+    requestNotFound();
+    return null;
+  }
+  const appearance = await orNull(() => services.site.getBlogAppearance(profile.blog.id));
+  const base = `/@${profile.actor.handle}`;
+  const title = appearance?.title ?? profile.blog.title;
+  const description = profile.blog.description ?? profile.actor.summary;
+
+  return (
+    <section className="blog" style={accentStyle(appearance)}>
+      <title>{title}</title>
+      <meta property="og:title" content={title} />
+      <meta property="og:type" content="website" />
+      {description && <meta property="og:description" content={description} />}
+      {description && <meta name="description" content={description} />}
+      <link rel="alternate" type="application/rss+xml" title={title} href={`${base}/feed.xml`} />
+      <link rel="canonical" href={new URL(base, url.origin).toString()} />
+
+      {appearance?.headerImageUrl && (
+        <div className="blog-cover">
+          <img src={appearance.headerImageUrl} alt="" />
+        </div>
+      )}
+      <header className="blog-head">
+        {appearance?.iconUrl && <img className="blog-icon" src={appearance.iconUrl} alt="" />}
+        <div>
+          <h1 className="page-title">{title}</h1>
+          <p className="blog-owner">
+            {profile.actor.displayName} <span className="muted">@{profile.actor.handle}</span>
+          </p>
+          {description && <p className="page-lead">{description}</p>}
+        </div>
+        <a className="feed-link" href={`${base}/feed.xml`}>
+          RSS
+        </a>
+      </header>
+
+      <PostList
+        empty="まだ公開された記事はありません。"
+        items={profile.posts.map((p) => ({
+          id: p.id,
+          href: `${base}/${p.slug}`,
+          title: p.title,
+          excerpt: p.excerpt,
+          publishedAt: p.publishedAt,
+        }))}
+      />
+      <nav className="pager" aria-label="ページ">
+        {page > 1 && <a href={page === 2 ? base : `${base}?page=${page - 1}`}>← 新しい記事</a>}
+        {profile.posts.length === PAGE_SIZE_DEFAULT && (
+          <a href={`${base}?page=${page + 1}`}>古い記事 →</a>
+        )}
+      </nav>
+    </section>
+  );
+}
+
+export const getConfig = async () => {
+  return { render: 'dynamic' } as const;
+};
