@@ -564,6 +564,12 @@
   gap: 0.4rem;
 }
 
+/* Keep the badge row a row: the generic list rules would make it a grid with a 16rem basis. */
+.dash-list li.suggestion > .dash-row {
+  display: flex;
+  flex: none;
+}
+
 .suggestion-diff {
   white-space: pre-wrap;
   word-break: break-word;
