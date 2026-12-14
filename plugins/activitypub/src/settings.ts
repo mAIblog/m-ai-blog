@@ -1,0 +1,18 @@
+import { z } from 'zod';
+
+export const settingsSchema = z.object({
+  updateDebounceSeconds: z.number().int().min(0).max(3600).default(180).meta({
+    title: '更新の集約時間 (秒)',
+    description:
+      '公開済みの記事を更新したとき、Update を配るまで待つ時間。連続した修正は最後の版だけを配ります。0 で即時。',
+  }),
+  blockedHosts: z.array(z.string().trim().min(1).max(253)).max(1000).default([]).meta({
+    title: 'ブロックするホスト',
+    description: 'ここに書いたホストからのフォローや投稿は受け付けません (1 行に 1 つ)。',
+  }),
+});
+
+export type ApSettings = z.output<typeof settingsSchema>;
+
+export const PLUGIN_NAME = 'activitypub';
+export const PLUGIN_VERSION = '0.1.0';

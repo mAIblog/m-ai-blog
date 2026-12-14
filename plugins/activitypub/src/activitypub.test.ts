@@ -1,0 +1,554 @@
+import type { Federation } from '@fedify/fedify';
+import { createFederation, createInboxContext } from '@fedify/testing';
+import {
+  Accept,
+  type Activity,
+  Announce,
+  Article,
+  Create,
+  Delete,
+  Follow,
+  Like,
+  Person,
+  Reject,
+  Tombstone,
+  Undo,
+  Update,
+} from '@fedify/vocab';
+import type { Principal } from '@m-ai-blog/core';
+import type { PluginContext, PluginRuntime } from '@m-ai-blog/plugin-sdk';
+import { sqlitePluginDatabase } from '@m-ai-blog/plugin-sdk/testing';
+import { attachPlugins, createApp, type ServerEnv } from '@m-ai-blog/server';
+import { createHarness, type Harness } from '@m-ai-blog/server/testing';
+import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
+import { registerFederation } from './federation.ts';
+import { activityPub } from './index.ts';
+import { matchesBlockList } from './remote.ts';
+import { ApRuntime, setApRuntime, UPDATE_JOB } from './runtime.ts';
+import type { ApSettings } from './settings.ts';
+import { ApStore } from './store.ts';
+import type { ApData } from './types.ts';
+
+const ORIGIN = 'https://blog.example';
+const REMOTE = 'https://remote.example/users/carol';
+
+let h: Harness;
+let alice: Principal;
+let bob: Principal;
+let plugins: PluginRuntime;
+let ctx: PluginContext<ApSettings>;
+
+async function setup() {
+  h = createHarness();
+  alice = h.addUser('alice');
+  bob = h.addUser('bob');
+  plugins = attachPlugins(h.services, {
+    plugins: [activityPub],
+    db: sqlitePluginDatabase(h.database.sqlite),
+    origin: ORIGIN,
+  });
+  await plugins.ready();
+  ctx = plugins.context(activityPub) as PluginContext<ApSettings>;
+}
+
+/** Replaces Fedify with @fedify/testing's mock federation (no network, sent activities recorded). */
+function mockFederation() {
+  const data: ApData = { plugin: ctx, store: new ApStore(ctx.db) };
+  const federation = createFederation<ApData>({ contextData: data, origin: ORIGIN });
+  registerFederation(federation);
+  const runtime = new ApRuntime(ctx, federation as unknown as Federation<ApData>);
+  setApRuntime(ctx, runtime);
+
+  // The mock's own receiveActivity() hands listeners a context without URI routing;
+  // this one borrows the routing of a regular mock context on our origin.
+  const receive = async (activity: Activity) => {
+    const base = federation.createContext(new URL(ORIGIN), data);
+    const inbox = createInboxContext<ApData>({
+      data,
+      federation: federation as unknown as Federation<ApData>,
+      url: new URL(ORIGIN),
+      getActorUri: (identifier) => base.getActorUri(identifier),
+      getObjectUri: (cls, values) => base.getObjectUri(cls, values),
+      getFollowersUri: (identifier) => base.getFollowersUri(identifier),
+      getInboxUri: ((identifier?: string) =>
+        identifier === undefined ? base.getInboxUri() : base.getInboxUri(identifier)) as never,
+      // The mock only routes actor URIs.
+      parseUri: ((uri: URL | null) => {
+        const id = uri && /^\/ap\/articles\/([^/]+)$/.exec(uri.pathname)?.[1];
+        return id
+          ? { type: 'object', class: Article, typeId: Article.typeId, values: { id } }
+          : base.parseUri(uri);
+      }) as never,
+      sendActivity: ((...args: Parameters<typeof base.sendActivity>) =>
+        base.sendActivity(...args)) as never,
+      lookupNodeInfo: (async () => undefined) as never,
+    });
+    const listeners = (
+      federation as unknown as {
+        inboxListeners: Map<string, Array<(c: typeof inbox, a: Activity) => Promise<void>>>;
+      }
+    ).inboxListeners.get(activity.constructor.name);
+    for (const listener of listeners ?? []) await listener(inbox, activity);
+  };
+  return { federation, runtime, store: data.store, receive };
+}
+
+const blogOf = (principal: Principal, handle: string) =>
+  h.services.blogs.createUserBlog(principal, {
+    handle,
+    displayName: handle,
+    title: `${handle}'s blog`,
+  });
+
+async function approveAndPublish(principal: Principal, postId: string, revisionId: string) {
+  await h.services.posts.requestReview(principal, postId, { revisionId });
+  await h.services.posts.approve(principal, postId, { revisionId });
+  h.clock.advanceMinutes(10);
+  return h.services.posts.executePublish({ postId, revisionId });
+}
+
+async function publishPost(principal: Principal, blogId: string, slug: string, title: string) {
+  const { post, revision } = await h.services.posts.createDraft(principal, {
+    blogId,
+    slug,
+    title,
+    bodyMd: 'first version\n',
+  });
+  await approveAndPublish(principal, post.id, revision.id);
+  return { post, revision };
+}
+
+async function revise(principal: Principal, postId: string, title: string) {
+  const current = await h.services.posts.getPost(principal, postId);
+  const next = await h.services.posts.updateDraft(principal, postId, {
+    baseRevisionId: current.revision.id,
+    title,
+    bodyMd: `${title} body\n`,
+  });
+  await approveAndPublish(principal, postId, next.revision.id);
+  return next.revision;
+}
+
+const carol = () =>
+  new Person({
+    id: new URL(REMOTE),
+    preferredUsername: 'carol',
+    name: 'Carol',
+    inbox: new URL(`${REMOTE}/inbox`),
+  });
+
+const pluginJobs = () =>
+  h.jobs.sent.flatMap((s) => (s.message.type === 'plugin.job' ? [{ ...s, job: s.message }] : []));
+
+beforeEach(setup);
+afterEach(() => h.database.close());
+
+describe('block list', () => {
+  it('matches hosts, subdomains and exact actor URIs', () => {
+    const actor = new URL('https://social.bad.example/users/x');
+    expect(matchesBlockList(actor, ['bad.example'])).toBe(true);
+    expect(matchesBlockList(actor, ['https://social.bad.example/users/x'])).toBe(true);
+    expect(matchesBlockList(actor, ['good.example', ''])).toBe(false);
+    expect(matchesBlockList(new URL('https://notbad.example/u'), ['bad.example'])).toBe(false);
+  });
+});
+
+describe('outgoing activities', () => {
+  it('delivers Create(Article) to followers when a post is published', async () => {
+    const { federation } = mockFederation();
+    const { blog, actor } = await blogOf(alice, 'alice');
+    const { post } = await publishPost(alice, blog.id, 'hello', 'Hello');
+
+    expect(federation.sentActivities).toHaveLength(1);
+    const create = federation.sentActivities[0]!.activity;
+    expect(create).toBeInstanceOf(Create);
+    expect(create.actorId?.href).toBe(`${ORIGIN}/users/${actor.id}`);
+    const article = await (create as Create).getObject();
+    expect(article).toBeInstanceOf(Article);
+    expect(article?.id?.href).toBe(`${ORIGIN}/ap/articles/${post.id}`);
+    expect(article?.name?.toString()).toBe('Hello');
+    expect(article?.content?.toString()).toContain('first version');
+    expect(article?.url instanceof URL ? article.url.href : null).toBe(`${ORIGIN}/@alice/hello`);
+    expect(article?.attributionId?.href).toBe(`${ORIGIN}/users/${actor.id}`);
+    const json = (await article!.toJsonLd()) as { preview?: { type?: string; content?: string } };
+    expect(json.preview?.type).toBe('Note');
+    expect(json.preview?.content).toContain('Hello');
+  });
+
+  it('debounces updates and delivers only the last version', async () => {
+    const { federation, runtime } = mockFederation();
+    const { blog } = await blogOf(alice, 'alice');
+    const { post } = await publishPost(alice, blog.id, 'hello', 'Hello');
+    federation.reset();
+
+    await revise(alice, post.id, 'Second');
+    await revise(alice, post.id, 'Third');
+    expect(federation.sentActivities).toHaveLength(0);
+    const jobs = pluginJobs();
+    expect(jobs.map((j) => [j.job.job, j.delaySeconds])).toEqual([
+      [UPDATE_JOB, 180],
+      [UPDATE_JOB, 180],
+    ]);
+
+    // The first job fires while the window of the second update is still open.
+    h.clock.advanceMinutes(1);
+    await plugins.runJob(jobs[0]!.job);
+    expect(federation.sentActivities).toHaveLength(0);
+    expect(await runtime.flushUpdate(post.id)).toBe('waiting');
+
+    h.clock.advanceMinutes(3);
+    await plugins.runJob(jobs[1]!.job);
+    expect(federation.sentActivities).toHaveLength(1);
+    const update = federation.sentActivities[0]!.activity;
+    expect(update).toBeInstanceOf(Update);
+    const article = await (update as Update).getObject();
+    expect(article?.name?.toString()).toBe('Third');
+    expect((article as Article).updated).not.toBeNull();
+    // Nothing left to send.
+    expect(await runtime.flushUpdate(post.id)).toBe('nothing');
+  });
+
+  it('sends updates right away when the debounce is 0', async () => {
+    const { federation } = mockFederation();
+    await plugins.update('activitypub', { settings: { updateDebounceSeconds: 0 } });
+    const { blog } = await blogOf(alice, 'alice');
+    const { post } = await publishPost(alice, blog.id, 'hello', 'Hello');
+    federation.reset();
+    await revise(alice, post.id, 'Second');
+    expect(federation.sentActivities.map((s) => s.activity.constructor)).toEqual([Update]);
+  });
+
+  it('delivers Delete(Tombstone) when a post is unpublished', async () => {
+    const { federation } = mockFederation();
+    const { blog } = await blogOf(alice, 'alice');
+    const { post } = await publishPost(alice, blog.id, 'hello', 'Hello');
+    federation.reset();
+    await h.services.posts.unpublish(alice, post.id);
+    expect(federation.sentActivities).toHaveLength(1);
+    const del = federation.sentActivities[0]!.activity as Delete;
+    expect(del).toBeInstanceOf(Delete);
+    const tombstone = await del.getObject();
+    expect(tombstone).toBeInstanceOf(Tombstone);
+    expect(tombstone?.id?.href).toBe(`${ORIGIN}/ap/articles/${post.id}`);
+  });
+
+  it('stays silent while the plugin is disabled', async () => {
+    const { federation } = mockFederation();
+    await plugins.update('activitypub', { enabled: false });
+    const { blog } = await blogOf(alice, 'alice');
+    await publishPost(alice, blog.id, 'hello', 'Hello');
+    expect(federation.sentActivities).toHaveLength(0);
+    expect(h.services.follows.federationEnabled).toBe(true);
+    await expect(
+      h.services.follows.followRemote(alice, '@carol@remote.example'),
+    ).rejects.toMatchObject({ details: { reason: 'federation_disabled' } });
+  });
+});
+
+describe('inbox', () => {
+  const followOf = (actorId: string, id = 'https://remote.example/follows/1') =>
+    new Follow({ id: new URL(id), actor: carol(), object: new URL(`${ORIGIN}/users/${actorId}`) });
+
+  it('accepts a Follow automatically and counts the follower', async () => {
+    const { federation, store, receive } = mockFederation();
+    const { blog, actor } = await blogOf(alice, 'alice');
+    await receive(followOf(actor.id));
+
+    const followers = await store.listFollowers(actor.id);
+    expect(followers.map((f) => [f.uri, f.status, f.handle])).toEqual([
+      [REMOTE, 'accepted', 'carol'],
+    ]);
+    expect(federation.sentActivities.map((s) => s.activity.constructor)).toEqual([Accept]);
+    expect((await h.services.follows.followState(null, blog.id)).followerCount).toBe(1);
+
+    const notices = await h.services.notifications.list(alice);
+    expect(notices.items.map((n) => [n.kind, n.data?.followerHandle])).toEqual([
+      ['follow', '@carol@remote.example'],
+    ]);
+    const listed = await h.services.follows.listFollowers(alice);
+    expect(listed[0]?.remote.map((r) => r.actor.handle)).toEqual(['carol']);
+
+    // Undo(Follow) removes the follower again.
+    await receive(
+      new Undo({
+        id: new URL('https://remote.example/undos/1'),
+        actor: new URL(REMOTE),
+        object: followOf(actor.id),
+      }),
+    );
+    expect(await store.countFollowers(actor.id)).toBe(0);
+  });
+
+  it('keeps follow requests pending when the blog approves followers manually', async () => {
+    const { federation, runtime, store, receive } = mockFederation();
+    const { actor } = await blogOf(alice, 'alice');
+    await store.setBlogSettings(actor.id, { manuallyApprovesFollowers: true, blocked: [] });
+    await receive(followOf(actor.id));
+    expect(federation.sentActivities).toHaveLength(0);
+    const [pending] = await store.listFollowers(actor.id);
+    expect(pending?.status).toBe('pending');
+    expect(await store.countFollowers(actor.id)).toBe(0);
+
+    await runtime.approveFollower(pending!.id);
+    expect(federation.sentActivities.map((s) => s.activity.constructor)).toEqual([Accept]);
+    expect(await store.countFollowers(actor.id)).toBe(1);
+  });
+
+  it('rejects follows from blocked hosts', async () => {
+    const { federation, store, receive } = mockFederation();
+    const { actor } = await blogOf(alice, 'alice');
+    await plugins.update('activitypub', { settings: { blockedHosts: ['remote.example'] } });
+    await receive(followOf(actor.id));
+    expect(await store.listFollowers(actor.id)).toEqual([]);
+    expect(federation.sentActivities.map((s) => s.activity.constructor)).toEqual([Reject]);
+  });
+
+  it('stores articles of followed actors, sanitized, and applies Update / Delete', async () => {
+    const { receive } = mockFederation();
+    await blogOf(bob, 'bob');
+    const follow = await h.services.follows.followRemote(bob, REMOTE).catch(() => null);
+    // The mock federation cannot look up remote actors; register the follow directly.
+    expect(follow).toBeNull();
+    const repo = h.services.context.repo;
+    const remote = await repo.upsertRemoteActor({
+      uri: REMOTE,
+      handle: 'carol',
+      host: 'remote.example',
+      type: 'Person',
+      displayName: 'Carol',
+      inboxUrl: `${REMOTE}/inbox`,
+      sharedInboxUrl: null,
+      softwareName: 'maiblog',
+      fetchedAt: new Date(),
+    });
+    const pending = await repo.insertFollow({
+      followerUserId: 'bob',
+      localBlogId: null,
+      remoteActorId: remote.id,
+      status: 'pending',
+      activityUri: null,
+    });
+
+    // Accept of the Follow sent from here.
+    await receive(
+      new Accept({
+        id: new URL('https://remote.example/accepts/1'),
+        actor: new URL(REMOTE),
+        object: new URL(`${ORIGIN}/ap/follows/${pending.id}`),
+      }),
+    );
+    expect((await repo.getFollow(pending.id))?.status).toBe('accepted');
+
+    const article = (title: string, content: string) =>
+      new Article({
+        id: new URL('https://remote.example/ap/articles/1'),
+        attribution: new URL(REMOTE),
+        name: title,
+        content,
+        summary: '<p>short <b>summary</b></p>',
+        url: new URL('https://remote.example/@carol/hello'),
+      });
+    await receive(
+      new Create({
+        id: new URL('https://remote.example/ap/articles/1#create'),
+        actor: new URL(REMOTE),
+        object: article(
+          'Remote hello',
+          '<p>Hi<script>alert(1)</script> <a href="javascript:x">x</a></p>',
+        ),
+      }),
+    );
+    let timeline = await h.services.follows.timeline(bob);
+    expect(timeline).toHaveLength(1);
+    expect(timeline[0]).toMatchObject({
+      source: 'remote',
+      activityType: 'Create',
+      title: 'Remote hello',
+      summary: 'short summary',
+      url: 'https://remote.example/@carol/hello',
+    });
+    expect(timeline[0]?.contentHtml).toContain('Hi');
+    expect(timeline[0]?.contentHtml).not.toContain('<script');
+    expect(timeline[0]?.contentHtml).not.toContain('javascript:');
+    // alice does not follow carol
+    expect(await h.services.follows.timeline(alice)).toEqual([]);
+
+    await receive(
+      new Update({
+        id: new URL('https://remote.example/ap/articles/1#update-2'),
+        actor: new URL(REMOTE),
+        object: article('Remote hello (edited)', '<p>Edited</p>'),
+      }),
+    );
+    timeline = await h.services.follows.timeline(bob);
+    expect(timeline).toHaveLength(1);
+    expect(timeline[0]).toMatchObject({ activityType: 'Update', title: 'Remote hello (edited)' });
+
+    // A Delete from another origin must not remove it.
+    await receive(
+      new Delete({
+        id: new URL('https://evil.example/deletes/1'),
+        actor: new URL('https://evil.example/users/mallory'),
+        object: new URL('https://remote.example/ap/articles/1'),
+      }),
+    );
+    expect(await h.services.follows.timeline(bob)).toHaveLength(1);
+    await receive(
+      new Delete({
+        id: new URL('https://remote.example/ap/articles/1#delete'),
+        actor: new URL(REMOTE),
+        object: new Tombstone({ id: new URL('https://remote.example/ap/articles/1') }),
+      }),
+    );
+    expect(await h.services.follows.timeline(bob)).toEqual([]);
+  });
+
+  it('only counts likes and boosts of local articles', async () => {
+    const { store, receive } = mockFederation();
+    const { blog } = await blogOf(alice, 'alice');
+    const { post } = await publishPost(alice, blog.id, 'hello', 'Hello');
+    const object = new URL(`${ORIGIN}/ap/articles/${post.id}`);
+    const like = new Like({
+      id: new URL('https://remote.example/likes/1'),
+      actor: new URL(REMOTE),
+      object,
+    });
+    await receive(like);
+    await receive(like);
+    await receive(
+      new Announce({
+        id: new URL('https://remote.example/boosts/1'),
+        actor: new URL(REMOTE),
+        object,
+      }),
+    );
+    expect(await store.countReactions(post.id)).toEqual({ like: 1, announce: 1 });
+
+    await receive(
+      new Undo({
+        id: new URL('https://remote.example/undos/2'),
+        actor: new URL(REMOTE),
+        object: like,
+      }),
+    );
+    expect(await store.countReactions(post.id)).toEqual({ like: 0, announce: 1 });
+  });
+});
+
+describe('HTTP endpoints (real Fedify)', () => {
+  const env = {} as ServerEnv;
+  const AP = { accept: 'application/activity+json' };
+
+  function app() {
+    return createApp({
+      plugins: [activityPub],
+      services: () => h.services,
+      resolvePrincipal: async (c) => {
+        const userId = c.req.header('x-test-user');
+        return userId ? { via: 'session', userId } : null;
+      },
+    });
+  }
+
+  it('serves WebFinger, the actor, NodeInfo and the outbox', async () => {
+    const { blog, actor } = await blogOf(alice, 'alice');
+    await publishPost(alice, blog.id, 'hello', 'Hello');
+    const server = app();
+
+    const finger = await server.request(
+      `${ORIGIN}/.well-known/webfinger?resource=acct:alice@blog.example`,
+      {},
+      env,
+    );
+    expect(finger.status).toBe(200);
+    const jrd = (await finger.json()) as { links: Array<{ rel: string; href?: string }> };
+    expect(jrd.links.find((l) => l.rel === 'self')?.href).toBe(`${ORIGIN}/users/${actor.id}`);
+
+    const person = await server.request(`${ORIGIN}/users/${actor.id}`, { headers: AP }, env);
+    expect(person.status).toBe(200);
+    const doc = (await person.json()) as Record<string, unknown>;
+    expect(doc).toMatchObject({
+      type: 'Person',
+      preferredUsername: 'alice',
+      inbox: `${ORIGIN}/users/${actor.id}/inbox`,
+      url: `${ORIGIN}/@alice`,
+    });
+    expect((doc.publicKey as { publicKeyPem?: string }).publicKeyPem).toContain('BEGIN PUBLIC KEY');
+
+    const discovery = await server.request(`${ORIGIN}/.well-known/nodeinfo`, {}, env);
+    expect(discovery.status).toBe(200);
+    const nodeinfo = await server.request(`${ORIGIN}/nodeinfo/2.1`, {}, env);
+    expect(((await nodeinfo.json()) as { software: { name: string } }).software.name).toBe(
+      'maiblog',
+    );
+
+    const outbox = await server.request(`${ORIGIN}/users/${actor.id}/outbox`, { headers: AP }, env);
+    expect(((await outbox.json()) as { totalItems: number }).totalItems).toBe(1);
+  });
+
+  it('exposes orgs as Group actors', async () => {
+    const { actor } = await h.services.blogs.createOrgBlog(alice, {
+      handle: 'team',
+      displayName: 'Team',
+      title: 'Team blog',
+    });
+    const res = await app().request(`${ORIGIN}/users/${actor.id}`, { headers: AP }, env);
+    expect(((await res.json()) as { type: string }).type).toBe('Group');
+  });
+
+  it('answers article and blog URLs with ActivityPub objects on request', async () => {
+    const { blog, actor } = await blogOf(alice, 'alice');
+    const { post } = await publishPost(alice, blog.id, 'hello', 'Hello');
+    const server = app();
+
+    const article = await server.request(`${ORIGIN}/@alice/hello`, { headers: AP }, env);
+    expect(article.status).toBe(200);
+    expect(article.headers.get('content-type')).toContain('application/activity+json');
+    expect(await article.json()).toMatchObject({
+      type: 'Article',
+      id: `${ORIGIN}/ap/articles/${post.id}`,
+      name: 'Hello',
+      attributedTo: `${ORIGIN}/users/${actor.id}`,
+      url: `${ORIGIN}/@alice/hello`,
+    });
+
+    const byId = await server.request(`${ORIGIN}/ap/articles/${post.id}`, { headers: AP }, env);
+    expect(((await byId.json()) as { type: string }).type).toBe('Article');
+
+    const profile = await server.request(`${ORIGIN}/@alice`, { headers: AP }, env);
+    expect(((await profile.json()) as { type: string }).type).toBe('Person');
+
+    // Browsers and drafts are not answered here (the web frontend renders them).
+    const html = await server.request(
+      `${ORIGIN}/@alice/hello`,
+      { headers: { accept: 'text/html' } },
+      env,
+    );
+    expect(html.status).toBe(404);
+    const missing = await server.request(`${ORIGIN}/@alice/nope`, { headers: AP }, env);
+    expect(missing.status).toBe(404);
+  });
+
+  it('lets blog owners manage federation settings', async () => {
+    const { blog } = await blogOf(alice, 'alice');
+    const server = app();
+    const path = `${ORIGIN}/api/plugins/activitypub/blogs/${blog.id}/settings`;
+    expect((await server.request(path, {}, env)).status).toBe(403);
+    expect((await server.request(path, { headers: { 'x-test-user': 'bob' } }, env)).status).toBe(
+      403,
+    );
+    const saved = await server.request(
+      path,
+      {
+        method: 'PUT',
+        headers: { 'x-test-user': 'alice', 'content-type': 'application/json' },
+        body: JSON.stringify({ manuallyApprovesFollowers: true, blocked: ['spam.example'] }),
+      },
+      env,
+    );
+    expect(await saved.json()).toEqual({
+      manuallyApprovesFollowers: true,
+      blocked: ['spam.example'],
+    });
+  });
+});

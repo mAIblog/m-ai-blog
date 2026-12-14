@@ -12,7 +12,7 @@
     "test": "vp test",
     "db:generate": "pnpm --filter @m-ai-blog/db generate",
     "db:migrate:local": "pnpm --filter @m-ai-blog/web db:migrate:local",
-    "typecheck": "tsc -p packages/core && tsc -p packages/db && tsc -p packages/theme && tsc -p packages/markdown && tsc -p packages/plugin-sdk && tsc -p packages/server && tsc -p apps/web"
+    "typecheck": "tsc -p packages/core && tsc -p packages/db && tsc -p packages/theme && tsc -p packages/markdown && tsc -p packages/plugin-sdk && tsc -p packages/server && tsc -p plugins/activitypub && tsc -p apps/web"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261211.1",

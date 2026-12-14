@@ -1,0 +1,173 @@
+import type { Context } from '@fedify/fedify';
+import {
+  Article,
+  Create,
+  Delete,
+  Endpoints,
+  Group,
+  Note,
+  Person,
+  PUBLIC_COLLECTION,
+  Tombstone,
+  Update,
+  type Actor,
+} from '@fedify/vocab';
+import {
+  compareRevisionDisplayLevels,
+  effectiveRevisionDisplay,
+  type ActorRecord,
+  type PostRecord,
+  type RevisionRecord,
+} from '@m-ai-blog/core';
+import { Temporal } from 'temporal-polyfill';
+import { repoOf, type ApData } from './types.ts';
+
+export interface PublishedPost {
+  post: PostRecord;
+  revision: RevisionRecord;
+  actor: ActorRecord;
+}
+
+const escapeHtml = (value: string): string =>
+  value.replace(/[&<>"']/g, (c) =>
+    c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '"' ? '&quot;' : '&#39;',
+  );
+
+// Fedify's types use the global Temporal (esnext.temporal); the polyfill is structurally the same.
+const instant = (date: Date) =>
+  Temporal.Instant.fromEpochMilliseconds(date.getTime()) as unknown as globalThis.Temporal.Instant;
+
+export const articleUri = (c: Context<ApData>, postId: string): URL =>
+  c.getObjectUri(Article, { id: postId });
+
+export const postPageUrl = (c: Context<ApData>, handle: string, slug: string): URL =>
+  new URL(`/@${handle}/${slug}`, c.canonicalOrigin);
+
+export async function buildActor(c: Context<ApData>, identifier: string): Promise<Actor | null> {
+  const repo = repoOf(c.data);
+  const actor = await repo.getActor(identifier);
+  if (!actor) return null;
+  const [blog, keys, settings] = await Promise.all([
+    repo.getBlogByActorId(actor.id),
+    c.getActorKeyPairs(identifier),
+    c.data.store.getBlogSettings(actor.id),
+  ]);
+  const summary = blog?.description ?? actor.summary;
+  const values = {
+    id: c.getActorUri(identifier),
+    preferredUsername: actor.handle,
+    name: actor.displayName,
+    summary: summary ? `<p>${escapeHtml(summary)}</p>` : null,
+    url: new URL(`/@${actor.handle}`, c.canonicalOrigin),
+    inbox: c.getInboxUri(identifier),
+    outbox: c.getOutboxUri(identifier),
+    followers: c.getFollowersUri(identifier),
+    endpoints: new Endpoints({ sharedInbox: c.getInboxUri() }),
+    manuallyApprovesFollowers: settings.manuallyApprovesFollowers,
+    publicKey: keys[0]?.cryptographicKey ?? null,
+    assertionMethods: keys.map((key) => key.multikey),
+  };
+  // Orgs are Group actors (FEP-1b12); users are Person actors.
+  return actor.kind === 'org' ? new Group(values) : new Person(values);
+}
+
+/** The published version of a post as an Article with a FEP-b2b8 preview Note. */
+export async function buildArticle(c: Context<ApData>, entry: PublishedPost): Promise<Article> {
+  const { post, revision, actor } = entry;
+  const repo = repoOf(c.data);
+  const id = articleUri(c, post.id);
+  const attribution = c.getActorUri(actor.id);
+  const url = postPageUrl(c, actor.handle, post.slug);
+  const published = post.publishedAt ?? revision.publishedAt ?? revision.createdAt;
+  const revised = revision.publishedAt ?? published;
+  const updated = revised.getTime() > published.getTime() ? revised : null;
+  const audience = { to: PUBLIC_COLLECTION, cc: c.getFollowersUri(actor.id) };
+
+  let content = revision.html ?? '';
+  const blog = await repo.getBlog(post.blogId);
+  if (blog) {
+    const display = await effectiveRevisionDisplay(repo, blog, post);
+    if (compareRevisionDisplayLevels(display.level, 'history') >= 0) {
+      content += `\n<p><a href="${escapeHtml(`${url.href}/revisions`)}">更新履歴</a></p>`;
+    }
+  }
+
+  const preview = new Note({
+    id: new URL(`${id.href}#preview`),
+    attribution,
+    content: [
+      `<p><strong>${escapeHtml(revision.title)}</strong></p>`,
+      revision.excerpt ? `<p>${escapeHtml(revision.excerpt)}</p>` : '',
+      `<p><a href="${escapeHtml(url.href)}">${escapeHtml(url.href)}</a></p>`,
+    ].join(''),
+    url,
+    published: instant(published),
+    ...(updated && { updated: instant(updated) }),
+    ...audience,
+  });
+
+  return new Article({
+    id,
+    attribution,
+    name: revision.title,
+    content,
+    mediaType: 'text/html',
+    summary: revision.excerpt,
+    url,
+    published: instant(published),
+    ...(updated && { updated: instant(updated) }),
+    preview,
+    ...(actor.kind === 'org' && { audience: attribution }),
+    ...audience,
+  });
+}
+
+export async function buildCreate(c: Context<ApData>, entry: PublishedPost): Promise<Create> {
+  const article = await buildArticle(c, entry);
+  return new Create({
+    id: new URL(`${article.id!.href}#create-${entry.revision.id}`),
+    actor: c.getActorUri(entry.actor.id),
+    object: article,
+    published: article.published,
+    to: PUBLIC_COLLECTION,
+    cc: c.getFollowersUri(entry.actor.id),
+  });
+}
+
+export async function buildUpdate(c: Context<ApData>, entry: PublishedPost): Promise<Update> {
+  const article = await buildArticle(c, entry);
+  return new Update({
+    id: new URL(`${article.id!.href}#update-${entry.revision.id}`),
+    actor: c.getActorUri(entry.actor.id),
+    object: article,
+    published: article.updated ?? article.published,
+    to: PUBLIC_COLLECTION,
+    cc: c.getFollowersUri(entry.actor.id),
+  });
+}
+
+export function buildDelete(c: Context<ApData>, postId: string, actorId: string, at: Date): Delete {
+  const id = articleUri(c, postId);
+  return new Delete({
+    id: new URL(`${id.href}#delete-${at.getTime()}`),
+    actor: c.getActorUri(actorId),
+    object: new Tombstone({ id, deleted: instant(at) }),
+    to: PUBLIC_COLLECTION,
+    cc: c.getFollowersUri(actorId),
+  });
+}
+
+/** The current public version of a post, or null when it is not public. */
+export async function loadPublishedPost(
+  data: ApData,
+  postId: string,
+): Promise<PublishedPost | null> {
+  const repo = repoOf(data);
+  const post = await repo.getPost(postId);
+  if (!post || post.deletedAt || !post.publishedRevisionId) return null;
+  const [revision, actor] = await Promise.all([
+    repo.getRevision(post.publishedRevisionId),
+    repo.getActor(post.ownerActorId),
+  ]);
+  return revision && actor ? { post, revision, actor } : null;
+}

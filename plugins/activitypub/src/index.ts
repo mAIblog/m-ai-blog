@@ -1,0 +1,93 @@
+import type { FederationPort } from '@m-ai-blog/core';
+import { definePlugin, type PluginContext } from '@m-ai-blog/plugin-sdk';
+import { migrations } from './migrations.ts';
+import { ApStore } from './store.ts';
+import { PLUGIN_NAME, PLUGIN_VERSION, settingsSchema, type ApSettings } from './settings.ts';
+
+// Fedify is loaded on first use: the plugin definition itself stays light, and the server
+// entry (also evaluated by Node during static generation) does not pull it in eagerly.
+const runtimeOf = async (ctx: PluginContext<ApSettings>) =>
+  (await import('./runtime.ts')).getApRuntime(ctx);
+
+const AP_ACCEPT = /application\/(activity\+json|ld\+json)/i;
+
+/**
+ * ActivityPub federation (design §7): blogs are actors (users: Person, orgs: Group),
+ * published posts are delivered as Article objects, and local users can follow remote actors.
+ */
+export const activityPub = definePlugin({
+  name: PLUGIN_NAME,
+  version: PLUGIN_VERSION,
+  title: 'ActivityPub',
+  description:
+    'ブログを ActivityPub の Actor として公開し、記事を Article として配信します。Mastodon などからフォローでき、リモートのブログをフォローできます。',
+  defaultEnabled: true,
+  settingsSchema,
+  migrations,
+  adminPanels: [
+    {
+      id: 'delivery',
+      title: '配信',
+      description: '公開済みの記事を更新したときの配り方。',
+      fields: ['updateDebounceSeconds'],
+    },
+    {
+      id: 'moderation',
+      title: 'モデレーション',
+      description: 'インスタンス全体でブロックするホスト。',
+      fields: ['blockedHosts'],
+    },
+  ],
+  hooks: {
+    'post:afterPublish': async ({ post }, ctx) => (await runtimeOf(ctx)).publish(post),
+    'post:afterUpdate': async ({ post, revision }, ctx) =>
+      (await runtimeOf(ctx)).scheduleUpdate(post, revision.id),
+    'post:afterDelete': async ({ post }, ctx) => (await runtimeOf(ctx)).remove(post),
+  },
+  jobs: {
+    'flush-update': async (payload, ctx) => {
+      const postId = (payload as { postId?: unknown } | null)?.postId;
+      if (typeof postId === 'string') await (await runtimeOf(ctx)).flushUpdate(postId);
+    },
+  },
+  queue: {
+    // The Fedify delivery / inbox queue (wrangler binding FEDERATION_QUEUE).
+    handles: (queueName) => queueName.includes('federation'),
+    process: async (batch, ctx) => (await runtimeOf(ctx)).processQueue(batch.messages),
+  },
+  routes: {
+    paths: [
+      '/users',
+      '/inbox',
+      '/ap',
+      '/nodeinfo',
+      '/.well-known/webfinger',
+      '/.well-known/nodeinfo',
+    ],
+    match: (request) => {
+      if (request.method !== 'GET' && request.method !== 'HEAD') return false;
+      const accept = request.headers.get('accept') ?? '';
+      return (
+        AP_ACCEPT.test(accept) &&
+        !/text\/html/i.test(accept) &&
+        new URL(request.url).pathname.startsWith('/@')
+      );
+    },
+    app: async (ctx) => (await import('./routes.ts')).createRoutes(ctx),
+  },
+  ports: (ctx) => {
+    const port = async () => (await runtimeOf(ctx)).port();
+    const federation: FederationPort = {
+      resolveActor: async (query) => (await port()).resolveActor(query),
+      sendFollow: async (input) => (await port()).sendFollow(input),
+      sendUnfollow: async (input) => (await port()).sendUnfollow(input),
+      listFollowers: async (actorId, options) => (await port()).listFollowers(actorId, options),
+      // Shown on every blog page: answered from the store without loading Fedify.
+      countFollowers: (actorId) => new ApStore(ctx.db).countFollowers(actorId),
+    };
+    return { federation };
+  },
+});
+
+export default activityPub;
+export { settingsSchema, type ApSettings } from './settings.ts';

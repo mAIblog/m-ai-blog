@@ -366,6 +366,9 @@ importers:
       '@fedify/hono':
         specifier: 2.4.6
         version: 2.4.6(@fedify/fedify@2.4.6)(hono@5.0.3)
+      '@fedify/vocab':
+        specifier: 2.4.6
+        version: 2.4.6
       '@m-ai-blog/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -378,6 +381,9 @@ importers:
       hono:
         specifier: 5.0.3
         version: 5.0.3
+      temporal-polyfill:
+        specifier: 1.0.9
+        version: 1.0.9
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -388,6 +394,9 @@ importers:
       '@m-ai-blog/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@m-ai-blog/server':
+        specifier: workspace:*
+        version: link:../../packages/server
 
 packages:
 
