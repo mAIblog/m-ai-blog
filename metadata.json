@@ -1,0 +1,62 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9TPC10E7G2SEJPC3XCCHTZZ",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "apps/web/src/components/auth-form.tsx",
+    "apps/web/src/components/editor/blog-dashboard.tsx",
+    "apps/web/src/components/editor/dashboard-home.tsx",
+    "apps/web/src/components/editor/dashboard-shell.tsx",
+    "apps/web/src/components/editor/notifications-panel.tsx",
+    "apps/web/src/components/editor/org-panel.tsx",
+    "apps/web/src/components/site/admin-api.ts",
+    "apps/web/src/components/site/registration-panel.tsx",
+    "apps/web/src/components/site/user-admin.tsx",
+    "apps/web/src/lib/site-server.ts",
+    "apps/web/src/pages/@[handle]/[slug]/index.tsx",
+    "apps/web/src/pages/admin/site.tsx",
+    "apps/web/src/pages/admin/users.tsx",
+    "apps/web/src/styles/site.css",
+    "packages/server/src/admin.test.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0,
+    "subagent_tokens": {
+      "input_tokens": 54,
+      "cache_creation_tokens": 88003,
+      "cache_read_tokens": 8512057,
+      "output_tokens": 49594,
+      "api_call_count": 27
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 47,
+    "layers": {
+      "betterleaks": 3,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 10,
+      "credentialed_uri": 0,
+      "entropy": 37,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
