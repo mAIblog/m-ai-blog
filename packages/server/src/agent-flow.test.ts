@@ -415,6 +415,19 @@ describe('agent connection', () => {
     expect(((await after.json()) as { connections: unknown[] }).connections).toHaveLength(0);
   });
 
+  it('resolves agent client IDs to their registered client_name', async () => {
+    const { client, clientId } = await connectedAgent(['posts:read']);
+    await client.close();
+    const res = await server.fetch(
+      `${server.origin}/api/agents/clients?id=${encodeURIComponent(clientId)}&id=unknown-client`,
+      { headers: { 'x-test-user': 'alice' } },
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      clients: { [clientId]: 'Test Agent', 'unknown-client': 'AI エージェント' },
+    });
+  });
+
   it('redirects a denied consent back to the client with access_denied', async () => {
     const clientId = await register();
     const { callback } = await authorize(clientId, {

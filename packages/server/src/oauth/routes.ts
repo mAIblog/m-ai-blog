@@ -12,6 +12,8 @@ import type { AppEnv } from '../types.ts';
 import { CONSENT_PAGE_PATH, loadOAuthLib, oauthHelpers, publicOrigin } from './provider.ts';
 
 const CONSENT_TTL_SECONDS = 10 * 60;
+const MAX_CLIENT_LOOKUPS = 50;
+export const AGENT_FALLBACK_NAME = 'AI エージェント';
 const consentKey = (handle: string) => `mb-consent:${handle}`;
 
 interface StoredConsent {
@@ -173,6 +175,20 @@ export const agentRoutes = new Hono<AppEnv>()
         role: b.role,
       })),
     });
+  })
+  // Display names (client_name) for agent client IDs recorded on revisions and suggestions.
+  .get('/clients', async (c) => {
+    const ids = [...new Set(c.req.queries('id') ?? [])]
+      .filter((id) => id.length > 0 && id.length <= 512)
+      .slice(0, MAX_CLIENT_LOOKUPS);
+    const helpers = await helpersOf(c);
+    const entries = await Promise.all(
+      ids.map(async (id) => {
+        const client = await helpers.lookupClient(id).catch(() => null);
+        return [id, client?.clientName || AGENT_FALLBACK_NAME] as const;
+      }),
+    );
+    return c.json({ clients: Object.fromEntries(entries) });
   })
   .get('/connections', async (c) => {
     const principal = principalOf(c);

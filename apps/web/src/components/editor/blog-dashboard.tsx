@@ -151,7 +151,7 @@ export function BlogDashboard({ blogId }: { blogId: string }) {
         )}
       </section>
 
-      <div className="dash-grid">
+      <div className="dash-grid dash-grid-wide">
         <section className="dash-panel">
           <h2>リビジョン表示</h2>
           <p className="dash-muted dash-small">
@@ -168,7 +168,7 @@ export function BlogDashboard({ blogId }: { blogId: string }) {
         </section>
       </div>
       {entry.actor.kind === 'org' && (
-        <div className="dash-grid">
+        <div className="dash-grid dash-grid-wide">
           <OrgPanel blogId={blogId} />
         </div>
       )}

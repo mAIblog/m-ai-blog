@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, type ReactNode } from 'react';
+import { useAgentName } from './agent-names.ts';
 import { STATUS_LABELS } from './format.ts';
 import type { PostStatus } from './types.ts';
 
@@ -19,9 +20,10 @@ export function AuthorKindBadge({
   kind: 'human' | 'agent';
   clientId?: string | null;
 }) {
+  const name = useAgentName(kind === 'agent' ? clientId : null);
   return (
     <span className="dash-badge" data-kind={kind} title={clientId ?? undefined}>
-      {kind === 'agent' ? `AI${clientId ? `: ${clientId}` : ''}` : '人間'}
+      {kind === 'agent' ? `AI${name ? `: ${name}` : ''}` : '人間'}
     </span>
   );
 }

@@ -49,6 +49,13 @@ function Editor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // Follow the server's head without remounting, so the status message survives a save.
+  const [syncedHead, setSyncedHead] = useState(remote.revision.id);
+  if (syncedHead !== remote.revision.id) {
+    setSyncedHead(remote.revision.id);
+    setTitle(remote.revision.title);
+    setBody(remote.revision.bodyMd);
+  }
 
   const operations = remote.grant.operations;
   const canEdit = operations.includes('edit');
@@ -253,8 +260,7 @@ export function RemoteEditor({ grantId }: { grantId: string }) {
         </span>
       </div>
       {remote ? (
-        // Remounted per head revision, so the fields follow what the server has.
-        <Editor key={remote.revision.id} grant={grant} remote={remote} reload={data.reload} />
+        <Editor key={grant.id} grant={grant} remote={remote} reload={data.reload} />
       ) : (
         <p className="dash-error" role="alert">
           この委任は{GRANT_STATE_LABELS[grant.state]}のため、編集できません。
