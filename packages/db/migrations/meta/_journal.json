@@ -36,6 +36,13 @@
       "when": 1797263940790,
       "tag": "0004_agent_integration",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797264956613,
+      "tag": "0005_notifications",
+      "breakpoints": true
     }
   ]
 }

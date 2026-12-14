@@ -11,6 +11,7 @@ import {
 import { requireSession } from './middleware/session.ts';
 import { assetRoutes, mediaRoutes, uploadRoutes } from './routes/assets.ts';
 import { blogRoutes } from './routes/blogs.ts';
+import { notificationRoutes } from './routes/notifications.ts';
 import { postRoutes } from './routes/posts.ts';
 import { feedRoutes, publicApiRoutes } from './routes/public.ts';
 import { settingsRoutes } from './routes/settings.ts';
@@ -86,6 +87,7 @@ export const createApp = (options: AppOptions = {}) => {
   app.route('/api/assets', assetRoutes);
   app.route('/api/uploads', uploadRoutes);
   app.route('/api/settings', settingsRoutes);
+  app.route('/api/notifications', notificationRoutes);
   app.route('/api/public', publicApiRoutes);
   app.route('/api/site', siteRoutes);
   app.route('/api/themes', themeRoutes);

@@ -10,9 +10,11 @@ import type {
 } from '../repository.ts';
 import { contentHash, generateSlug, isValidSlug } from '../util.ts';
 import { DEFAULT_AGENT_POLICY, evaluateAgentPolicy, topicsOf } from '../agent/policy.ts';
+import { NotificationService } from '../notifications/notification-service.ts';
 import { audit } from './audit.ts';
 import type { ServiceContext } from './context.ts';
 import {
+  approversOf,
   assertCanWritePost,
   getBlogAccess,
   loadBlog,
@@ -73,9 +75,20 @@ export interface ApproveResult {
 
 export class PostService {
   readonly #ctx: ServiceContext;
+  readonly #notifications: NotificationService;
 
   constructor(ctx: ServiceContext) {
     this.#ctx = ctx;
+    this.#notifications = new NotificationService(ctx);
+  }
+
+  /** Notifications are best effort: a failure must not undo the operation that triggered it. */
+  async #notifySafely(run: () => Promise<unknown>): Promise<void> {
+    try {
+      await run();
+    } catch (error) {
+      console.error('notification failed', error);
+    }
   }
 
   async createDraft(principal: Principal, input: CreateDraftInput): Promise<PostWithRevision> {
@@ -260,6 +273,25 @@ export class PostService {
       revisionId: revision.id,
       revisionHash: revision.contentHash,
       metadata: input.note ? { note: input.note } : null,
+    });
+    await this.#notifySafely(async () => {
+      const reviewers = await approversOf(repo, blog);
+      await this.#notifications.notify({
+        userIds: reviewers,
+        kind: 'review_requested',
+        actorUserId: principal.userId,
+        // An agent asking on behalf of its user should still reach that user.
+        includeActor: principal.via === 'agent',
+        blogId: blog.id,
+        subjectType: 'post',
+        subjectId: post.id,
+        data: {
+          title: revision.title,
+          revisionId: revision.id,
+          note: input.note ?? null,
+          agentClientId: agentClientIdOf(principal),
+        },
+      });
     });
     return updated;
   }
@@ -510,6 +542,18 @@ export class PostService {
         revisionHash: revision.contentHash,
         metadata: { approvalId: approval.id, previousRevisionId },
       },
+    );
+    await this.#notifySafely(() =>
+      this.#notifications
+        .notify({
+          userIds: [post.authorUserId, approval.approvedBy].filter((id): id is Id => !!id),
+          kind: 'post_published',
+          blogId: post.blogId,
+          subjectType: 'post',
+          subjectId: post.id,
+          data: { title: revision.title, slug: updated.slug, revisionNumber: revision.number },
+        })
+        .then(() => undefined),
     );
     if (previousRevisionId && previousRevisionId !== revision.id) {
       await hooks.emit('post:afterUpdate', { post: updated, revision, previousRevisionId });

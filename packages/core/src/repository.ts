@@ -10,6 +10,7 @@ import type {
   SuggestionStatus,
 } from './domain.ts';
 import type { RevisionDisplayLevel } from './settings/revision-display.ts';
+import type { NotificationRepository } from './notifications/repository.ts';
 import type { SiteRepository } from './site/repository.ts';
 
 // Persistence port for the service layer. packages/db implements it with Drizzle.
@@ -28,6 +29,15 @@ export interface UserRecord {
   id: Id;
   name: string;
   role: InstanceRole;
+}
+
+export interface OrgMemberRecord {
+  orgActorId: Id;
+  userId: Id;
+  role: OrgRole;
+  name: string;
+  email: string;
+  createdAt: Date;
 }
 
 export interface ActorRecord {
@@ -217,7 +227,7 @@ export type RevisionPatch = Partial<
   Pick<RevisionRecord, 'html' | 'excerpt' | 'changeNote' | 'changeKind' | 'publishedAt'>
 >;
 
-export interface Repository extends SiteRepository {
+export interface Repository extends SiteRepository, NotificationRepository {
   getInstanceSettings(): Promise<InstanceSettingsRecord>;
   updateInstanceSettings(patch: Partial<InstanceSettingsRecord>): Promise<InstanceSettingsRecord>;
 
@@ -241,6 +251,8 @@ export interface Repository extends SiteRepository {
   addOrgMember(input: { orgActorId: Id; userId: Id; role: OrgRole }): Promise<void>;
   getOrgRole(orgActorId: Id, userId: Id): Promise<OrgRole | null>;
   listOrgMemberships(userId: Id): Promise<Array<{ orgActorId: Id; role: OrgRole }>>;
+  /** Members of an org with their user names, oldest membership first. */
+  listOrgMembers(orgActorId: Id): Promise<OrgMemberRecord[]>;
 
   getBlog(id: Id): Promise<BlogRecord | null>;
   getBlogByActorId(actorId: Id): Promise<BlogRecord | null>;

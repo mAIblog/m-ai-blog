@@ -25,6 +25,7 @@ import {
   type RevisionRecord,
 } from '@m-ai-blog/core';
 import * as schema from './schema/index.ts';
+import { createNotificationRepository } from './notification-repository.ts';
 import { createSiteRepository } from './site-repository.ts';
 
 // Both the D1 driver and the sqlite-proxy test driver satisfy this.
@@ -128,6 +129,7 @@ export function createRepository(db: AnyDatabase): Repository {
 
   return {
     ...createSiteRepository(db),
+    ...createNotificationRepository(db),
 
     async getInstanceSettings() {
       let row = await getSettingsRow();
@@ -239,6 +241,22 @@ export function createRepository(db: AnyDatabase): Repository {
         .select({ orgActorId: orgMembers.orgActorId, role: orgMembers.role })
         .from(orgMembers)
         .where(eq(orgMembers.userId, userId));
+    },
+
+    async listOrgMembers(orgActorId) {
+      return db
+        .select({
+          orgActorId: orgMembers.orgActorId,
+          userId: orgMembers.userId,
+          role: orgMembers.role,
+          name: users.name,
+          email: users.email,
+          createdAt: orgMembers.createdAt,
+        })
+        .from(orgMembers)
+        .innerJoin(users, eq(users.id, orgMembers.userId))
+        .where(eq(orgMembers.orgActorId, orgActorId))
+        .orderBy(asc(orgMembers.createdAt));
     },
 
     async getBlog(id) {

@@ -39,6 +39,15 @@ export async function getBlogAccess(
   return role ? { role, capabilities: new Set(ROLE_CAPABILITIES[role]) } : NO_ACCESS;
 }
 
+/** Users who may approve posts of the blog: the owner of a user blog, or org owners/admins/editors. */
+export async function approversOf(repo: Repository, blog: BlogRecord): Promise<Id[]> {
+  const actor = await repo.getActor(blog.actorId);
+  if (!actor) return [];
+  if (actor.kind === 'user') return actor.userId ? [actor.userId] : [];
+  const members = await repo.listOrgMembers(actor.id);
+  return members.filter((m) => ROLE_CAPABILITIES[m.role].includes('approve')).map((m) => m.userId);
+}
+
 export async function loadBlog(repo: Repository, blogId: Id): Promise<BlogRecord> {
   const blog = await repo.getBlog(blogId);
   if (!blog) throw notFound('blog');
