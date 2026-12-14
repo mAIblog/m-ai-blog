@@ -107,7 +107,7 @@ export default async function PostPage({ handle, slug, query }: PageProps<'/@[ha
             </span>
           )}
           {atLeast(post, 'history') && versions > 1 && (
-            <a href={`${base}/revisions`}>更新履歴({versions}版)</a>
+            <a href={`${base}/revisions`}>更新履歴 ({versions} リビジョン)</a>
           )}
         </p>
       </header>

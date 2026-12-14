@@ -24,7 +24,7 @@ export const i18n = definePlugin({
   version: PLUGIN_VERSION,
   title: '多言語 (i18n)',
   description:
-    '記事の翻訳版を作り、公開ページに言語の切り替えと hreflang を出します。翻訳版も通常の記事と同じく承認を経て公開されます。',
+    '記事の翻訳バージョンを作り、公開ページに言語の切り替えと hreflang を出します。翻訳バージョンも通常の記事と同じく承認を経て公開されます。',
   defaultEnabled: true,
   settingsSchema,
   migrations,
@@ -41,7 +41,7 @@ export const i18n = definePlugin({
     translations: { versionsOf: (postId) => serviceOf(ctx).versionsOf(postId) },
   }),
   messages: {
-    ja: { 'i18n.languages': '言語', 'i18n.createTranslation': '翻訳版を作成' },
+    ja: { 'i18n.languages': '言語', 'i18n.createTranslation': '翻訳バージョンを作成' },
     en: { 'i18n.languages': 'Languages', 'i18n.createTranslation': 'Create a translation' },
   },
 });

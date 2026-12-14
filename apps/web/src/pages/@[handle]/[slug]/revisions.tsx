@@ -30,7 +30,7 @@ export default async function RevisionsPage({ handle, slug }: { handle: string; 
         {history.map((v) => (
           <li key={v.revisionId} className="revision-item">
             <div className="revision-head">
-              <span className="revision-version">第{v.version}版</span>
+              <span className="revision-version">リビジョン {v.version}</span>
               {v.changeKind && (
                 <span className={`badge badge-${v.changeKind}`}>
                   {v.changeKind === 'major' ? '大きな更新' : '小さな修正'}
@@ -56,7 +56,7 @@ export default async function RevisionsPage({ handle, slug }: { handle: string; 
                 ))}
               {v.aiInvolved && <span className="badge badge-ai">AI 関与あり</span>}
               {canDiff && v.version > 1 && (
-                <a href={`${base}/diff/${v.version - 1}..${v.version}`}>前の版との差分</a>
+                <a href={`${base}/diff/${v.version - 1}..${v.version}`}>前のリビジョンとの差分</a>
               )}
             </p>
           </li>

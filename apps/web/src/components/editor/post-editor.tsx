@@ -395,7 +395,7 @@ function EditorForm({ initial }: { initial: PostData }) {
       <ErrorText error={uploadError} />
       {aiRevision && (
         <p className="dash-notice dash-small">
-          <AuthorKindBadge kind="agent" clientId={aiRevision.agentClientId} /> 表示中の版 (r
+          <AuthorKindBadge kind="agent" clientId={aiRevision.agentClientId} /> 表示中のリビジョン (r
           {aiRevision.number}) は
           {aiRevision.authorKind === 'agent'
             ? ' AI エージェントが書きました。'
@@ -474,7 +474,7 @@ function EditorForm({ initial }: { initial: PostData }) {
       <details className="dash-panel">
         <summary>共有用プレビュー</summary>
         <p className="dash-muted dash-small">
-          ログインしていない人にも、保存済みの最新版を期限付きで見せられます。
+          ログインしていない人にも、保存済みの最新リビジョンを期限付きで見せられます。
         </p>
         <PreviewLinkButton postId={post.id} disabled={save.editVersion > save.savedVersion} />
       </details>
@@ -497,7 +497,7 @@ function EditorForm({ initial }: { initial: PostData }) {
           <>
             <p className="dash-small">
               この記事は別の場所 (別のタブ、他のメンバー、AI エージェントなど) で更新されています。
-              サーバーの最新版 (r{conflict.revision.number}) とあなたの編集内容の差分です。
+              サーバーの最新リビジョン (r{conflict.revision.number}) とあなたの編集内容の差分です。
             </p>
             <DiffView
               before={conflict.revision.bodyMd}
@@ -507,7 +507,7 @@ function EditorForm({ initial }: { initial: PostData }) {
             />
             <div className="dash-row">
               <button type="button" onClick={resolveWithServer}>
-                サーバーの版を読み込む (自分の変更を破棄)
+                サーバーのリビジョンを読み込む (自分の変更を破棄)
               </button>
               <button type="button" className="dash-primary" onClick={resolveWithMine}>
                 自分の内容で上書き保存 (新しいリビジョンとして)

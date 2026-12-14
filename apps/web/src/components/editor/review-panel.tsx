@@ -146,12 +146,12 @@ function ReviewBody({
         </div>
         <span className="dash-small dash-muted">
           r{head.number} ・ 作成 {formatDateTime(head.createdAt)}
-          {head.authorKind === 'agent' && ' ・ この版は AI エージェントが書きました'}
+          {head.authorKind === 'agent' && ' ・ このリビジョンは AI エージェントが書きました'}
         </span>
         {post.status === 'scheduled' && <Countdown post={post} onDue={() => void reload()} />}
         {isPublishedHead && (
           <p className="dash-small">
-            この版は公開中です。{' '}
+            このリビジョンは公開中です。{' '}
             <a href={publicPostPath(data.actor.handle, post.slug)}>公開ページを開く</a>
           </p>
         )}
@@ -159,7 +159,9 @@ function ReviewBody({
 
       {!isPublishedHead && (
         <section className="dash-form">
-          <h3>{published ? `公開中の版 (r${published.number}) との差分` : '初めての公開です'}</h3>
+          <h3>
+            {published ? `公開中のリビジョン (r${published.number}) との差分` : '初めての公開です'}
+          </h3>
           {published ? (
             <>
               <TitleDiff before={published.title} after={head.title} />
@@ -171,11 +173,11 @@ function ReviewBody({
               />
             </>
           ) : (
-            <p className="dash-muted dash-small">比較する公開版はありません。</p>
+            <p className="dash-muted dash-small">比較する公開リビジョンはありません。</p>
           )}
           <div>
             <button type="button" onClick={() => setShowPreview((v) => !v)}>
-              {showPreview ? 'プレビューを閉じる' : 'この版をプレビュー'}
+              {showPreview ? 'プレビューを閉じる' : 'このリビジョンをプレビュー'}
             </button>
           </div>
           {showPreview && (
@@ -252,7 +254,7 @@ function ReviewBody({
                 />
               </label>
               <p className="dash-small dash-muted">
-                承認はこの版 (r{head.number})
+                承認はこのリビジョン (r{head.number})
                 に対して行われます。承認後に本文が更新されると承認は無効になります。 Approve
                 はログイン中の Web セッションからのみ行えます (MCP /
                 エージェントのトークンでは不可)。

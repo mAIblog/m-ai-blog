@@ -80,20 +80,20 @@ draft ──request_review──▶ awaiting_approval ──approve(rev)──�
 - 実装は Workflows で行う: `waitForEvent('approved')` → `sleep(猶予)` → 公開 → `afterPublish` フック(AP 配信など)。
 
 ### 4.1 公開済み記事を編集したとき
-1. 編集は新しいリビジョンとして積まれる。公開中の版(`published_revision_id`)はそのまま残り、読者には旧版が見え続ける。
-2. 新しい版も同じ承認フロー(§4)を通る。Approve で `published_revision_id` が切り替わる。
+1. 編集は新しいリビジョンとして積まれる。公開中のリビジョン(`published_revision_id`)はそのまま残り、読者には以前のリビジョンが見え続ける。
+2. 新しいリビジョンも同じ承認フロー(§4)を通る。Approve で `published_revision_id` が切り替わる。
 3. コアが `post:afterUpdate` フックを発火する(コアは ActivityPub を知らない)。
-4. ActivityPub プラグインがフックを受けて `Update(Article)` を Queue に積む。**数分間の集約(debounce)をかけ、連続した修正は最後の版だけを配る。**
+4. ActivityPub プラグインがフックを受けて `Update(Article)` を Queue に積む。**数分間の集約(debounce)をかけ、連続した修正は最後のリビジョンだけを配る。**
 5. Org に再配布している記事(§7.1)は、B の Group も `Update` を Announce する。
 6. 削除時は `Delete` と `Tombstone` を配る。
 
-- 下書きの保存や AI の提案は外に出さない。連合に出るのは「公開版が切り替わったとき」だけ。
+- 下書きの保存や AI の提案は外に出さない。連合に出るのは「公開リビジョンが切り替わったとき」だけ。
 - ActivityPub プラグインを無効にしても、コアの編集と承認の流れは変わらない(フックの受け手がいなくなるだけ)。
 - `Article.updated` に更新日時を入れ、本文の末尾に「更新履歴」へのリンクを付ける(履歴表示が有効な場合だけ)。
 
 ### 4.2 リビジョン表示(コアの基本機能)
 - **リビジョン表示はコア機能として持つ**(2026-12-15 決定)。プラグインにはしない。
-- 公開する対象は「公開された版」だけ。下書き、AI の提案、却下された版は出さない。
+- 公開する対象は「公開されたリビジョン」だけ。下書き、AI の提案、却下されたリビジョンは出さない。
 - 公開時に `change_note`(変更メモ、任意)と `change_kind`(major / minor)を付けられる。MCP の `publish` / `request_review` にも同じ引数を持たせ、AI に変更メモの下書きを書かせる。
 - 表示のレベル:
 
@@ -101,8 +101,8 @@ draft ──request_review──▶ awaiting_approval ──approve(rev)──�
 |---|---|
 | `off` | 何も出さない(公開日だけ) |
 | `updated` | 「最終更新: 日付」 |
-| `history` | 上記 + 更新履歴の一覧(版番号、日時、変更メモ、編集者、AI 関与の有無) |
-| `diff` | 上記 + 任意の 2 版の差分表示(`/posts/:slug/revisions/:n`、`…/diff/:a..:b`) |
+| `history` | 上記 + 更新履歴の一覧(リビジョン番号、日時、変更メモ、編集者、AI 関与の有無) |
+| `diff` | 上記 + 任意の 2 リビジョンの差分表示(`/posts/:slug/revisions/:n`、`…/diff/:a..:b`) |
 
 - **設定の継承: インスタンス → ブログ(ユーザー / Org)→ 記事。** 下位で上書きでき、未設定なら上位の値を使う。
 - **上限はインスタンスの設定を優先する**(2026-12-15 決定)。設定画面では上限を超える選択肢を無効表示にして、選べないようにする。
@@ -218,17 +218,17 @@ draft ──request_review──▶ awaiting_approval ──approve(rev)──�
 - Phase 0〜3 は実装済み。Phase 4 は i18n プラグイン(最小)のみ実装済み。Sandboxed プラグイン、Vercel アダプタ、スクラップ / Book は未着手。
 - Workflows は使っていない。承認後の公開予約は Queue(`JOBS`)の遅延メッセージで実現している(12 時間を超える待ちは再投入)。
 - i18n プラグインの実装メモ:
-  - 各言語版は通常の記事(独自の slug、リビジョン、承認フロー)。プラグインのテーブル `i18n_post_locales(post_id, locale, translation_group_id)` で束ね、グループ ID は元記事の ID。
+  - 各言語のバージョンは通常の記事(独自の slug、リビジョン、承認フロー)。プラグインのテーブル `i18n_post_locales(post_id, locale, translation_group_id)` で束ね、グループ ID は元記事の ID。
   - 公開ページは `/@handle/<元の slug>?lang=<locale>`(Waku の `[slug]` の下に `[locale]` を置くと `revisions` などと衝突しやすいため、クエリを選んだ)。`hreflang` と `x-default` を出す。
-  - コアは `TranslationPort`(`versionsOf`)だけを知る。プラグインを無効にすると切り替えリンクが消え、各版は独立した記事として残る。
+  - コアは `TranslationPort`(`versionsOf`)だけを知る。プラグインを無効にすると切り替えリンクが消え、各バージョンは独立した記事として残る。
   - サイトの UI 文言は日本語のみ。差し込み口として plugin-sdk に `messages`(プラグインごとのメッセージ辞書)と `createTranslator` を用意した。
 - slug の予約語(`remote`、`revisions`、`diff`、`feed` など `/@handle/` 配下のパスと重なるもの)は、作成時と変更時にコアで拒否する。既存の記事は対象外。
 
 ## 9. 未決事項
 - 公開ページの描画方式: **決定**。完全な SSR(Waku の dynamic レンダリング)。Markdown → HTML は保存時に 1 回だけ行い、リビジョンに保存した HTML を返す。KV/R2 のキャッシュは負荷を見てから検討する。
 - ActivityPub の扱い: **決定**。「既定で有効なプラグイン」(`plugins/activitypub`)。無効にしてもコアの編集・承認は変わらない。
-- 一覧とフィードでの翻訳版の扱い: 現状は各言語版が別の記事として並ぶ。元記事だけを出して言語をまとめるかは未定。
-- ActivityPub の `contentMap` / `nameMap`: 翻訳版を 1 つの Article の多言語表現として配るか、別々の Article として配るか(現状は別々)。
+- 一覧とフィードでの翻訳バージョンの扱い: 現状は各言語のバージョンが別の記事として並ぶ。元記事だけを出して言語をまとめるかは未定。
+- ActivityPub の `contentMap` / `nameMap`: 翻訳バージョンを 1 つの Article の多言語表現として配るか、別々の Article として配るか(現状は別々)。
 - Sandboxed プラグイン(Dynamic Workers)の RPC の範囲と権限モデル。
 - Vercel アダプタ(node-postgres)で D1 固有の機能(`plugin_migrations` の素の SQL など)をどう扱うか。
 - リアルタイム共同編集(DO + CRDT)を Waku の Worker とは別の Worker にする時期。

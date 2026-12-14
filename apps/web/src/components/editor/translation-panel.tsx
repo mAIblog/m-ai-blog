@@ -37,7 +37,7 @@ interface OverviewJson {
 const REASONS: Record<string, string> = {
   invalid_locale: '言語タグの形式が正しくありません (例: en, zh-Hant)。',
   locale_not_enabled: 'この言語は、インスタンスの設定で翻訳に使えるようになっていません。',
-  locale_taken: 'この言語の版はすでにあります。',
+  locale_taken: 'この言語のバージョンはすでにあります。',
   same_locale: '元の記事と同じ言語です。別の言語を選んでください。',
 };
 
@@ -116,16 +116,16 @@ function Versions({ data, handle }: { data: OverviewJson; handle: string | null 
   if (data.versions.length < 2) {
     return (
       <section className="dash-panel">
-        <h2>翻訳版</h2>
-        <p className="dash-muted dash-small">まだ翻訳版はありません。</p>
+        <h2>翻訳バージョン</h2>
+        <p className="dash-muted dash-small">まだ翻訳バージョンはありません。</p>
       </section>
     );
   }
   return (
     <section className="dash-panel">
-      <h2>翻訳版</h2>
+      <h2>翻訳バージョン</h2>
       <p className="dash-muted dash-small">
-        各言語の版は独立した記事です。それぞれレビューと承認を経て公開されます。公開済みの版は記事ページで言語を切り替えられます。
+        各言語のバージョンは独立した記事です。それぞれレビューと承認を経て公開されます。公開済みのバージョンは記事ページで言語を切り替えられます。
       </p>
       <ul className="dash-list">
         {data.versions.map((v) => (
@@ -180,7 +180,7 @@ function CreateTranslation({ data, post }: { data: OverviewJson; post: PostJson 
 
   return (
     <section className="dash-panel">
-      <h2>翻訳版を作成</h2>
+      <h2>翻訳バージョンを作成</h2>
       <p className="dash-muted dash-small">
         元の記事の本文を複製した下書きを作ります。翻訳して保存し、ふだんの記事と同じようにレビューを依頼してください。AI
         エージェントからは MCP の translate_post で同じ下書きを作れます。
@@ -210,11 +210,11 @@ function CreateTranslation({ data, post }: { data: OverviewJson; post: PostJson 
           />
         )}
         <button type="submit" className="dash-primary" disabled={busy || !locale.trim()}>
-          翻訳版を作成
+          翻訳バージョンを作成
         </button>
       </form>
       {data.locales.length > 0 && choices.length === 0 && (
-        <p className="dash-muted dash-small">設定されたすべての言語の版があります。</p>
+        <p className="dash-muted dash-small">設定されたすべての言語のバージョンがあります。</p>
       )}
       <ErrorText error={error} />
     </section>

@@ -42,7 +42,7 @@ function PostRow({ row, handle, now }: { row: PostSummaryJson; handle: string; n
         <StatusBadge status={post.status} />
         {post.publishedRevisionId && post.status !== 'published' && (
           <span className="dash-badge" data-status="published">
-            公開中の版あり
+            公開中のリビジョンあり
           </span>
         )}
         {post.status !== 'draft' && (

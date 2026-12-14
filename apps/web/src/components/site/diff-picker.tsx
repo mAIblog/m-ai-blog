@@ -21,7 +21,7 @@ export function DiffPicker({ basePath, versions }: { basePath: string; versions:
         <select value={from} onChange={(e) => setFrom(Number(e.target.value))}>
           {versions.map((v) => (
             <option key={v} value={v}>
-              第{v}版
+              リビジョン {v}
             </option>
           ))}
         </select>
@@ -31,7 +31,7 @@ export function DiffPicker({ basePath, versions }: { basePath: string; versions:
         <select value={to} onChange={(e) => setTo(Number(e.target.value))}>
           {versions.map((v) => (
             <option key={v} value={v}>
-              第{v}版
+              リビジョン {v}
             </option>
           ))}
         </select>

@@ -17,7 +17,8 @@ export const settingsSchema = z.object({
   }),
   locales: z.array(locale).max(50).default(['ja', 'en']).meta({
     title: '翻訳に使える言語',
-    description: '翻訳版を作れる言語 (1 行に 1 つ)。空にするとすべての言語タグを受け付けます。',
+    description:
+      '翻訳バージョンを作れる言語 (1 行に 1 つ)。空にするとすべての言語タグを受け付けます。',
   }),
 });
 

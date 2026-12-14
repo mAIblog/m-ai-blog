@@ -74,7 +74,7 @@ function RevisionsBody({
       setMessage(
         result.created
           ? `r${revision.number} を r${result.revision.number} として復元しました。`
-          : '最新版と同じ内容のため、新しいリビジョンは作られませんでした。',
+          : '最新リビジョンと同じ内容のため、新しいリビジョンは作られませんでした。',
       );
       await reload();
     } catch (e) {
@@ -88,7 +88,8 @@ function RevisionsBody({
     <>
       <PostNav post={post} current="revisions" handle={data.actor.handle} />
       <p className="dash-small dash-muted">
-        下書きを含むすべての版です (メンバーのみ表示)。比較する 2 つの版を選ぶと差分を表示します。
+        下書きを含むすべてのリビジョンです (メンバーのみ表示)。比較する 2
+        つのリビジョンを選ぶと差分を表示します。
       </p>
       <div className="diff" style={{ fontFamily: 'inherit', fontSize: 'inherit' }}>
         <table className="dash-table">
@@ -96,7 +97,7 @@ function RevisionsBody({
             <tr>
               <th>比較元</th>
               <th>比較先</th>
-              <th>版</th>
+              <th>リビジョン</th>
               <th>タイトル / 変更メモ</th>
               <th>作成者</th>
               <th>作成日時</th>
@@ -165,7 +166,7 @@ function RevisionsBody({
                   <td>
                     {!isHead && (
                       <button type="button" disabled={pending} onClick={() => void restore(r)}>
-                        この版から復元
+                        このリビジョンから復元
                       </button>
                     )}
                   </td>
@@ -192,7 +193,7 @@ function RevisionsBody({
           />
         </section>
       ) : (
-        <p className="dash-muted dash-small">異なる 2 つの版を選んでください。</p>
+        <p className="dash-muted dash-small">異なる 2 つのリビジョンを選んでください。</p>
       )}
     </>
   );

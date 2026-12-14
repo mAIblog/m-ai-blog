@@ -43,13 +43,13 @@ export default async function DiffPage({
 
   return (
     <section className="diff-page" style={accentStyle(appearance)}>
-      <title>{`差分 第${from}版 → 第${to}版: ${post.title}`}</title>
+      <title>{`差分 リビジョン ${from} → ${to}: ${post.title}`}</title>
       <meta name="robots" content="noindex" />
       <p className="post-blog">
         <a href={base}>← {post.title}</a> / <a href={`${base}/revisions`}>更新履歴</a>
       </p>
       <h1 className="page-title">
-        第{from}版 → 第{to}版
+        リビジョン {from} → {to}
       </h1>
       {titleChanged && (
         <p className="diff-title">
