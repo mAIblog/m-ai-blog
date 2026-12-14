@@ -13,6 +13,8 @@
   "dependencies": {
     "@m-ai-blog/core": "workspace:*",
     "@m-ai-blog/markdown": "workspace:*",
+    "@m-ai-blog/plugin-activitypub": "workspace:*",
+    "@m-ai-blog/plugin-sdk": "workspace:*",
     "@m-ai-blog/server": "workspace:*",
     "@m-ai-blog/theme": "workspace:*",
     "better-auth": "1.7.30",

@@ -87,8 +87,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             <nav className="site-nav" aria-label="サイト">
               {viewer ? (
                 <>
+                  <a href="/me">マイページ</a>
                   <a href="/dashboard">ダッシュボード</a>
                   {viewer.isAdmin && <a href="/admin/site">サイト設定</a>}
+                  {viewer.isAdmin && <a href="/admin/plugins">プラグイン</a>}
                 </>
               ) : (
                 <>

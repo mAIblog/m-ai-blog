@@ -62,8 +62,12 @@ export class ApRuntime {
   ) {
     this.plugin = plugin;
     this.federation = federation;
-    this.data = { plugin, store: new ApStore(plugin.db) };
     this.allowPrivateAddress = options.allowPrivateAddress ?? false;
+    this.data = {
+      plugin,
+      store: new ApStore(plugin.db),
+      allowPrivateAddress: this.allowPrivateAddress,
+    };
     this.#queue = options.queue ?? null;
   }
 

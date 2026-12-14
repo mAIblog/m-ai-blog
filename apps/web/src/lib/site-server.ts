@@ -1,21 +1,14 @@
 // Server-only helpers for public pages (RSC). Do not import from client components.
 import { env } from 'cloudflare:workers';
 import { isDomainError, sessionPrincipal, type Principal, type Services } from '@m-ai-blog/core';
-import { buildServices, getAuth, type ServerEnv } from '@m-ai-blog/server';
+import { getAuth, type ServerEnv } from '@m-ai-blog/server';
 import { getRequest } from 'waku/router/server';
-
-const cache = new WeakMap<object, Services>();
+import { servicesFor } from './runtime.ts';
 
 export const serverEnv = (): ServerEnv => env as unknown as ServerEnv;
 
 export function getServices(): Services {
-  const e = serverEnv();
-  let services = cache.get(e);
-  if (!services) {
-    services = buildServices(e);
-    cache.set(e, services);
-  }
-  return services;
+  return servicesFor(serverEnv());
 }
 
 export interface Viewer {

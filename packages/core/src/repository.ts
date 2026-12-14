@@ -231,10 +231,7 @@ export type RevisionPatch = Partial<
 >;
 
 export interface Repository
-  extends SiteRepository,
-    NotificationRepository,
-    MembershipRepository,
-    FollowRepository {
+  extends SiteRepository, NotificationRepository, MembershipRepository, FollowRepository {
   getInstanceSettings(): Promise<InstanceSettingsRecord>;
   updateInstanceSettings(patch: Partial<InstanceSettingsRecord>): Promise<InstanceSettingsRecord>;
 

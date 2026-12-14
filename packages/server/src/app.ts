@@ -25,12 +25,7 @@ import { themeRoutes } from './routes/themes.ts';
 import { agentPolicyRoutes, postAgentRoutes, suggestionRoutes } from './routes/agent.ts';
 import { agentRoutes, oauthRoutes } from './oauth/routes.ts';
 import { createServerWorker } from './oauth/provider.ts';
-import {
-  buildServices,
-  pluginHostFor,
-  pluginRuntimeOf,
-  type ServiceOptions,
-} from './services.ts';
+import { buildServices, pluginHostFor, pluginRuntimeOf, type ServiceOptions } from './services.ts';
 import type { AppEnv } from './types.ts';
 
 /** Path prefixes owned by this app; everything else is rendered by the web frontend. */

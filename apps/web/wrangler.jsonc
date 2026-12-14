@@ -37,8 +37,13 @@
     },
   ],
   "queues": {
-    "producers": [{ "binding": "JOBS", "queue": "m-ai-blog-jobs" }],
-    "consumers": [{ "queue": "m-ai-blog-jobs" }],
+    "producers": [
+      { "binding": "JOBS", "queue": "m-ai-blog-jobs" },
+      // ActivityPub plugin (Fedify): inbox processing and delivery fan-out.
+      // The queue name must contain "federation" (that is how the consumer is picked).
+      { "binding": "FEDERATION_QUEUE", "queue": "m-ai-blog-federation" },
+    ],
+    "consumers": [{ "queue": "m-ai-blog-jobs" }, { "queue": "m-ai-blog-federation" }],
   },
   "vars": {
     "BETTER_AUTH_URL": "http://localhost:3000",

@@ -6,6 +6,8 @@ import type { ApStore } from './store.ts';
 export interface ApData {
   plugin: PluginContext<ApSettings>;
   store: ApStore;
+  /** Local development only (FEDERATION_ALLOW_PRIVATE_ADDRESS): peers on private addresses. */
+  allowPrivateAddress?: boolean;
 }
 
 export const repoOf = (data: ApData) => data.plugin.services.context.repo;

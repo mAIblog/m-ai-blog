@@ -2,6 +2,9 @@
 BETTER_AUTH_SECRET=change-me-to-a-random-32-char-string
 # Optional: HMAC key for signed preview URLs (/preview/:token). Defaults to BETTER_AUTH_SECRET.
 # PREVIEW_SECRET=
+# Development only: lets the ActivityPub plugin talk to localhost / private addresses over http
+# (two local instances, see docs/federation-dev.md). Never set this in production.
+# FEDERATION_ALLOW_PRIVATE_ADDRESS=true
 # Optional: enables GitHub login when both are set.
 # GITHUB_CLIENT_ID=
 # GITHUB_CLIENT_SECRET=

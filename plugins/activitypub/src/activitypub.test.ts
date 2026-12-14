@@ -321,6 +321,30 @@ describe('inbox', () => {
     expect(await store.countFollowers(actor.id)).toBe(0);
   });
 
+  it('ignores a late Undo of an older Follow', async () => {
+    const { store, receive } = mockFederation();
+    const { actor } = await blogOf(alice, 'alice');
+    // Unfollow + follow again: the new Follow overtakes the Undo of the first one.
+    await receive(followOf(actor.id, 'https://remote.example/follows/1'));
+    await receive(followOf(actor.id, 'https://remote.example/follows/2'));
+    await receive(
+      new Undo({
+        id: new URL('https://remote.example/undos/1'),
+        actor: new URL(REMOTE),
+        object: followOf(actor.id, 'https://remote.example/follows/1'),
+      }),
+    );
+    expect(await store.countFollowers(actor.id)).toBe(1);
+    await receive(
+      new Undo({
+        id: new URL('https://remote.example/undos/2'),
+        actor: new URL(REMOTE),
+        object: followOf(actor.id, 'https://remote.example/follows/2'),
+      }),
+    );
+    expect(await store.countFollowers(actor.id)).toBe(0);
+  });
+
   it('keeps follow requests pending when the blog approves followers manually', async () => {
     const { federation, runtime, store, receive } = mockFederation();
     const { actor } = await blogOf(alice, 'alice');

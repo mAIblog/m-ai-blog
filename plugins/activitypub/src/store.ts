@@ -202,11 +202,25 @@ export class ApStore {
     await this.#db.run('DELETE FROM ap_followers WHERE id = ?', [id]);
   }
 
-  async deleteFollowerByPair(actorId: string, remoteActorId: string): Promise<number> {
-    const result = await this.#db.run(
-      'DELETE FROM ap_followers WHERE actor_id = ? AND remote_actor_id = ?',
-      [actorId, remoteActorId],
-    );
+  /**
+   * Removes a follower. With `followUri` (the Follow being undone) only that very follow
+   * is removed: an Undo that arrives after a newer Follow must not cancel the new one.
+   */
+  async deleteFollowerByPair(
+    actorId: string,
+    remoteActorId: string,
+    followUri?: string | null,
+  ): Promise<number> {
+    const result = followUri
+      ? await this.#db.run(
+          `DELETE FROM ap_followers WHERE actor_id = ? AND remote_actor_id = ?
+             AND (follow_uri = ? OR follow_uri IS NULL)`,
+          [actorId, remoteActorId, followUri],
+        )
+      : await this.#db.run('DELETE FROM ap_followers WHERE actor_id = ? AND remote_actor_id = ?', [
+          actorId,
+          remoteActorId,
+        ]);
     return result.changes;
   }
 

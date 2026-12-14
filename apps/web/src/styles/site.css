@@ -887,3 +887,116 @@
   border-radius: 6px;
   font-size: 0.9rem;
 }
+
+/* ---- follows / my page ---- */
+.follow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.75rem 0 0;
+}
+
+.me-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.me-side {
+  display: grid;
+  gap: 1.5rem;
+}
+
+@media (max-width: 860px) {
+  .me-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.timeline,
+.follow-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.timeline-item {
+  padding: 1rem 0;
+  border-top: 1px solid var(--mb-color-border);
+}
+
+.timeline-item:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.timeline-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.25rem;
+}
+
+.timeline-title {
+  margin: 0;
+  font-size: 1.1rem;
+  line-height: 1.4;
+}
+
+.timeline-summary {
+  margin: 0.35rem 0 0;
+}
+
+.timeline-body {
+  margin-top: 0.5rem;
+}
+
+.timeline-body > summary,
+.follow-settings > summary {
+  cursor: pointer;
+  color: var(--mb-color-text-muted);
+  font-size: 0.875rem;
+}
+
+.follow-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--mb-color-border);
+}
+
+.follow-who {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.follow-form {
+  margin-bottom: 1rem;
+}
+
+.follower-blog + .follower-blog {
+  margin-top: 1.5rem;
+}
+
+.follow-settings {
+  margin-top: 0.75rem;
+}
+
+.plugin-panel {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid var(--mb-color-border);
+  border-radius: 8px;
+}

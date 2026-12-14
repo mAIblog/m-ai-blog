@@ -74,6 +74,15 @@ claude mcp add --transport http m-ai-blog http://localhost:3000/mcp
 node packages/server/scripts/mcp-smoke.ts http://localhost:3000
 ```
 
+## プラグインと連合 (ActivityPub)
+
+- ネイティブプラグインは `apps/web/mai.config.ts` に並べてビルド時に組み込みます (`packages/plugin-sdk` の `definePlugin`: フック、ルート、独自マイグレーション、MCP ツール、Markdown 拡張、設定スキーマ)。
+  有効 / 無効と設定はインスタンス管理者が `/admin/plugins` で切り替えます。プラグインの独自テーブルは初回利用時に作られます (`plugin_migrations` で管理)。
+- `plugins/activitypub` (既定で有効) は Fedify でブログを Actor (ユーザー = Person、Org = Group) として公開し、記事を `Article` で配信します。
+  フォローと新着は `/me` (マイページ)、ブログページにフォローボタンとフォロワー数があります。
+- 配送と受信は Queue `FEDERATION_QUEUE` (`m-ai-blog-federation`) を使います。デプロイ前に作成してください。
+- ローカルの 2 インスタンスで連合を試す手順は [docs/federation-dev.md](docs/federation-dev.md)。
+
 ## DB スキーマを変えたとき
 
 ```sh

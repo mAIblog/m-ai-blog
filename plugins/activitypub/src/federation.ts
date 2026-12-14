@@ -341,7 +341,9 @@ export function registerFederation(federation: Federatable<ApData>): void {
         const target = c.parseUri(object.objectId);
         if (target?.type !== 'actor') return;
         const remote = await repo.findRemoteActorByUri(undo.actorId.href);
-        if (remote) await c.data.store.deleteFollowerByPair(target.identifier, remote.id);
+        if (remote) {
+          await c.data.store.deleteFollowerByPair(target.identifier, remote.id, object.id?.href);
+        }
       } else if ((object instanceof Like || object instanceof Announce) && object.id) {
         await c.data.store.removeReactionByActivity(object.id.href, undo.actorId.href);
         if (object instanceof Announce && object.objectId) {

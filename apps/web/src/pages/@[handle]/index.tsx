@@ -1,7 +1,8 @@
 import { requestNotFound } from 'waku/router/server';
+import { FollowButton } from '../../components/site/follow-button.tsx';
 import { PostList } from '../../components/site/post-list.tsx';
 import { accentStyle, pageFromUrl, PAGE_SIZE_DEFAULT } from '../../lib/blog-page.ts';
-import { getServices, orNull, requestUrl } from '../../lib/site-server.ts';
+import { getServices, getViewer, orNull, requestUrl } from '../../lib/site-server.ts';
 
 export default async function BlogPage({ handle }: { handle: string }) {
   const services = getServices();
@@ -12,7 +13,16 @@ export default async function BlogPage({ handle }: { handle: string }) {
     requestNotFound();
     return null;
   }
-  const appearance = await orNull(() => services.site.getBlogAppearance(profile.blog.id));
+  const [appearance, viewer] = await Promise.all([
+    orNull(() => services.site.getBlogAppearance(profile.blog.id)),
+    getViewer(),
+  ]);
+  const [followState, ownActor] = await Promise.all([
+    services.follows.followState(viewer?.userId ?? null, profile.blog.id),
+    viewer ? services.context.repo.findActorByUserId(viewer.userId) : null,
+  ]);
+  // Nobody follows their own blog: show the follower count only.
+  const ownBlog = ownActor?.handle === profile.actor.handle;
   const base = `/@${profile.actor.handle}`;
   const title = appearance?.title ?? profile.blog.title;
   const description = profile.blog.description ?? profile.actor.summary;
@@ -37,9 +47,29 @@ export default async function BlogPage({ handle }: { handle: string }) {
         <div>
           <h1 className="page-title">{title}</h1>
           <p className="blog-owner">
-            {profile.actor.displayName} <span className="muted">@{profile.actor.handle}</span>
+            {profile.actor.displayName}{' '}
+            <span className="muted">
+              @{profile.actor.handle}
+              {services.follows.federationEnabled && `@${url.host}`}
+            </span>
           </p>
           {description && <p className="page-lead">{description}</p>}
+          {ownBlog ? (
+            <p className="follow">
+              <a className="follow-count muted small" href="/me">
+                フォロワー {followState.followerCount}
+              </a>
+            </p>
+          ) : (
+            <FollowButton
+              blogId={profile.blog.id}
+              returnTo={base}
+              signedIn={viewer !== null}
+              following={followState.following}
+              followId={followState.followId}
+              followerCount={followState.followerCount}
+            />
+          )}
         </div>
         <a className="feed-link" href={`${base}/feed.xml`}>
           RSS

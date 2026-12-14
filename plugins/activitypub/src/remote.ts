@@ -63,11 +63,30 @@ export const recipientOf = (actor: {
   endpoints: actor.sharedInboxUrl ? { sharedInbox: new URL(actor.sharedInboxUrl) } : null,
 });
 
+/**
+ * Fedify's NodeInfo client only talks to public addresses. With the development flag on,
+ * a peer on localhost / a private network is asked directly.
+ */
+async function privateSoftwareName(origin: string): Promise<string | null> {
+  const headers = { Accept: 'application/json' };
+  const discovery = await fetch(new URL('/.well-known/nodeinfo', origin), { headers });
+  if (!discovery.ok) return null;
+  const { links } = (await discovery.json()) as { links?: Array<{ rel?: string; href?: string }> };
+  const href = links?.find((link) => link.rel?.includes('nodeinfo.diaspora.software'))?.href;
+  if (!href || new URL(href).origin !== new URL(origin).origin) return null;
+  const response = await fetch(href, { headers });
+  if (!response.ok) return null;
+  const info = (await response.json()) as { software?: { name?: unknown } };
+  return typeof info.software?.name === 'string' ? info.software.name.toLowerCase() : null;
+}
+
 async function softwareNameOf(c: Context<ApData>, origin: string): Promise<string | null> {
   try {
     const info = await c.lookupNodeInfo(origin, { parse: 'best-effort' });
-    return info?.software.name.toLowerCase() ?? null;
-  } catch {
+    if (info) return info.software.name.toLowerCase();
+    return c.data.allowPrivateAddress ? await privateSoftwareName(origin) : null;
+  } catch (error) {
+    console.warn('nodeinfo lookup failed', origin, error);
     return null;
   }
 }

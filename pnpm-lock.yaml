@@ -191,6 +191,12 @@ importers:
       '@m-ai-blog/markdown':
         specifier: workspace:*
         version: link:../../packages/markdown
+      '@m-ai-blog/plugin-activitypub':
+        specifier: workspace:*
+        version: link:../../plugins/activitypub
+      '@m-ai-blog/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
       '@m-ai-blog/server':
         specifier: workspace:*
         version: link:../../packages/server
