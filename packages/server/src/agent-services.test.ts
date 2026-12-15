@@ -80,7 +80,7 @@ describe('agent publish policy', () => {
     const second = await draft(agent());
     await expectDomainError(
       h.services.posts.agentPublish(agent(), second.post.id, { revisionId: second.revision.id }),
-      'forbidden',
+      'rate_limited',
       'agent_policy',
     );
     // audit_log.created_at is wall-clock time (the fake clock only drives the service), so the
@@ -614,12 +614,12 @@ describe('deliver_now (agent expedites delivery)', () => {
     // Two agent actions in 24 hours: the confirmation is refused, and so is a new request.
     await expectDomainError(
       h.services.posts.agentDeliverNow(agent(), post.id, { confirmToken: first.confirmToken }),
-      'forbidden',
+      'rate_limited',
       'agent_policy',
     );
     await expectDomainError(
       h.services.posts.agentDeliverNow(agent(), second.post.id),
-      'forbidden',
+      'rate_limited',
       'agent_policy',
     );
     // A human's 今すぐ配信 does not count and is not limited.

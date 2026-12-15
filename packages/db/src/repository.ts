@@ -81,6 +81,10 @@ const toAgentPolicy = (row: typeof agentPolicies.$inferSelect): AgentPolicyRecor
   graceMinutes: row.graceMinutes,
   agentSitePublish: row.agentSitePublish,
   allowAgentExpedite: row.allowAgentExpedite,
+  dailyDraftLimit: row.dailyDraftLimit,
+  dailyReviewLimit: row.dailyReviewLimit,
+  dailyUploadLimit: row.dailyUploadLimit,
+  dailyImportLimit: row.dailyImportLimit,
   updatedAt: row.updatedAt,
 });
 
@@ -128,6 +132,11 @@ const toSettings = (row: typeof instanceSettings.$inferSelect): InstanceSettings
   revisionShowAiInvolvement: row.revisionShowAiInvolvement,
   publishGraceMinutes: row.publishGraceMinutes,
   allowAgentExpedite: row.allowAgentExpedite,
+  agentDailyDrafts: row.agentDailyDrafts,
+  agentDailyReviews: row.agentDailyReviews,
+  agentDailyPublishes: row.agentDailyPublishes,
+  agentDailyUploads: row.agentDailyUploads,
+  agentDailyImports: row.agentDailyImports,
 });
 
 export function createRepository(db: AnyDatabase): Repository {
@@ -577,6 +586,36 @@ export function createRepository(db: AnyDatabase): Repository {
           ),
         );
       return rows[0]?.n ?? 0;
+    },
+
+    async agentUsage(query) {
+      if (query.actions.length === 0 || (!query.userId && !query.blogId)) return [];
+      const rows = await db
+        .select({
+          action: auditLog.action,
+          agentClientId: auditLog.agentClientId,
+          amount: sql<number>`sum(coalesce(json_extract(${auditLog.metadata}, '$.quotaAmount'), 1))`,
+          oldest: sql<number>`min(${auditLog.createdAt})`,
+        })
+        .from(auditLog)
+        .where(
+          and(
+            query.userId ? eq(auditLog.actorUserId, query.userId) : undefined,
+            query.blogId ? eq(auditLog.blogId, query.blogId) : undefined,
+            inArray(auditLog.action, [...query.actions]),
+            gte(auditLog.createdAt, query.since),
+            isNotNull(auditLog.agentClientId),
+            // work a background batch did for the agent is counted as the batch itself
+            sql`json_extract(${auditLog.metadata}, '$.batch') IS NULL`,
+          ),
+        )
+        .groupBy(auditLog.action, auditLog.agentClientId);
+      return rows.map((r) => ({
+        action: r.action,
+        agentClientId: r.agentClientId ?? '',
+        amount: Number(r.amount) || 0,
+        oldest: new Date(Number(r.oldest)),
+      }));
     },
 
     async insertSuggestions(input) {

@@ -1,4 +1,11 @@
 import { DEFAULT_AGENT_POLICY, MAX_GRACE_MINUTES } from '../agent/policy.ts';
+import {
+  isValidDailyLimit,
+  MAX_AGENT_DAILY_LIMIT,
+  type AgentDailyLimits,
+  type AgentQuotaKind,
+} from '../agent/quota.ts';
+import { AgentQuotaService, blogDailyLimits, instanceDailyLimits } from './agent-quota-service.ts';
 import type { AgentScope } from '../agent/scopes.ts';
 import type { Id } from '../domain.ts';
 import { DomainError, notFound } from '../errors.ts';
@@ -16,6 +23,12 @@ export interface AgentPolicyView extends AgentPolicyRecord {
   /** The instance switch for deliver_now; when off the blog setting has no effect. */
   instanceAllowsAgentExpedite: boolean;
   canEdit: boolean;
+  /** The instance's per-user daily agent limits (the blog values can only be lower). */
+  instanceDailyLimits: AgentDailyLimits;
+  /** The limits that apply in this blog (blog values capped by the instance). */
+  effectiveDailyLimits: AgentDailyLimits;
+  /** Agent operations in this blog in the last 24 hours (all users' agents). */
+  usageLast24h: AgentDailyLimits;
 }
 
 export interface AgentPolicyPatch {
@@ -25,7 +38,18 @@ export interface AgentPolicyPatch {
   graceMinutes?: number;
   agentSitePublish?: AgentSitePublish;
   allowAgentExpedite?: boolean;
+  dailyDraftLimit?: number | null;
+  dailyReviewLimit?: number | null;
+  dailyUploadLimit?: number | null;
+  dailyImportLimit?: number | null;
 }
+
+const BLOG_LIMIT_FIELDS = {
+  dailyDraftLimit: 'drafts',
+  dailyReviewLimit: 'reviews',
+  dailyUploadLimit: 'uploads',
+  dailyImportLimit: 'imports',
+} as const satisfies Record<string, AgentQuotaKind>;
 
 const MAX_TOPICS = 50;
 
@@ -50,14 +74,18 @@ export class AgentPolicyService {
       agentOnly: true,
     });
     const settings = await repo.getInstanceSettings();
+    const policy = { ...DEFAULT_AGENT_POLICY, ...stored };
+    const instance = instanceDailyLimits(settings);
     return {
       blogId: blog.id,
       updatedAt: null,
-      ...DEFAULT_AGENT_POLICY,
-      ...stored,
+      ...policy,
       publishedInLast24h,
       instanceAllowsAgentExpedite: settings.allowAgentExpedite,
       canEdit: access.capabilities.has('manage') && principal.via === 'session',
+      instanceDailyLimits: instance,
+      effectiveDailyLimits: blogDailyLimits(instance, policy),
+      usageLast24h: await new AgentQuotaService(this.#ctx).blogUsage(blog.id),
     };
   }
 
@@ -83,6 +111,32 @@ export class AgentPolicyService {
         field: 'graceMinutes',
       });
     }
+    const limits: Partial<Record<keyof typeof BLOG_LIMIT_FIELDS, number | null>> = {};
+    const instance = instanceDailyLimits(await repo.getInstanceSettings());
+    for (const [field, kind] of Object.entries(BLOG_LIMIT_FIELDS) as Array<
+      [keyof typeof BLOG_LIMIT_FIELDS, AgentQuotaKind]
+    >) {
+      const value = patch[field];
+      if (value === undefined) continue;
+      if (value !== null && !isValidDailyLimit(value)) {
+        throw new DomainError(
+          'validation',
+          `${field} must be an integer in 0..${MAX_AGENT_DAILY_LIMIT}`,
+          {
+            field,
+          },
+        );
+      }
+      // A blog can only be stricter than the instance.
+      if (value !== null && value > instance[kind]) {
+        throw new DomainError(
+          'validation',
+          `${field} cannot exceed the instance limit (${instance[kind]})`,
+          { field, reason: 'exceeds_instance_limit', max: instance[kind] },
+        );
+      }
+      limits[field] = value;
+    }
     let allowedTopics = patch.allowedTopics;
     if (allowedTopics) {
       allowedTopics = [
@@ -107,6 +161,7 @@ export class AgentPolicyService {
       ...(allowedTopics !== undefined && {
         allowedTopics: allowedTopics && allowedTopics.length > 0 ? allowedTopics : null,
       }),
+      ...limits,
       updatedByUserId: principal.userId,
     });
     await audit(this.#ctx, principal, {

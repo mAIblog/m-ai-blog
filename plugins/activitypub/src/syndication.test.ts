@@ -784,6 +784,7 @@ describe('delegated editing (edit grants + HTTP Signatures)', () => {
       assertBlog(blogId: string) {
         if (!blogIds.includes(blogId)) throw new DomainError('forbidden', 'blog not granted');
       },
+      checkQuota: async () => {},
     });
     const listed = (await tool('list_remote_grants').handler({} as never, ctx([orgBlogId]))) as {
       grants: Array<{ grant_id: string; operations: string[] }>;

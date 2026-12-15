@@ -11,6 +11,7 @@ import type {
 } from '../repository.ts';
 import { contentHash, generateSlug, isReservedSlug, isValidSlug } from '../util.ts';
 import { DEFAULT_AGENT_POLICY, evaluateAgentPolicy, topicsOf } from '../agent/policy.ts';
+import { AGENT_QUOTA_WINDOW_MS, RateLimitError } from '../agent/quota.ts';
 import { NotificationService } from '../notifications/notification-service.ts';
 import { audit } from './audit.ts';
 import type { ServiceContext } from './context.ts';
@@ -658,6 +659,9 @@ export class PostService {
       publishedInLast24h,
     });
     if (!decision.allowed) {
+      if (decision.rule === 'daily_limit') {
+        throw await this.#dailyLimitReached(blog.id, policy.dailyLimit, publishedInLast24h);
+      }
       throw new DomainError('forbidden', decision.message, {
         reason: 'agent_policy',
         rule: decision.rule,
@@ -691,10 +695,7 @@ export class PostService {
       countActions: AGENT_QUOTA_ACTIONS,
     });
     if (!reservation) {
-      throw new DomainError('forbidden', `daily limit reached (${policy.dailyLimit} per 24h)`, {
-        reason: 'agent_policy',
-        rule: 'daily_limit',
-      });
+      throw await this.#dailyLimitReached(blog.id, policy.dailyLimit, policy.dailyLimit);
     }
     try {
       const revision = await this.#applyChangeMeta(head.id, input);
@@ -729,8 +730,43 @@ export class PostService {
     }
   }
 
+  /** The blog's agent policy; its daily limit never exceeds the instance's per-user limit. */
   async #agentPolicy(blogId: Id): Promise<Omit<AgentPolicyRecord, 'blogId' | 'updatedAt'>> {
-    return { ...DEFAULT_AGENT_POLICY, ...(await this.#ctx.repo.getAgentPolicy(blogId)) };
+    const [stored, settings] = await Promise.all([
+      this.#ctx.repo.getAgentPolicy(blogId),
+      this.#ctx.repo.getInstanceSettings(),
+    ]);
+    const policy = { ...DEFAULT_AGENT_POLICY, ...stored };
+    return { ...policy, dailyLimit: Math.min(policy.dailyLimit, settings.agentDailyPublishes) };
+  }
+
+  /** The blog's daily limit of agent publishes / deliveries is used up. */
+  async #dailyLimitReached(blogId: Id, limit: number, used: number): Promise<RateLimitError> {
+    const now = this.#ctx.clock.now().getTime();
+    const rows = await this.#ctx.repo.agentUsage({
+      blogId,
+      actions: AGENT_QUOTA_ACTIONS,
+      since: new Date(now - AGENT_QUOTA_WINDOW_MS),
+    });
+    const oldest = Math.min(...rows.map((r) => r.oldest.getTime()));
+    return new RateLimitError(
+      {
+        limit: 'daily',
+        kind: 'publishes',
+        scope: 'blog',
+        blog_id: blogId,
+        max: limit,
+        used,
+        window_seconds: AGENT_QUOTA_WINDOW_MS / 1000,
+        retry_after:
+          limit === 0
+            ? null
+            : Number.isFinite(oldest)
+              ? Math.max(1, Math.ceil((oldest + AGENT_QUOTA_WINDOW_MS - now) / 1000))
+              : AGENT_QUOTA_WINDOW_MS / 1000,
+      },
+      { reason: 'agent_policy', rule: 'daily_limit' },
+    );
   }
 
   /** Publishes inline when the site publish is due now (no queue); otherwise sends the delayed job. */
@@ -1081,10 +1117,7 @@ export class PostService {
       agentOnly: true,
     });
     if (usedToday >= policy.dailyLimit) {
-      throw new DomainError('forbidden', `daily limit reached (${policy.dailyLimit} per 24h)`, {
-        reason: 'agent_policy',
-        rule: 'daily_limit',
-      });
+      throw await this.#dailyLimitReached(blog.id, policy.dailyLimit, usedToday);
     }
 
     if (!ticket || !key) {
@@ -1138,10 +1171,7 @@ export class PostService {
       countActions: AGENT_QUOTA_ACTIONS,
     });
     if (!reservation) {
-      throw new DomainError('forbidden', `daily limit reached (${policy.dailyLimit} per 24h)`, {
-        reason: 'agent_policy',
-        rule: 'daily_limit',
-      });
+      throw await this.#dailyLimitReached(blog.id, policy.dailyLimit, policy.dailyLimit);
     }
     // One-time: spent before delivering (a concurrent second use still delivers nothing, since
     // the pending -> delivered switch is guarded).

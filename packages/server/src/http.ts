@@ -1,4 +1,9 @@
-import { DomainError, type DomainErrorCode } from '@m-ai-blog/core';
+import {
+  DomainError,
+  rateLimitMessage,
+  type DomainErrorCode,
+  type RateLimitDetails,
+} from '@m-ai-blog/core';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
@@ -14,10 +19,32 @@ const STATUS: Record<DomainErrorCode, ContentfulStatusCode> = {
   gone: 410,
   payload_too_large: 413,
   unsupported_media_type: 415,
+  rate_limited: 429,
 };
+
+const retryAfterOf = (details: Record<string, unknown> | undefined): number | null => {
+  const value = details?.retry_after;
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.ceil(value) : null;
+};
+
+/** 429 with Retry-After (when retrying can help) and the same body MCP tools return. */
+export function rateLimitResponse(details: RateLimitDetails): Response {
+  const retryAfter = retryAfterOf({ ...details });
+  return Response.json(
+    {
+      error: 'rate_limited',
+      message: rateLimitMessage(details),
+      retry_after: details.retry_after,
+      details,
+    },
+    { status: 429, headers: retryAfter ? { 'Retry-After': String(retryAfter) } : {} },
+  );
+}
 
 export function errorResponse(c: Context<AppEnv>, error: unknown): Response {
   if (error instanceof DomainError) {
+    const retryAfter = error.code === 'rate_limited' ? retryAfterOf(error.details) : null;
+    if (retryAfter) c.header('Retry-After', String(retryAfter));
     return c.json(
       {
         error: error.code,

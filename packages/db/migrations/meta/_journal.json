@@ -92,6 +92,13 @@
       "when": 1797301332914,
       "tag": "0012_passkeys",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797311623192,
+      "tag": "0013_agent_rate_limits",
+      "breakpoints": true
     }
   ]
 }

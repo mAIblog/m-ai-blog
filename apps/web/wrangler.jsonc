@@ -49,6 +49,18 @@
   // OGP image. Local dev: README「OGP 画像」. For production, deploy apps/ogp first, then add the
   // same line to env.production.
   "services": [{ "binding": "OGP", "service": "m-ai-blog-ogp" }],
+  // Per-connection MCP burst limits (design §5.1): every tool call / write tools, per minute.
+  // namespace_id is any integer you choose, unique within the Cloudflare account. Keep limit and
+  // period in sync with MCP_BURST_LIMITS (packages/server/src/mcp/rate-limit.ts). Without these
+  // bindings a fixed one-minute window in KV is used instead.
+  "ratelimits": [
+    { "name": "MCP_CALL_LIMITER", "namespace_id": "4101", "simple": { "limit": 60, "period": 60 } },
+    {
+      "name": "MCP_WRITE_LIMITER",
+      "namespace_id": "4102",
+      "simple": { "limit": 10, "period": 60 },
+    },
+  ],
   "vars": {
     "BETTER_AUTH_URL": "http://localhost:3000",
     // PUBLISH_MODE is local-only: set it in .dev.vars (see .dev.vars.example), never here.
@@ -85,6 +97,18 @@
       },
       "send_email": [{ "name": "EMAIL" }],
       "services": [{ "binding": "OGP", "service": "m-ai-blog-ogp" }],
+      "ratelimits": [
+        {
+          "name": "MCP_CALL_LIMITER",
+          "namespace_id": "4101",
+          "simple": { "limit": 60, "period": 60 },
+        },
+        {
+          "name": "MCP_WRITE_LIMITER",
+          "namespace_id": "4102",
+          "simple": { "limit": 10, "period": 60 },
+        },
+      ],
       "vars": {
         "BETTER_AUTH_URL": "https://blog.maiblog.dev",
         "MAIL_FROM": "mAIblog <noreply@maiblog.dev>",

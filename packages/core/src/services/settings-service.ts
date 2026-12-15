@@ -1,4 +1,12 @@
 import { MAX_GRACE_MINUTES } from '../agent/policy.ts';
+import {
+  AGENT_QUOTA_KINDS,
+  isValidDailyLimit,
+  MAX_AGENT_DAILY_LIMIT,
+  type AgentDailyLimits,
+  type AgentQuotaKind,
+} from '../agent/quota.ts';
+import { instanceDailyLimits } from './agent-quota-service.ts';
 import type { Id } from '../domain.ts';
 import { DomainError, notFound } from '../errors.ts';
 import type { Principal } from '../principal.ts';
@@ -42,6 +50,33 @@ export interface PostRevisionDisplaySettings {
   cap: RevisionDisplayLevel;
   allowedLevels: RevisionDisplayLevel[];
 }
+
+export interface InstanceGeneralSettings extends Pick<
+  InstanceSettingsRecord,
+  'name' | 'publishGraceMinutes' | 'allowAgentExpedite'
+> {
+  /** Daily agent quotas per user (blog owners can only go lower). */
+  agentDailyLimits: AgentDailyLimits;
+}
+
+export type InstanceGeneralPatch = Partial<
+  Pick<InstanceSettingsRecord, 'name' | 'publishGraceMinutes' | 'allowAgentExpedite'>
+> & { agentDailyLimits?: Partial<AgentDailyLimits> };
+
+const INSTANCE_LIMIT_FIELDS = {
+  drafts: 'agentDailyDrafts',
+  reviews: 'agentDailyReviews',
+  publishes: 'agentDailyPublishes',
+  uploads: 'agentDailyUploads',
+  imports: 'agentDailyImports',
+} as const satisfies Record<AgentQuotaKind, keyof InstanceSettingsRecord>;
+
+const toGeneralView = (s: InstanceSettingsRecord): InstanceGeneralSettings => ({
+  name: s.name,
+  publishGraceMinutes: s.publishGraceMinutes,
+  allowAgentExpedite: s.allowAgentExpedite,
+  agentDailyLimits: instanceDailyLimits(s),
+});
 
 const toInstanceView = (s: InstanceSettingsRecord): InstanceRevisionDisplaySettings => ({
   default: s.revisionDisplayDefault,
@@ -96,23 +131,14 @@ export class SettingsService {
     return toInstanceView(updated);
   }
 
-  async getInstanceGeneral(): Promise<
-    Pick<InstanceSettingsRecord, 'name' | 'publishGraceMinutes' | 'allowAgentExpedite'>
-  > {
-    const s = await this.#ctx.repo.getInstanceSettings();
-    return {
-      name: s.name,
-      publishGraceMinutes: s.publishGraceMinutes,
-      allowAgentExpedite: s.allowAgentExpedite,
-    };
+  async getInstanceGeneral(): Promise<InstanceGeneralSettings> {
+    return toGeneralView(await this.#ctx.repo.getInstanceSettings());
   }
 
   async updateInstanceGeneral(
     principal: Principal,
-    patch: Partial<
-      Pick<InstanceSettingsRecord, 'name' | 'publishGraceMinutes' | 'allowAgentExpedite'>
-    >,
-  ): Promise<Pick<InstanceSettingsRecord, 'name' | 'publishGraceMinutes' | 'allowAgentExpedite'>> {
+    patch: InstanceGeneralPatch,
+  ): Promise<InstanceGeneralSettings> {
     const { repo } = this.#ctx;
     await requireInstanceAdmin(repo, principal);
     const grace = patch.publishGraceMinutes;
@@ -126,17 +152,27 @@ export class SettingsService {
         { field: 'publishGraceMinutes' },
       );
     }
-    const s = await repo.updateInstanceSettings(patch);
+    const { agentDailyLimits, ...rest } = patch;
+    const limits: Partial<InstanceSettingsRecord> = {};
+    for (const kind of AGENT_QUOTA_KINDS) {
+      const value = agentDailyLimits?.[kind];
+      if (value === undefined) continue;
+      if (!isValidDailyLimit(value)) {
+        throw new DomainError(
+          'validation',
+          `agentDailyLimits.${kind} must be an integer in 0..${MAX_AGENT_DAILY_LIMIT}`,
+          { field: `agentDailyLimits.${kind}` },
+        );
+      }
+      limits[INSTANCE_LIMIT_FIELDS[kind]] = value;
+    }
+    const s = await repo.updateInstanceSettings({ ...rest, ...limits });
     await audit(this.#ctx, principal, {
       blogId: null,
       action: 'settings.instance_general',
       metadata: { ...patch },
     });
-    return {
-      name: s.name,
-      publishGraceMinutes: s.publishGraceMinutes,
-      allowAgentExpedite: s.allowAgentExpedite,
-    };
+    return toGeneralView(s);
   }
 
   async getBlogRevisionDisplay(

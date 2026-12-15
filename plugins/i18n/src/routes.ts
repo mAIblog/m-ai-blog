@@ -18,6 +18,7 @@ const STATUS = {
   gone: 410,
   payload_too_large: 413,
   unsupported_media_type: 415,
+  rate_limited: 429,
 } as const;
 
 const localeSchema = z.object({ locale: z.string().trim().min(2).max(35) });

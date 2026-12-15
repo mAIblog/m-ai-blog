@@ -20,6 +20,12 @@ export const instanceSettings = sqliteTable(
     publishGraceMinutes: integer().notNull().default(10),
     // whether blogs may let agents expedite delivery (MCP deliver_now)
     allowAgentExpedite: boolean().notNull().default(false),
+    // daily agent (MCP) quotas per user, rolling 24 hours; 0 disables (design §5.1)
+    agentDailyDrafts: integer().notNull().default(20),
+    agentDailyReviews: integer().notNull().default(30),
+    agentDailyPublishes: integer().notNull().default(5),
+    agentDailyUploads: integer().notNull().default(100),
+    agentDailyImports: integer().notNull().default(50),
     // site appearance (design §6.1); asset ids point at site_assets
     tagline: text(),
     logoAssetId: text(),

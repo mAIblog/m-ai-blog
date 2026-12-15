@@ -500,3 +500,92 @@ describe('agent connection', () => {
     expect(callback.searchParams.get('error')).toBe('access_denied');
   });
 });
+
+describe('rate limits over MCP', () => {
+  it('limits write tool calls per connection per minute with a structured error', async () => {
+    h.clock.current = new Date('2026-12-15T00:00:00Z');
+    const { client } = await connectedAgent(['posts:read', 'drafts:write']);
+    const draft = () =>
+      client.callTool({
+        name: 'create_draft',
+        arguments: { blog_id: blogId, title: 'Burst', body_md: 'x' },
+      });
+    for (let i = 0; i < 10; i++) expect((await draft()).isError).toBeFalsy();
+    const limited = await draft();
+    expect(limited.isError).toBe(true);
+    expect(parse(limited)).toMatchObject({
+      error: 'rate_limited',
+      retry_after: 60,
+      details: { limit: 'burst_writes', scope: 'connection', max: 10, window_seconds: 60 },
+    });
+    // Read-only tools still work; a new minute frees the write bucket.
+    expect((await client.callTool({ name: 'list_blogs', arguments: {} })).isError).toBeFalsy();
+    h.clock.advanceMinutes(1);
+    expect((await draft()).isError).toBeFalsy();
+    await client.close();
+  });
+
+  it('answers other MCP requests over the limit with HTTP 429 and Retry-After', async () => {
+    h.clock.current = new Date('2026-12-15T00:00:00Z');
+    const { client, token } = await connectedAgent(['posts:read']);
+    for (let i = 0; i < 60; i++) {
+      await client.callTool({ name: 'list_blogs', arguments: {} });
+    }
+    const res = await server.fetch(`${server.origin}/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token.access_token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get('Retry-After'))).toBeGreaterThan(0);
+    expect(await res.json()).toMatchObject({
+      error: 'rate_limited',
+      details: { limit: 'burst_calls', max: 60 },
+    });
+    await client.close().catch(() => undefined);
+  });
+
+  it('enforces the daily quota per user across connections and records it', async () => {
+    h.clock.current = new Date();
+    const admin = h.addUser('admin', 'admin');
+    await h.services.settings.updateInstanceGeneral(admin, { agentDailyLimits: { drafts: 1 } });
+    const first = await connectedAgent(['posts:read', 'drafts:write']);
+    const second = await connectedAgent(['posts:read', 'drafts:write']);
+    const args = { blog_id: blogId, title: 'Daily', body_md: 'x' };
+    expect(
+      (await first.client.callTool({ name: 'create_draft', arguments: args })).isError,
+    ).toBeFalsy();
+    const limited = await second.client.callTool({ name: 'create_draft', arguments: args });
+    const body = parse(limited) as { message: string; retry_after: number };
+    expect(body).toMatchObject({
+      error: 'rate_limited',
+      details: { limit: 'daily', kind: 'drafts', scope: 'user', max: 1, used: 1 },
+    });
+    expect(body.retry_after).toBeGreaterThan(0);
+    expect(body.message).toMatch(/Daily limit reached/);
+    const audit = h.database.sqlite
+      .prepare(`SELECT agent_client_id FROM audit_log WHERE action = 'agent.rate_limited'`)
+      .all() as Array<{ agent_client_id: string }>;
+    expect(audit.map((r) => r.agent_client_id)).toEqual([second.clientId]);
+
+    // A human can still create drafts in the web UI.
+    await h.services.posts.createDraft(sessionPrincipal('alice'), {
+      blogId,
+      title: 'Human',
+      bodyMd: 'x',
+    });
+    const usage = await server.fetch(`${server.origin}/api/agents/usage`, {
+      headers: { 'x-test-user': 'alice' },
+    });
+    expect(await usage.json()).toMatchObject({
+      used: { drafts: 1 },
+      byClient: { [first.clientId]: { drafts: 1 } },
+    });
+    await first.client.close();
+    await second.client.close();
+  });
+});

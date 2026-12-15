@@ -1,6 +1,7 @@
 import { DomainError } from '../errors.ts';
 import type { Principal } from '../principal.ts';
 import type { Services } from '../services/index.ts';
+import type { AgentQuotaKind } from './quota.ts';
 import type { AgentGrantProps, AgentScope } from './scopes.ts';
 
 /** MCP tool annotations (hints for clients; never trusted for authorization). */
@@ -20,6 +21,12 @@ export interface AgentToolContext {
   origin: string;
   /** Throws unless the token was granted access to the blog. */
   assertBlog(blogId: string): void;
+  /**
+   * Throws a rate_limited error when `amount` (default 1) more operations of `kind` would
+   * exceed the daily agent quota of the user or the blog (design §5.1). Call it after
+   * assertBlog and before creating anything.
+   */
+  checkQuota(kind: AgentQuotaKind, blogId: string, amount?: number): Promise<void>;
 }
 
 /**

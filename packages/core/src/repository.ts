@@ -31,6 +31,12 @@ export interface InstanceSettingsRecord {
   publishGraceMinutes: number;
   /** Whether blogs may let agents expedite delivery (deliver_now); off by default. */
   allowAgentExpedite: boolean;
+  /** Daily agent quotas per user (all agents together), rolling 24 hours; 0 disables. */
+  agentDailyDrafts: number;
+  agentDailyReviews: number;
+  agentDailyPublishes: number;
+  agentDailyUploads: number;
+  agentDailyImports: number;
 }
 
 export interface UserRecord {
@@ -162,6 +168,14 @@ export interface AgentPolicyRecord {
   agentSitePublish: AgentSitePublish;
   /** Agents may expedite delivery with deliver_now (also needs the instance switch). */
   allowAgentExpedite: boolean;
+  /**
+   * Stricter daily quotas for agents in this blog (null: the instance value, which also caps
+   * these). Agent publishes use dailyLimit.
+   */
+  dailyDraftLimit: number | null;
+  dailyReviewLimit: number | null;
+  dailyUploadLimit: number | null;
+  dailyImportLimit: number | null;
   updatedAt: Date | null;
 }
 
@@ -203,6 +217,14 @@ export interface AuditEntry {
   revisionId?: Id | null;
   revisionHash?: string | null;
   metadata?: Record<string, unknown> | null;
+}
+
+export interface AgentUsageRow {
+  action: string;
+  agentClientId: string;
+  amount: number;
+  /** Oldest counted row in the window (when the next slot frees up). */
+  oldest: Date;
 }
 
 export interface PublishedEntry {
@@ -388,6 +410,18 @@ export interface Repository
     since: Date;
     agentOnly?: boolean;
   }): Promise<number>;
+
+  /**
+   * Agent operations since `since` for the daily quotas: audit rows with one of `actions`,
+   * written by an agent and not by a background batch, of one user or one blog. Grouped by
+   * action and agent client; amount sums metadata.quotaAmount (1 when absent).
+   */
+  agentUsage(query: {
+    userId?: Id;
+    blogId?: Id;
+    actions: readonly string[];
+    since: Date;
+  }): Promise<AgentUsageRow[]>;
 
   insertSuggestions(input: NewSuggestion[]): Promise<SuggestionRecord[]>;
   getSuggestion(id: Id): Promise<SuggestionRecord | null>;

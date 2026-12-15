@@ -179,8 +179,10 @@ export class ZennImportService {
   }
 
   #principalOf(job: JobRow): Principal {
+    // The import is counted once (zenn_import.run); the drafts, review requests and image
+    // uploads it makes are marked as its batch so they do not count again in the agent quotas.
     return job.agentClientId
-      ? agentPrincipal(job.userId, job.agentClientId)
+      ? agentPrincipal(job.userId, job.agentClientId, { batch: 'zenn_import' })
       : sessionPrincipal(job.userId);
   }
 
@@ -606,6 +608,8 @@ export class ZennImportService {
       targetId: job.id,
       metadata: {
         articles: chosen.length,
+        // daily agent quota of imports (design §5.1): one per article
+        quotaAmount: chosen.length,
         publishedAs: options.publishedAs,
         canonical: defaultCanonical,
         source: job.sourceKind,

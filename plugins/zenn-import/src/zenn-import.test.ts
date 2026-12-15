@@ -1,4 +1,5 @@
 import {
+  agentPrincipal,
   sessionPrincipal,
   type AgentToolContext,
   type JobMessage,
@@ -849,6 +850,8 @@ describe('zenn-import security', () => {
       services: h.services,
       origin: 'http://localhost',
       assertBlog: () => {},
+      checkQuota: (kind, blog, amount) =>
+        h.services.agentQuotas.check(agentPrincipal('alice', clientId), kind, blog, amount),
     });
     // A preview from the web UI is invisible to an agent of the same user.
     const web = await githubPreview();
@@ -999,6 +1002,8 @@ describe('import_zenn MCP tool', () => {
     assertBlog: (id) => {
       if (id !== blogId) throw new Error('blog not granted');
     },
+    checkQuota: (kind, blog, amount) =>
+      h.services.agentQuotas.check(agentPrincipal('alice', 'bot'), kind, blog, amount),
   });
 
   it('needs drafts:write and assets:write, and stops at drafts awaiting approval', async () => {

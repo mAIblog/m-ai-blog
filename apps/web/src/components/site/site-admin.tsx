@@ -92,6 +92,27 @@ function Panel({
   );
 }
 
+/** Per-user daily agent quotas (design §5.1). */
+type AgentDailyLimits = Record<'drafts' | 'reviews' | 'publishes' | 'uploads' | 'imports', number>;
+
+const MAX_AGENT_DAILY_LIMIT = 10_000;
+
+const AGENT_LIMIT_FIELDS: ReadonlyArray<readonly [keyof AgentDailyLimits, string]> = [
+  ['drafts', '下書きの新規作成'],
+  ['reviews', 'レビュー依頼'],
+  ['publishes', '承認なしの公開 (配信の前倒しを含む)'],
+  ['uploads', '画像のアップロード'],
+  ['imports', 'Zenn からの取り込み (記事数)'],
+];
+
+const toLimitInputs = (limits: AgentDailyLimits): Record<keyof AgentDailyLimits, string> => ({
+  drafts: String(limits.drafts),
+  reviews: String(limits.reviews),
+  publishes: String(limits.publishes),
+  uploads: String(limits.uploads),
+  imports: String(limits.imports),
+});
+
 /** Same upper bound as the agent policy grace period (7 days). */
 const MAX_GRACE_MINUTES = 7 * 24 * 60;
 
@@ -101,6 +122,7 @@ export function SiteAdmin(props: {
   revisionDisplay: InstanceRevisionDisplaySettings;
   publishGraceMinutes: number;
   allowAgentExpedite: boolean;
+  agentDailyLimits: AgentDailyLimits;
 }) {
   return (
     <div className="admin-grid">
@@ -108,6 +130,7 @@ export function SiteAdmin(props: {
         site={props.site}
         publishGraceMinutes={props.publishGraceMinutes}
         allowAgentExpedite={props.allowAgentExpedite}
+        agentDailyLimits={props.agentDailyLimits}
       />
       <ImagesPanel site={props.site} />
       <ThemesPanel themes={props.themes} />
@@ -120,11 +143,14 @@ function GeneralPanel({
   site,
   publishGraceMinutes,
   allowAgentExpedite,
+  agentDailyLimits,
 }: {
   site: PublicSite;
   publishGraceMinutes: number;
   allowAgentExpedite: boolean;
+  agentDailyLimits: AgentDailyLimits;
 }) {
+  const [limits, setLimits] = useState(() => toLimitInputs(agentDailyLimits));
   const [name, setName] = useState(site.name);
   const [grace, setGrace] = useState(String(publishGraceMinutes));
   const [expedite, setExpedite] = useState(allowAgentExpedite);
@@ -145,18 +171,23 @@ function GeneralPanel({
           allowBlogAppearanceOverride: allow,
         }),
       });
-      const saved = await call<{ publishGraceMinutes: number; allowAgentExpedite: boolean }>(
-        '/api/settings/instance',
-        {
-          method: 'PUT',
-          body: JSON.stringify({
-            publishGraceMinutes: Number(grace),
-            allowAgentExpedite: expedite,
-          }),
-        },
-      );
+      const saved = await call<{
+        publishGraceMinutes: number;
+        allowAgentExpedite: boolean;
+        agentDailyLimits: AgentDailyLimits;
+      }>('/api/settings/instance', {
+        method: 'PUT',
+        body: JSON.stringify({
+          publishGraceMinutes: Number(grace),
+          allowAgentExpedite: expedite,
+          agentDailyLimits: Object.fromEntries(
+            AGENT_LIMIT_FIELDS.map(([kind]) => [kind, Number(limits[kind])]),
+          ),
+        }),
+      });
       setGrace(String(saved.publishGraceMinutes));
       setExpedite(saved.allowAgentExpedite);
+      setLimits(toLimitInputs(saved.agentDailyLimits));
       setStatus({ kind: 'ok', text: '保存しました。' });
     } catch (error) {
       setStatus({ kind: 'error', text: (error as Error).message });
@@ -208,6 +239,32 @@ function GeneralPanel({
         <p className="muted small">
           オフのときは、どのブログでもエージェントは配信を前倒しできません
           (既定はオフ)。オンにしても、各ブログの設定と同意画面の「配信の前倒し」の許可が必要です。
+        </p>
+        <fieldset className="limits">
+          <legend>エージェント (MCP) の 1 日 (24 時間) の上限 (ユーザーごと)</legend>
+          {AGENT_LIMIT_FIELDS.map(([kind, label]) => (
+            <label key={kind}>
+              {label}
+              <input
+                type="number"
+                min={0}
+                max={MAX_AGENT_DAILY_LIMIT}
+                step={1}
+                required
+                value={limits[kind]}
+                onChange={(e) => setLimits((prev) => ({ ...prev, [kind]: e.target.value }))}
+              />
+            </label>
+          ))}
+        </fieldset>
+        <p className="muted small">
+          AI
+          エージェントによる大量投稿を防ぐための上限です。ユーザーのすべてのエージェントの合計を直近
+          24 時間で数えます。0
+          にするとその操作はエージェントには禁止です。ブログの管理者はブログ設定で
+          これより厳しくだけできます。Web 画面で人が行う操作は数えません。ほかに接続ごとの 1
+          分あたりの上限 (ツール呼び出し 60 回・書き込み 10 回) があり、こちらはデプロイの設定
+          (wrangler の ratelimits) で決まります。
         </p>
         <div className="actions">
           <button type="submit" className="button primary" disabled={busy}>

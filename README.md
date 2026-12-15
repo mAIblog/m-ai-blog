@@ -128,6 +128,7 @@ pnpm db:migrate:local   # wrangler d1 migrations apply DB --local
    - 独自ドメインを使うなら `routes` を追加する。
    - メール送信 (Cloudflare Email Sending) を使うなら、送信ドメインを Email Sending に登録し (`pnpm exec wrangler email sending enable <domain>`)、`"send_email": [{ "name": "EMAIL" }]` バインディングと `vars.MAIL_FROM` (例: `"mAIblog <noreply@maiblog.dev>"`。アドレスは登録済みドメインのもの) を追加する。公式インスタンスの `env.production` には両方入っています。どちらかが無いとメールは送られずログに出力されるだけで、パスワード再設定などがメールで届きません。
    - パスキーの rpID は `BETTER_AUTH_URL` のホスト名になります。URL を変えると登録済みのパスキーは使えなくなります。
+   - MCP のバースト制限用の `ratelimits` (`MCP_CALL_LIMITER` 60 回 / 60 秒、`MCP_WRITE_LIMITER` 10 回 / 60 秒) は作成するリソースが無く、`namespace_id` はアカウント内で一意な任意の整数です (同じアカウントの別の Worker と重ならない値にする)。`env` ごとに書く必要があります。無くても KV で代わりに数えます。
 
 3. シークレットを登録する:
 
@@ -185,6 +186,11 @@ claude mcp add --transport http m-ai-blog https://blog.example.com/mcp   # ロ�
   1 回目の呼び出しは配信せず、記事タイトル・公開リビジョン番号・配信先のサーバー数と `confirm_token` を返します。2 回目は `confirm_token` を付けて 30 秒〜10 分の間に呼びます (それ以外は `too_soon` / `expired` / `revision_changed` / `used` で拒否)。
   1 日の上限は公開と共通で、成功するとブログのオーナー・管理者・編集者に通知が届きます。サイトにまだ公開されていない記事には使えません (`not_published`)。
 - 承認 (approve) と修正提案の採用・却下は Web のセッションからしかできません。
+- **レート制限** (AI による大量投稿の防止。Web 画面で人が行う操作は対象外):
+  - 接続 (ユーザー + エージェント) ごとに 1 分あたり、ツール呼び出し 60 回・書き込み系ツール 10 回。Workers の Rate Limiting バインディング (`wrangler.jsonc` の `ratelimits`: `MCP_CALL_LIMITER` / `MCP_WRITE_LIMITER`) を使い、無いときは KV の 1 分の固定窓で数えます。
+  - ユーザーごと (すべてのエージェントの合計) に直近 24 時間あたり、下書きの新規作成 20・レビュー依頼 30・エージェント公開 (配信の前倒しを含む) 5・画像アップロード 100・Zenn 取り込み 50 記事 (既定値)。インスタンス管理者がサイト設定 (`/admin/site`) で変えられ、0 はその操作をエージェントに禁止します。ブログの管理者はブログ設定の「エージェント」で、そのブログでの値をより厳しくできます (緩めることはできません)。
+  - 超えると、ツールは `{"error":"rate_limited","retry_after":秒,"details":{"limit":"burst_calls|burst_writes|daily","kind":…,"scope":"connection|user|blog","max":…}}` を返します (ツール呼び出し以外の MCP リクエストと REST API は HTTP 429 + `Retry-After`)。超過は監査ログ (`agent.rate_limited`) に残ります。
+  - 今日の使用量と上限は「接続中のエージェント」(`/dashboard/agents`) で確認できます。
 - OAuth のクライアント・グラント・トークンは KV の `OAUTH_KV` に保存されます。
 - `/preview/:token` は未公開リビジョンの署名付き一時 URL です (ログイン不要、noindex)。
 

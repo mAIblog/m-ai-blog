@@ -10,6 +10,7 @@ import {
 import type { Repository } from '../repository.ts';
 import { AgentToolRegistry } from '../agent/tools.ts';
 import { AgentPolicyService } from './agent-policy-service.ts';
+import { AgentQuotaService } from './agent-quota-service.ts';
 import { AssetService } from './asset-service.ts';
 import { BlogService } from './blog-service.ts';
 import { defaultServiceConfig, type ServiceConfig, type ServiceContext } from './context.ts';
@@ -52,6 +53,8 @@ export interface Services {
   themes: ThemeService;
   suggestions: SuggestionService;
   agentPolicies: AgentPolicyService;
+  /** Daily quotas of agent operations (rate limiting of MCP connections). */
+  agentQuotas: AgentQuotaService;
   previews: PreviewService;
   agentTools: AgentToolRegistry;
   notifications: NotificationService;
@@ -90,6 +93,7 @@ export function createServices(deps: ServiceDeps): Services {
     themes: new ThemeService(context),
     suggestions,
     agentPolicies: new AgentPolicyService(context),
+    agentQuotas: new AgentQuotaService(context),
     previews: new PreviewService(context),
     agentTools: deps.agentTools ?? new AgentToolRegistry(),
     notifications: new NotificationService(context),
@@ -102,6 +106,7 @@ export function createServices(deps: ServiceDeps): Services {
 }
 
 export * from './agent-policy-service.ts';
+export * from './agent-quota-service.ts';
 export * from './asset-service.ts';
 export * from './blog-service.ts';
 export * from './context.ts';

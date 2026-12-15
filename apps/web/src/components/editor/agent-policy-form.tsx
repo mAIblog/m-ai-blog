@@ -3,8 +3,20 @@
 import { useState, type FormEvent } from 'react';
 import { api, errorMessage } from './api.ts';
 import { useResource } from './hooks.ts';
-import type { AgentPolicyJson } from './types.ts';
+import { AGENT_QUOTA_LABELS, usageText } from './agent-quotas.ts';
+import type { AgentPolicyJson, AgentQuotaKind } from './types.ts';
 import { ErrorText } from './ui.tsx';
+
+/** Blog fields that make the instance's daily agent quotas stricter (publishes: dailyLimit). */
+const BLOG_LIMIT_FIELDS = {
+  drafts: 'dailyDraftLimit',
+  reviews: 'dailyReviewLimit',
+  uploads: 'dailyUploadLimit',
+  imports: 'dailyImportLimit',
+} as const satisfies Partial<Record<AgentQuotaKind, keyof AgentPolicyJson>>;
+
+const limitValue = (raw: FormDataEntryValue | null): number | null =>
+  typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : null;
 
 /** Blog settings: whether agents holding posts:publish may schedule posts without approval. */
 export function AgentPolicyForm({ blogId }: { blogId: string }) {
@@ -40,6 +52,9 @@ export function AgentPolicyForm({ blogId }: { blogId: string }) {
             ...(data.instanceAllowsAgentExpedite && {
               allowAgentExpedite: form.get('allowAgentExpedite') === 'on',
             }),
+            ...Object.fromEntries(
+              Object.values(BLOG_LIMIT_FIELDS).map((field) => [field, limitValue(form.get(field))]),
+            ),
           },
         }),
       );
@@ -135,6 +150,44 @@ export function AgentPolicyForm({ blogId }: { blogId: string }) {
             インスタンスの設定で許可されていないため選べません (管理者がサイト設定で変更できます)。
           </p>
         )}
+        <fieldset className="dash-form" style={{ border: 0, padding: 0 }}>
+          <legend className="dash-small">
+            このブログでのエージェントの 1 日 (24 時間) の上限 (空欄はインスタンスの値)
+          </legend>
+          <p className="dash-small dash-muted">
+            インスタンスの上限より厳しくだけできます (0 はエージェントには禁止)。ユーザーごとの上限
+            (すべてのエージェントの合計) とあわせて、どちらにも収まる操作だけが通ります。人が Web
+            画面で行う操作は数えません。
+          </p>
+          <div className="dash-row">
+            {AGENT_QUOTA_LABELS.map(([kind, label]) => {
+              if (kind === 'publishes') return null;
+              const field = BLOG_LIMIT_FIELDS[kind];
+              return (
+                <label key={kind} className="dash-field">
+                  {label}
+                  <input
+                    type="number"
+                    name={field}
+                    min={0}
+                    max={data.instanceDailyLimits[kind]}
+                    defaultValue={data[field] ?? ''}
+                    placeholder={String(data.instanceDailyLimits[kind])}
+                  />
+                </label>
+              );
+            })}
+          </div>
+          <p className="dash-small dash-muted">
+            直近 24 時間 (このブログ・使用 / 適用される上限):{' '}
+            {AGENT_QUOTA_LABELS.map(
+              ([kind, label]) =>
+                `${label} ${usageText(data.usageLast24h[kind], data.effectiveDailyLimits[kind])}`,
+            ).join(' ・ ')}
+            。公開の上限は上の「1 日 (24 時間) の上限」で、インスタンスの値 (
+            {data.instanceDailyLimits.publishes}) を超えた分は使われません。
+          </p>
+        </fieldset>
         {data.canEdit && (
           <div className="dash-row">
             <button type="submit">保存</button>

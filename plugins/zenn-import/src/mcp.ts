@@ -154,6 +154,10 @@ export function createImportTools(service: () => Promise<ZennImportService>): An
         if (current.blogId !== input.blog_id)
           throw new DomainError('not_found', 'import not found');
         if (input.action === 'status') return summary(current);
+        // Each imported article counts against the daily import quota (agents only).
+        if ((input.items ?? []).length > 0) {
+          await ctx.checkQuota('imports', input.blog_id, (input.items ?? []).length);
+        }
         const job = await svc.run(ctx.principal, input.job_id, {
           items: (input.items ?? []).map((i) => ({ index: i.index, slug: i.slug ?? null })),
           ...(input.canonical && { canonical: input.canonical }),

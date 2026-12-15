@@ -121,6 +121,27 @@ export interface AgentPolicyJson {
   updatedAt: string | null;
   publishedInLast24h: number;
   canEdit: boolean;
+  /** Stricter daily agent quotas of the blog (null: the instance value). */
+  dailyDraftLimit: number | null;
+  dailyReviewLimit: number | null;
+  dailyUploadLimit: number | null;
+  dailyImportLimit: number | null;
+  instanceDailyLimits: AgentDailyLimitsJson;
+  effectiveDailyLimits: AgentDailyLimitsJson;
+  usageLast24h: AgentDailyLimitsJson;
+}
+
+export type AgentQuotaKind = 'drafts' | 'reviews' | 'publishes' | 'uploads' | 'imports';
+
+export type AgentDailyLimitsJson = Record<AgentQuotaKind, number>;
+
+/** GET /api/agents/usage: the signed-in user's daily agent quotas. */
+export interface AgentUsageJson {
+  windowHours: number;
+  limits: AgentDailyLimitsJson;
+  used: AgentDailyLimitsJson;
+  byClient: Record<string, AgentDailyLimitsJson>;
+  nextReleaseAt: Record<AgentQuotaKind, string | null>;
 }
 
 export type AgentScope =

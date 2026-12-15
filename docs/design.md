@@ -150,6 +150,52 @@ draft ──request_review──▶ awaiting_approval ──approve(rev)──�
 - 二段階: 1 回目は配信せず、タイトル・公開リビジョン番号・配信先(フォロワーのサーバー数)と `confirm_token` を返す。トークンは KV に SHA-256 のハッシュで保存し、記事・公開リビジョン・クライアント・ユーザーに束縛したワンタイム。2 回目は 1 回目から 30 秒以上 10 分以内だけ有効で、外れたら `too_soon` / `expired`(不明・他クライアントのトークンも `expired`)/ `revision_changed` / `used` で拒否する。
 - 成功時は即配信し、日次上限はエージェント公開と共通(`reserveAuditQuota` の 1 文の INSERT ... SELECT で `post.agent_publish` と `post.deliver_now` のエージェントの行を数える。TOCTOU なし)。監査ログ `post.deliver_now`、ブログの owner / admin / editor に通知 `post_delivered_by_agent`。KV は結果整合なのでワンタイム性は「使用済みの記録 + D1 の `pending → delivered` の条件付き更新」で二重配信を防ぐ。
 
+## 5.1 エージェントのレート制限 (2026-12-15 追加)
+
+AI エージェントによる大量投稿を防ぐため、MCP 経由の操作に 2 種類の制限をかける。Web 画面で人が行う操作 (セッションの principal) は数えず、制限もしない。
+
+**短時間のバースト (接続ごと)**: 接続 = OAuth グラントのユーザー + エージェントのクライアント。
+
+| バケット | 既定 | 対象 |
+|---|---|---|
+| `calls` | 60 回 / 60 秒 | すべてのツール呼び出しと、それ以外の MCP リクエスト (initialize、tools/list など) |
+| `writes` | 10 回 / 60 秒 | `readOnlyHint: true` でないツール (プラグインのツールで注釈が無いものも書き込み扱い) |
+
+- Workers の Rate Limiting バインディング (wrangler `ratelimits`、`MCP_CALL_LIMITER` / `MCP_WRITE_LIMITER`) があればそれを使う。キーはユーザー ID + クライアント ID の SHA-256。バインディングはリセット時刻を返さないので `retry_after` は 1 周期 (60 秒)。
+- バインディングが無い (ローカルなど) ときは KV (`KV`) の固定窓 (1 分) で数える。KV も無ければ制限しない。どちらも結果整合なので厳密な回数ではなくブレーキ。
+- 上限値はデプロイの設定 (`ratelimits` の `simple.limit` / `period`) で決まり、`MCP_BURST_LIMITS` (packages/server/src/mcp/rate-limit.ts) と揃える。インスタンスの画面からは変えない。
+
+**1 日あたりの量 (ユーザーごと、全エージェント合算)**: 直近 24 時間 (ローリング)。D1 の `audit_log` から数える (エージェントの行 = `agent_client_id` あり、`actor_user_id` で絞る。索引 `audit_log_actor_created_idx`)。
+
+| 種類 | 数える監査アクション | 既定の上限 |
+|---|---|---|
+| 下書きの新規作成 (`drafts`) | `post.create_draft` | 20 |
+| レビュー依頼 (`reviews`) | `post.request_review` | 30 |
+| エージェント公開 (`publishes`) | `post.agent_publish` + `post.deliver_now` (ブログのポリシーの日次上限と同じ数え方) | 5 |
+| 画像アップロード (`uploads`) | `asset.upload` + `asset.request_upload` | 100 |
+| Zenn 取り込み (`imports`) | `zenn_import.run` (`metadata.quotaAmount` = 記事数を合計) | 50 |
+
+- 上限はインスタンス管理者がサイト設定 (`instance_settings.agent_daily_*`) で決める。0 はその操作をエージェントに禁止する。
+- ブログの管理者はエージェントポリシーで、そのブログ内の値をより厳しくできる (`agent_policies.daily_{draft,review,upload,import}_limit`、null はインスタンスの値)。インスタンスの値を超える指定は `validation` (`exceeds_instance_limit`) で拒否し、あとからインスタンスの値を下げたときは実行時に小さいほうを使う。ブログ側はそのブログでの全ユーザーのエージェントの合計を数える。公開のブログ側上限は従来の `dailyLimit` (公開と配信の前倒しの合計) で、これもインスタンスの `publishes` で頭打ちにする。
+- 判定は MCP ツールが操作の前に `ctx.checkQuota(kind, blogId, amount)` を呼んで行う (プラグインのツールも同じ)。ユーザーとブログの両方に収まる操作だけ通る。数えてから実行するので同時の呼び出しは両方通りうる (書き込みのバースト制限で上限を超える幅は小さい)。公開そのものの日次上限は従来どおり `reserveAuditQuota` で厳密。
+- Zenn 取り込みがバックグラウンドで作る下書き・レビュー依頼・画像は、principal の `batch: 'zenn_import'` を監査の `metadata.batch` に残し、日次の数から外す (取り込みは `imports` として 1 記事 1 件で数える)。
+
+**超過時**: MCP ツールは `isError` の構造化エラーを返す。
+
+```json
+{ "error": "rate_limited", "message": "Daily limit reached: 20/20 new drafts in the last 24 hours for this user (all agents). Retry after 3600 seconds ...",
+  "retry_after": 3600,
+  "details": { "limit": "daily", "kind": "drafts", "scope": "user", "max": 20, "used": 20, "window_seconds": 86400, "retry_after": 3600 } }
+```
+
+- `limit`: `burst_calls` / `burst_writes` / `daily`。`scope`: `connection` / `user` / `blog` (`blog_id` 付き)。`retry_after` は秒。日次では窓の中で最も古い操作が抜けるまでの秒数。上限 0 (禁止) と、1 回の要求が上限そのものより大きいときは `null` (待っても通らない)。
+- ブログのポリシーの日次上限 (公開・配信の前倒し) も `rate_limited` (details に `reason: 'agent_policy'`, `rule: 'daily_limit'` を残す)。
+- ツール呼び出し以外の MCP リクエストがバーストを超えたときは HTTP 429 + `Retry-After` で同じ形の JSON を返す。REST API でも `DomainError('rate_limited')` は 429 + `Retry-After`。
+- MCP サーバーの instructions に、`retry_after` まで待つこと・再試行をループしないこと・日次上限はユーザーに伝えることを書く。
+- 監査ログ `agent.rate_limited` (metadata に上記 details とツール名)。ループするエージェントで溢れないよう、接続・制限・種類・スコープごとに 5 分に 1 行 (KV で重複を抑止)。
+
+**可視化**: `GET /api/agents/usage` (Web セッションのみ) が自分の上限・直近 24 時間の使用量 (全エージェント合計と接続ごと)・次に枠が空く時刻を返す。ダッシュボードの「接続中のエージェント」に表で出し、各接続にも使用量を出す。ブログ設定の「エージェント」欄はブログでの使用量と適用される上限を出す。
+
 ## 6. プラグインアーキテクチャ(2 層)
 
 1. **Native(ビルド時、信頼済み)**: `definePlugin({ name, hooks, routes, migrations, mcpTools, markdown, adminUi })`。設定ファイルに書いて再デプロイする。ActivityPub と i18n はこの層。

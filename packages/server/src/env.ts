@@ -41,4 +41,11 @@ export interface ServerEnv {
    * site-wide OGP image.
    */
   OGP?: Fetcher;
+  /**
+   * Workers Rate Limiting bindings (wrangler "ratelimits") for the per-connection MCP burst
+   * limits: every tool call (MCP_CALL_LIMITER, 60 per 60 s) and write tools (MCP_WRITE_LIMITER,
+   * 10 per 60 s). Optional: without them a fixed one-minute window in KV is used.
+   */
+  MCP_CALL_LIMITER?: RateLimit;
+  MCP_WRITE_LIMITER?: RateLimit;
 }

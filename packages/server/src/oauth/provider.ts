@@ -3,8 +3,10 @@ import type {
   OAuthProvider,
   OAuthProviderOptions,
 } from '@cloudflare/workers-oauth-provider';
-import { AGENT_SCOPES, parseAgentGrantProps, type Services } from '@m-ai-blog/core';
+import { AGENT_SCOPES, agentPrincipal, parseAgentGrantProps, type Services } from '@m-ai-blog/core';
 import type { ServerEnv } from '../env.ts';
+import { rateLimitResponse } from '../http.ts';
+import { createBurstLimiter } from '../mcp/rate-limit.ts';
 import { buildMcpServer } from '../mcp/server.ts';
 
 /**
@@ -30,6 +32,19 @@ export function publicOrigin(env: ServerEnv, requestUrl: string): string {
     }
   }
   return new URL(requestUrl).origin;
+}
+
+/** Whether an MCP POST body (a JSON-RPC message or batch) calls a tool. */
+async function carriesToolCall(request: Request): Promise<boolean> {
+  try {
+    const body: unknown = await request.clone().json();
+    return (Array.isArray(body) ? body : [body]).some(
+      (m) =>
+        typeof m === 'object' && m !== null && (m as { method?: unknown }).method === 'tools/call',
+    );
+  } catch {
+    return false;
+  }
 }
 
 type Handler = {
@@ -96,8 +111,26 @@ export function createServerWorker(options: ServerWorkerOptions) {
       if (!user || user.status !== 'active') {
         return Response.json({ error: 'invalid_token' }, { status: 401 });
       }
+      // Burst limits per connection. Tool calls are counted by the tool layer (which answers
+      // with a structured tool error); every other MCP request counts here and gets HTTP 429.
+      const limiter = createBurstLimiter(env, services.context);
+      if (request.method === 'POST' && !(await carriesToolCall(request))) {
+        const outcome = await limiter.take('calls', {
+          userId: grant.userId,
+          clientId: grant.clientId,
+        });
+        if (!outcome.ok) {
+          await services.agentQuotas.recordExceeded(
+            agentPrincipal(grant.userId, grant.clientId),
+            null,
+            outcome.details,
+            { tool: 'mcp_request' },
+          );
+          return rateLimitResponse(outcome.details);
+        }
+      }
       const { createMcpHandler } = await loadMcpLib();
-      const handler = createMcpHandler(() => buildMcpServer({ services, grant, origin }), {
+      const handler = createMcpHandler(() => buildMcpServer({ services, grant, origin, limiter }), {
         route: MCP_PATH,
         onerror: (error) => console.error('mcp', error),
       });

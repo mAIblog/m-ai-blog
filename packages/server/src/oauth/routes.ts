@@ -190,6 +190,8 @@ export const agentRoutes = new Hono<AppEnv>()
     );
     return c.json({ clients: Object.fromEntries(entries) });
   })
+  // Daily agent quotas of the signed-in user: limits, usage of all agents and per connection.
+  .get('/usage', async (c) => c.json(await c.var.services.agentQuotas.usage(principalOf(c))))
   .get('/connections', async (c) => {
     const principal = principalOf(c);
     const helpers = await helpersOf(c);

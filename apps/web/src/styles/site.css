@@ -866,6 +866,21 @@
     gap: 0.5rem;
   }
 
+  .form fieldset.limits {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+    gap: 0.6rem 1rem;
+    margin: 0;
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--mb-color-border);
+    border-radius: var(--mb-radius-sm);
+  }
+
+  .form fieldset.limits legend {
+    padding: 0 0.3rem;
+    font-size: 0.9rem;
+  }
+
   .form input:not([type='checkbox']),
   .form select,
   .diff-picker select {

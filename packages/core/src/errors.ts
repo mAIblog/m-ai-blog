@@ -6,7 +6,9 @@ export type DomainErrorCode =
   | 'validation'
   | 'gone'
   | 'payload_too_large'
-  | 'unsupported_media_type';
+  | 'unsupported_media_type'
+  /** An agent hit a burst or daily limit (details: RateLimitDetails, HTTP 429). */
+  | 'rate_limited';
 
 export class DomainError extends Error {
   readonly code: DomainErrorCode;

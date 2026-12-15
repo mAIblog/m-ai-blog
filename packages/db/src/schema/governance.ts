@@ -47,7 +47,11 @@ export const auditLog = sqliteTable(
     metadata: text({ mode: 'json' }),
     createdAt: createdAt(),
   },
-  (t) => [index('audit_log_blog_created_idx').on(t.blogId, t.createdAt)],
+  (t) => [
+    index('audit_log_blog_created_idx').on(t.blogId, t.createdAt),
+    // per-user daily agent quotas (design §5.1)
+    index('audit_log_actor_created_idx').on(t.actorUserId, t.createdAt),
+  ],
 );
 
 export const agentPolicies = sqliteTable('agent_policies', {
@@ -63,6 +67,11 @@ export const agentPolicies = sqliteTable('agent_policies', {
     .notNull()
     .default('after_grace'),
   allowAgentExpedite: boolean().notNull().default(false),
+  // stricter daily agent quotas for this blog; null: the instance value (which also caps them)
+  dailyDraftLimit: integer(),
+  dailyReviewLimit: integer(),
+  dailyUploadLimit: integer(),
+  dailyImportLimit: integer(),
   updatedByUserId: text().references(() => users.id, { onDelete: 'set null' }),
   updatedAt: updatedAt(),
 });

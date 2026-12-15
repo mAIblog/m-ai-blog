@@ -1,4 +1,4 @@
-import { MAX_GRACE_MINUTES, REVISION_DISPLAY_LEVELS } from '@m-ai-blog/core';
+import { MAX_AGENT_DAILY_LIMIT, MAX_GRACE_MINUTES, REVISION_DISPLAY_LEVELS } from '@m-ai-blog/core';
 import { z } from 'zod';
 
 const id = z.string().min(1).max(64);
@@ -8,6 +8,7 @@ const frontmatter = z.record(z.string(), z.unknown());
 const title = z.string().trim().min(1).max(200);
 const bodyMd = z.string().max(500_000);
 const changeNote = z.string().max(1000).nullable().optional();
+const dailyLimit = z.number().int().min(0).max(MAX_AGENT_DAILY_LIMIT);
 
 export const createBlogSchema = z.object({
   kind: z.enum(['user', 'org']).default('user'),
@@ -108,6 +109,16 @@ export const instanceGeneralSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   publishGraceMinutes: z.number().int().min(0).max(MAX_GRACE_MINUTES).optional(),
   allowAgentExpedite: z.boolean().optional(),
+  /** Per-user daily agent quotas (0 disables the operation for agents). */
+  agentDailyLimits: z
+    .object({
+      drafts: dailyLimit.optional(),
+      reviews: dailyLimit.optional(),
+      publishes: dailyLimit.optional(),
+      uploads: dailyLimit.optional(),
+      imports: dailyLimit.optional(),
+    })
+    .optional(),
 });
 
 export const suggestionsQuery = z.object({
@@ -136,6 +147,11 @@ export const agentPolicySchema = z.object({
   graceMinutes: z.number().int().min(0).max(MAX_GRACE_MINUTES).optional(),
   agentSitePublish: z.enum(['immediate', 'after_grace']).optional(),
   allowAgentExpedite: z.boolean().optional(),
+  // stricter daily agent quotas for the blog (null: the instance value)
+  dailyDraftLimit: dailyLimit.nullable().optional(),
+  dailyReviewLimit: dailyLimit.nullable().optional(),
+  dailyUploadLimit: dailyLimit.nullable().optional(),
+  dailyImportLimit: dailyLimit.nullable().optional(),
 });
 
 export const previewLinkSchema = z.object({
