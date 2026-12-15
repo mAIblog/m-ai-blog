@@ -33,6 +33,15 @@
     --mb-measure: var(--mb-content-width, 46rem);
   }
 
+  /* PC: one step wider than the theme's content width (46rem → about 50.6rem by default, so a line of
+     Japanese body text grows from about 43 to 48 characters). Header, footer, admin pages and the
+     table-of-contents layout all derive from --mb-measure. Narrower screens keep the token as is. */
+  @media (min-width: 64rem) {
+    :root {
+      --mb-measure: calc(var(--mb-content-width, 46rem) * 1.1);
+    }
+  }
+
   html {
     background: var(--mb-color-bg);
     color: var(--mb-color-text);
@@ -567,8 +576,10 @@
   }
 
   /* Wide screens: a sticky sidebar to the right of the body. The article grows into the free
-     space on both sides (never past a 1.25rem gutter); header and footer keep the body width. */
-  @media (min-width: 68.75rem) {
+     space on both sides (never past a 1.25rem gutter); header and footer keep the body width.
+     72rem (1152px) leaves the wider PC measure room for the sidebar; keep WIDE in article-toc.tsx
+     in sync. */
+  @media (min-width: 72rem) {
     .post.has-toc {
       --mb-toc-shift: min(
         calc((var(--mb-toc-width) + var(--mb-toc-gap)) / 2),
@@ -807,6 +818,7 @@
     max-width: var(--mb-measure);
     margin: 0 auto;
     padding: 1.5rem 1.25rem;
+    box-sizing: border-box;
   }
 
   .site-footer a {

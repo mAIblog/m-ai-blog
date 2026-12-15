@@ -79,6 +79,13 @@ pnpm dev                                            <span class="c"># http://loc
                 <code>vars.BETTER_AUTH_URL</code> to your public URL (do not change it later).
               </li>
               <li>
+                The <code>ratelimits</code> bindings <code>MCP_CALL_LIMITER</code> and
+                <code>MCP_WRITE_LIMITER</code> brake agents per minute (60 tool calls, 10 writes).
+                They need no resource. Pick any integer for <code>namespace_id</code> that no other
+                Worker in your account uses, and repeat them in each <code>env</code>. Without them,
+                KV counts instead.
+              </li>
+              <li>
                 Set the secrets <code>BETTER_AUTH_SECRET</code> and
                 <code>BOOTSTRAP_TOKEN</code> (required; e.g. <code>openssl rand -hex 32</code>),
                 optionally <code>PREVIEW_SECRET</code> and GitHub login.
@@ -86,7 +93,8 @@ pnpm dev                                            <span class="c"># http://loc
               <li>
                 Apply migrations to the remote D1:
                 <code>wrangler d1 migrations apply DB --remote</code> (this changes the production
-                schema).
+                schema). When updating, migration 0013 adds the agent rate limit settings, so apply
+                it before you deploy.
               </li>
               <li><code>pnpm build</code>, then <code>wrangler deploy</code>.</li>
               <li>

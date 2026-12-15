@@ -86,6 +86,26 @@
               <code>posts:expedite</code> are off by default and need blog settings as well.
               Disconnect agents any time from the dashboard.
             </p>
+            <p>Agent actions are rate limited. People working in the web UI are not.</p>
+            <ul>
+              <li>
+                Per connection (one user with one agent), up to 60 tool calls and 10 write tool
+                calls a minute.
+              </li>
+              <li>
+                Per user (all agents together), in any 24 hours, up to 20 new drafts, 30 review
+                requests, 5 agent publishes, 100 image uploads and 50 articles imported from Zenn
+                (the defaults).
+              </li>
+              <li>
+                The instance admin sets the daily limits in the site settings, and a blog can make
+                them stricter. Today's usage is on the connected agents page.
+              </li>
+              <li>
+                Over a limit, the agent gets an error that says how many seconds to wait
+                (<code>retry_after</code>).
+              </li>
+            </ul>
           </section>
           <section class="step" id="review" aria-labelledby="review-title">
             <h2 id="review-title"><span class="num">4</span>Request a review</h2>

@@ -119,6 +119,15 @@ pnpm exec wrangler queues create m-ai-blog-federation   <span class="c"># 名前
                 <code>https://blog.example.com</code>) にします。Actor の URL、OAuth の issuer、MCP
                 のリソース URL はここから決まるので、公開後は変えないでください。
               </li>
+              <li>
+                <code>ratelimits</code> の <code>MCP_CALL_LIMITER</code> と
+                <code>MCP_WRITE_LIMITER</code> は、AI エージェントの短時間の上限 (1
+                分あたりツール呼び出し 60 回、書き込み 10 回) に使う Rate Limiting
+                バインディングです。作るリソースはありません。<code>namespace_id</code>
+                はアカウント内で一意な任意の整数にして、同じアカウントのほかの Worker
+                と重ならないようにします。<code>env</code> ごとに書いてください。無いときは KV
+                で代わりに数えます。
+              </li>
             </ul>
           </section>
 
@@ -203,6 +212,11 @@ pnpm exec wrangler deploy</code></pre>
             <p>
               新しいバージョンを取得し、リモートの D1
               にマイグレーションを適用してから、ビルドしてデプロイし直します。
+            </p>
+            <p>
+              マイグレーション 0013 (<code>0013_agent_rate_limits.sql</code>) で、エージェントの 1
+              日の上限の設定が加わります。以前のバージョンから更新するときは、デプロイの前に適用してください。上の
+              <code>ratelimits</code> の設定も <code>wrangler.jsonc</code> に加えます。
             </p>
             <pre tabindex="0"><code>git pull
 pnpm install

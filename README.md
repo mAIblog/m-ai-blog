@@ -321,6 +321,7 @@ export default defineConfig({ plugins: [activityPub, i18n, hello] });
 }
 ```
 
+- `contentWidth`: 本文の幅 (既定 `46rem`)。画面幅 1024px 以上では 1.1 倍に広げて表示します。
 - 色のトークン: `bg` `surface` `text` `textMuted` `heading` `border` `accent` `accentText` `link` `linkHover` `codeBg` (省略した値は既定テーマの値)。
 - `layout.list`: `list` / `cards` / `magazine`、`layout.header`: `simple` / `centered`、`scheme`: `auto` / `light-only` / `dark-only`。
 - トークンは CSS カスタムプロパティ (`--mb-color-bg` など) として出力されます。`theme.css` は `@layer theme` に閉じ込められ、外部 URL は使えません (宣言したアセットだけ参照できます)。

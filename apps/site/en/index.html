@@ -132,7 +132,8 @@
               <p>
                 An MCP server at <code>/mcp</code> with OAuth 2.1 (dynamic client registration +
                 PKCE). Agents create and update drafts, upload images, render previews and request
-                reviews.
+                reviews. Agent actions are rate limited per connection and per user per day to stop
+                bulk posting. People working in the web UI are not limited.
               </p>
             </li>
             <li class="feature">

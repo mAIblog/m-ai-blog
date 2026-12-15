@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { TocEntry } from '../../lib/toc.ts';
 
 /** Keep in sync with the wide-screen media query of .toc in styles/site.css. */
-const WIDE = '(min-width: 68.75rem)';
+const WIDE = '(min-width: 72rem)';
 /** A heading becomes current once its top passes this fraction of the viewport height. */
 const ACTIVE_LINE = 0.3;
 
