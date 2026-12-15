@@ -1,7 +1,7 @@
 import type { EmailPort, Services } from '@m-ai-blog/core';
 import { Hono } from 'hono';
 import { getAuth, isGithubEnabled } from './auth.ts';
-import { mailerFor } from './email.ts';
+import { contactMailerFor, mailerFor } from './email.ts';
 import type { ServerEnv } from './env.ts';
 import { errorResponse } from './http.ts';
 import {
@@ -26,6 +26,7 @@ import { ogpRoutes } from './ogp.ts';
 import { feedRoutes, publicApiRoutes } from './routes/public.ts';
 import { settingsRoutes } from './routes/settings.ts';
 import { appearanceRoutes, siteMediaRoutes, siteRoutes } from './routes/site.ts';
+import { blogContactRoutes, contactRoutes, siteContactRoutes } from './routes/contact.ts';
 import { themeRoutes } from './routes/themes.ts';
 import { agentPolicyRoutes, postAgentRoutes, suggestionRoutes } from './routes/agent.ts';
 import { agentRoutes, oauthRoutes } from './oauth/routes.ts';
@@ -61,6 +62,8 @@ export interface AppOptions extends ServiceOptions {
   resolvePrincipal?: PrincipalResolver;
   /** Overrides the mailer (tests). */
   mailer?: (env: ServerEnv) => EmailPort;
+  /** Overrides the mailer of contact form messages (tests). */
+  contactMailer?: (env: ServerEnv) => EmailPort;
   /** Overrides Better Auth for re-authentication before account deletion (tests). */
   accountAuth?: AccountAuth;
 }
@@ -97,6 +100,7 @@ export const createApp = (options: AppOptions = {}) => {
   app.use('*', async (c, next) => {
     c.set('services', servicesFor(c.env));
     c.set('mailer', mailer(c.env));
+    c.set('contactMailer', (options.contactMailer ?? contactMailerFor)(c.env ?? {}));
     c.set('accountAuth', options.accountAuth);
     await next();
   });
@@ -136,6 +140,7 @@ export const createApp = (options: AppOptions = {}) => {
   app.route('/api/instance/plugins', pluginAdminRoutes);
 
   app.route('/api/blogs', appearanceRoutes);
+  app.route('/api/blogs', blogContactRoutes);
   app.route('/api/blogs', blogExportRoutes);
   app.route('/api/blogs', blogRoutes);
   app.route('/api/blogs', orgBlogRoutes);
@@ -150,7 +155,9 @@ export const createApp = (options: AppOptions = {}) => {
   app.route('/api/moderation', moderationRoutes);
   app.route('/api', registrationRoutes);
   app.route('/api/public', publicApiRoutes);
+  app.route('/api/site/contact', siteContactRoutes);
   app.route('/api/site', siteRoutes);
+  app.route('/api/contact', contactRoutes);
   app.route('/api/themes', themeRoutes);
   app.route('/media/site', siteMediaRoutes);
   app.route('/media', mediaRoutes);

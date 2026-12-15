@@ -9,7 +9,15 @@ export {
 export { betterAuthAccountAuth, type AccountAuth } from './account-auth.ts';
 export { REAUTH_FRESH_SECONDS } from './routes/account.ts';
 export { createAuth, getAuth, type Auth, type AuthDeps, type AuthSession } from './auth.ts';
-export { consoleEmail, emailDelivers, mailerFor, parseMailFrom } from './email.ts';
+export {
+  consoleEmail,
+  contactMailerFor,
+  emailDelivers,
+  mailerFor,
+  parseMailFrom,
+} from './email.ts';
+export { CONTACT_TURNSTILE_ACTION, verifyTurnstile } from './turnstile.ts';
+export { deliverContact, postContactWebhook } from './contact-delivery.ts';
 export type { ServerEnv } from './env.ts';
 export { handleQueue } from './queue.ts';
 export { agentTools, buildMcpServer, UNTRUSTED_NOTICE } from './mcp/server.ts';

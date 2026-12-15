@@ -38,6 +38,15 @@ export const instanceSettings = sqliteTable(
     termsUpdatedAt: timestampMs(),
     privacyMarkdown: text(),
     privacyUpdatedAt: timestampMs(),
+    // contact form for the instance operator (/contact); off by default. Recipients are user ids
+    // (verified admins, checked again at delivery); the webhook secret signs generic payloads.
+    contactEnabled: boolean().notNull().default(false),
+    contactRecipientUserIds: text({ mode: 'json' }).$type<string[]>(),
+    contactWebhookUrl: text(),
+    contactWebhookFormat: text({ enum: ['generic', 'slack', 'discord'] })
+      .notNull()
+      .default('generic'),
+    contactWebhookSecret: text(),
     // flipped atomically by the first sign-up, which becomes the admin
     bootstrapped: boolean().notNull().default(false),
     updatedAt: updatedAt(),

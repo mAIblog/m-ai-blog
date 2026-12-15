@@ -12,6 +12,8 @@ export interface AppEnv {
     services: Services;
     /** Transactional email (Cloudflare Email Sending or the console), rate limited per recipient. */
     mailer: EmailPort;
+    /** Contact form messages (not rate limited per recipient; see contactMailerFor). */
+    contactMailer: EmailPort;
     /** Overrides Better Auth for re-authentication before account deletion (tests). */
     accountAuth: AccountAuth | undefined;
   };

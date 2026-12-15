@@ -1254,3 +1254,43 @@
   border: 1px solid var(--mb-color-border);
   border-radius: 8px;
 }
+
+/* Contact forms (/contact, /@handle/contact) */
+.contact-notice {
+  margin: 1rem 0;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--mb-color-accent);
+  border-left-width: 4px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.contact-form {
+  margin-top: 1.5rem;
+}
+
+/* Honeypot: off-screen for people, still in the DOM for naive bots. */
+.contact-hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.contact-settings fieldset {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--mb-color-border);
+  border-radius: 6px;
+}
+
+.contact-settings code {
+  overflow-wrap: anywhere;
+}
+
+.post-contact {
+  margin-top: 2rem;
+}

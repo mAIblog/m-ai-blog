@@ -17,6 +17,7 @@ import {
 } from './format.ts';
 import { useNow, useResource } from './hooks.ts';
 import { APPROVER_ROLES } from './post-data.ts';
+import { ContactSettingsForm } from '../contact-settings.tsx';
 import { AgentPolicyForm } from './agent-policy-form.tsx';
 import { OrgPanel } from './org-panel.tsx';
 import { RevisionDisplayForm } from './revision-display-form.tsx';
@@ -273,6 +274,22 @@ export function BlogDashboard({ blogId }: { blogId: string }) {
           <AgentPolicyForm blogId={blogId} />
         </section>
       </div>
+      {canManage && (
+        <div className="dash-grid dash-grid-wide">
+          <section className="dash-panel">
+            <h2>問い合わせフォーム</h2>
+            <p className="dash-muted dash-small">
+              読者がこのブログの著者に連絡できるフォーム (/@{entry.actor.handle}/contact)
+              です。任意で、既定では無効です。有効にするとブログのトップと記事ページにリンクが出ます。ページには「サイトの運営者への問い合わせではない」ことを明記します。
+            </p>
+            <ContactSettingsForm
+              endpoint={`/api/blogs/${blogId}/contact`}
+              publicPath={`/@${entry.actor.handle}/contact`}
+              variant="dash"
+            />
+          </section>
+        </div>
+      )}
       {entry.actor.kind === 'org' && (
         <div className="dash-grid dash-grid-wide">
           <OrgPanel blogId={blogId} />

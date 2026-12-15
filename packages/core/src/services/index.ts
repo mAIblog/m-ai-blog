@@ -10,6 +10,7 @@ import {
 import type { Repository } from '../repository.ts';
 import { AgentToolRegistry } from '../agent/tools.ts';
 import { AccountService } from '../account/account-service.ts';
+import { ContactService } from '../contact/contact-service.ts';
 import { AgentPolicyService } from './agent-policy-service.ts';
 import { AgentQuotaService } from './agent-quota-service.ts';
 import { AssetService } from './asset-service.ts';
@@ -72,6 +73,8 @@ export interface Services {
   moderation: ModerationService;
   /** Account deletion (design §3.1). */
   accounts: AccountService;
+  /** Contact forms of the instance operator and of blogs (design §6.2). */
+  contact: ContactService;
 }
 
 export function createServices(deps: ServiceDeps): Services {
@@ -115,6 +118,7 @@ export function createServices(deps: ServiceDeps): Services {
     delegation: new DelegationService(context, posts, suggestions),
     moderation: new ModerationService(context, posts, admin),
     accounts: new AccountService(context),
+    contact: new ContactService(context),
   };
 }
 

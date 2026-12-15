@@ -10,6 +10,8 @@ import type { getConfig as File_HandleSlugIndex_getConfig } from './pages/@[hand
 // prettier-ignore
 import type { getConfig as File_HandleSlugRevisions_getConfig } from './pages/@[handle]/[slug]/revisions';
 // prettier-ignore
+import type { getConfig as File_HandleContact_getConfig } from './pages/@[handle]/contact';
+// prettier-ignore
 import type { getConfig as File_HandleIndex_getConfig } from './pages/@[handle]/index';
 // prettier-ignore
 import type { getConfig as File_HandleRemoteId_getConfig } from './pages/@[handle]/remote/[id]';
@@ -23,6 +25,8 @@ import type { getConfig as File_AdminPlugins_getConfig } from './pages/admin/plu
 import type { getConfig as File_AdminSite_getConfig } from './pages/admin/site';
 // prettier-ignore
 import type { getConfig as File_AdminUsers_getConfig } from './pages/admin/users';
+// prettier-ignore
+import type { getConfig as File_Contact_getConfig } from './pages/contact';
 // prettier-ignore
 import type { getConfig as File_DashboardAgentsConsent_getConfig } from './pages/dashboard/agents/consent';
 // prettier-ignore
@@ -75,6 +79,7 @@ type Page =
 | ({ path: '/@[handle]/[slug]/diff/[range]' } & GetConfigResponse<typeof File_HandleSlugDiffRange_getConfig>)
 | ({ path: '/@[handle]/[slug]' } & GetConfigResponse<typeof File_HandleSlugIndex_getConfig>)
 | ({ path: '/@[handle]/[slug]/revisions' } & GetConfigResponse<typeof File_HandleSlugRevisions_getConfig>)
+| ({ path: '/@[handle]/contact' } & GetConfigResponse<typeof File_HandleContact_getConfig>)
 | ({ path: '/@[handle]' } & GetConfigResponse<typeof File_HandleIndex_getConfig>)
 | ({ path: '/@[handle]/remote/[id]' } & GetConfigResponse<typeof File_HandleRemoteId_getConfig>)
 | ({ path: '/account' } & GetConfigResponse<typeof File_Account_getConfig>)
@@ -82,6 +87,7 @@ type Page =
 | ({ path: '/admin/plugins' } & GetConfigResponse<typeof File_AdminPlugins_getConfig>)
 | ({ path: '/admin/site' } & GetConfigResponse<typeof File_AdminSite_getConfig>)
 | ({ path: '/admin/users' } & GetConfigResponse<typeof File_AdminUsers_getConfig>)
+| ({ path: '/contact' } & GetConfigResponse<typeof File_Contact_getConfig>)
 | ({ path: '/dashboard/agents/consent' } & GetConfigResponse<typeof File_DashboardAgentsConsent_getConfig>)
 | ({ path: '/dashboard/agents' } & GetConfigResponse<typeof File_DashboardAgentsIndex_getConfig>)
 | ({ path: '/dashboard/blogs/[blogId]/federation' } & GetConfigResponse<typeof File_DashboardBlogsBlogIdFederation_getConfig>)

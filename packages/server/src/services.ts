@@ -47,13 +47,21 @@ export function pluginHostFor(plugins: readonly AnyPlugin[] = NO_PLUGINS): Plugi
 export const pluginRuntimeOf = (services: Services): PluginRuntime | null =>
   runtimes.get(services) ?? null;
 
-const canonicalOrigin = (env: ServerEnv): string | null => {
+export const canonicalOrigin = (env: ServerEnv): string | null => {
   if (!env.BETTER_AUTH_URL) return null;
   try {
     return new URL(env.BETTER_AUTH_URL).origin;
   } catch {
     return null;
   }
+};
+
+/** The Turnstile site key, only when the secret key is set as well (contact forms fail closed). */
+export const turnstileSiteKeyOf = (
+  env: Pick<ServerEnv, 'TURNSTILE_SITE_KEY' | 'TURNSTILE_SECRET_KEY'>,
+): string | null => {
+  const siteKey = env.TURNSTILE_SITE_KEY?.trim();
+  return siteKey && env.TURNSTILE_SECRET_KEY?.trim() ? siteKey : null;
 };
 
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -131,6 +139,7 @@ export function buildServices(env: ServerEnv, options: ServiceOptions = {}): Ser
       bootstrapToken: env.BOOTSTRAP_TOKEN?.trim() || null,
       requireBootstrapToken: requiresBootstrapToken(env),
       requireVerifiedEmail: emailDelivers(env),
+      contactCaptchaSiteKey: turnstileSiteKeyOf(env),
       ...options.config,
     },
   });

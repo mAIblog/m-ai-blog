@@ -4,6 +4,24 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Added
+
+- 問い合わせフォーム (任意、既定は無効)。インスタンスの運営者あての `/contact` (サイト設定 `/admin/site` で有効化、有効ならフッターにリンク) と、ブログごとの `/@handle/contact` (ブログ設定で、ブログを管理できる人が有効化。有効ならブログのトップと記事ページにリンク) の 2 種類です。ページの目立つ位置に、運営者のフォームは「各ブログの記事や著者への問い合わせは受け付けていません」、ブログのフォームは「このサイト (mAIblog インスタンス) の運営者への問い合わせではありません」と書きます (運営者のフォームが開いていれば、ブログのフォームからそちらへリンク)。
+  - 受け取り方はメールと Webhook のどちらか、または両方。メールの宛先は入力できず、確認済みメールアドレスを持つ管理者 (ブログならオーナー・管理者) から選びます。送信者が入力したアドレスは Reply-To に入れ、本文に未確認のアドレスと明記します。件名などのヘッダには改行を入れません。
+  - Webhook は https のみで、localhost やプライベート・ループバック・リンクローカルなどの IP リテラルは拒否します。形式は JSON (`X-MAIblog-Signature: t=<unix 秒>,v1=<hex>` の HMAC-SHA256 署名つき。秘密鍵は保存時に作って一度だけ表示)、Slack、Discord。タイムアウト 10 秒、リダイレクトは追いません。
+  - 配送は Queue (`m-ai-blog-jobs`) で非同期に行い、失敗した送り先だけを最大 5 回まで送り直します。本文は D1 に保存しません。
+  - スパム対策: Cloudflare Turnstile (サーバー側で Siteverify を remoteip つきで検証)、送信元 IP ごとの上限 (60 秒に 5 回)、フォームごとの 1 日 50 件の上限 (D1 で原子的に数えます)、honeypot。入力は名前 100・メール 254・件名 200・本文 5000 文字まで。
+  - 設定の変更は Web のセッションからだけでき (MCP / OAuth のトークンでは不可)、監査ログ (`contact.update`) に記録します (秘密鍵と URL 全体は残しません)。
+- プライバシーポリシーの雛形に、問い合わせフォームで受け取る情報と扱いを追加。
+- 紹介サイトのセットアップに、Turnstile のキーと `CONTACT_LIMITER`、migration 0017 の案内を追加。
+- `contact` を予約スラッグに追加 (`/@handle/contact` と衝突するため。既存の記事のスラッグはそのまま)。
+
+### Upgrade notes
+
+- migration `0017_contact_forms` を適用してからデプロイしてください: `instance_settings` に運営者フォームの列を追加し、`blog_contact_forms` と `contact_daily_counts` を作ります。
+- 問い合わせフォームを使うなら、Cloudflare のダッシュボードで Turnstile のウィジェットを作り、サイトキーを `vars.TURNSTILE_SITE_KEY` に、シークレットキーを `wrangler secret put TURNSTILE_SECRET_KEY` で設定してください。両方が無いとフォームは有効にできず、ページも出ません。ローカル開発は `.dev.vars.example` の Cloudflare 公式のテスト用キーを使えます。
+- `wrangler.jsonc` の `ratelimits` に `CONTACT_LIMITER` (`namespace_id` 4103、60 秒に 5 回) を追加しました (トップレベルと `env.production`)。独自の設定を使っている場合は同じ行を加え、`namespace_id` がアカウント内のほかの Worker と重ならないようにしてください。
+
 ## [0.3.0] - 2026-12-16
 
 ### Added

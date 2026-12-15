@@ -9,6 +9,7 @@ interface __BaseEnv_Env {
 	FEDERATION_QUEUE: Queue;
 	MCP_CALL_LIMITER: RateLimit;
 	MCP_WRITE_LIMITER: RateLimit;
+	CONTACT_LIMITER: RateLimit;
 	ASSETS: Fetcher;
 	BETTER_AUTH_URL: "http://localhost:3000";
 	BETTER_AUTH_SECRET: string;

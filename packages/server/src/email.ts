@@ -36,6 +36,7 @@ export function cloudflareEmail(binding: SendEmail, from: MailAddress): EmailPor
         subject: message.subject,
         text: message.text,
         html: message.html,
+        ...(message.replyTo && { replyTo: message.replyTo }),
       });
     },
   };
@@ -51,6 +52,7 @@ export function consoleEmail(log: (line: string) => void = console.log): EmailPo
           '──── mail (not sent: EMAIL / MAIL_FROM not configured) ────',
           `To: ${message.to}`,
           `Subject: ${message.subject}`,
+          ...(message.replyTo ? [`Reply-To: ${message.replyTo}`] : []),
           '',
           message.text,
           '────────────────────────────────────────────────────────────',
@@ -65,6 +67,12 @@ export const emailDelivers = (env: Pick<ServerEnv, 'EMAIL' | 'MAIL_FROM'>): bool
   Boolean(env.EMAIL && parseMailFrom(env.MAIL_FROM));
 
 const mailers = new WeakMap<object, EmailPort>();
+const contactMailers = new WeakMap<object, EmailPort>();
+
+const baseMailer = (env: ServerEnv): EmailPort => {
+  const from = parseMailFrom(env.MAIL_FROM);
+  return env.EMAIL && from ? cloudflareEmail(env.EMAIL, from) : consoleEmail();
+};
 
 /**
  * The instance mailer: Cloudflare Email Sending when configured, the console otherwise; rate
@@ -73,10 +81,24 @@ const mailers = new WeakMap<object, EmailPort>();
 export function mailerFor(env: ServerEnv): EmailPort {
   let mailer = mailers.get(env);
   if (!mailer) {
-    const from = parseMailFrom(env.MAIL_FROM);
-    const inner = env.EMAIL && from ? cloudflareEmail(env.EMAIL, from) : consoleEmail();
+    const inner = baseMailer(env);
     mailer = env.KV ? rateLimitedEmail(inner, env.KV as KeyValueStore, systemClock) : inner;
     mailers.set(env, mailer);
+  }
+  return mailer;
+}
+
+/**
+ * Mailer for contact form messages. They only ever go to verified owners / admins chosen in the
+ * form settings and each form is capped per day (CONTACT_DAILY_LIMIT), so the per-recipient limit
+ * of mailerFor is not applied: it would drop messages and use up the quota that password resets
+ * to the same admin need.
+ */
+export function contactMailerFor(env: ServerEnv): EmailPort {
+  let mailer = contactMailers.get(env);
+  if (!mailer) {
+    mailer = baseMailer(env);
+    contactMailers.set(env, mailer);
   }
   return mailer;
 }

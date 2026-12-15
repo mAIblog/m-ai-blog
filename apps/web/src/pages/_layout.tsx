@@ -125,6 +125,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             </a>
             {site.legal.terms && <a href="/terms">利用規約</a>}
             {site.legal.privacy && <a href="/privacy">プライバシーポリシー</a>}
+            {site.contactForm && <a href="/contact">運営者へのお問い合わせ</a>}
             <span className="muted">
               Powered by mAIblog{' '}
               <a href={releaseUrlOf()} rel="noopener">

@@ -59,6 +59,8 @@ export interface PublicSite {
   allowBlogAppearanceOverride: boolean;
   /** Which legal pages are published (links in the footer and on the sign-up form). */
   legal: Record<LegalKind, boolean>;
+  /** The instance operator's contact form (/contact) is open: a link goes in the footer. */
+  contactForm: boolean;
 }
 
 export interface LegalDocument {
@@ -419,6 +421,7 @@ export class SiteService {
       activeThemeId: s.activeThemeId,
       allowBlogAppearanceOverride: s.allowBlogAppearanceOverride,
       legal: { terms: Boolean(s.termsMarkdown), privacy: Boolean(s.privacyMarkdown) },
+      contactForm: s.contactEnabled && Boolean(this.#ctx.config.contactCaptchaSiteKey),
     };
   }
 

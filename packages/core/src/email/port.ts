@@ -4,6 +4,8 @@ export interface OutgoingEmail {
   subject: string;
   text: string;
   html: string;
+  /** Reply-To (e.g. the unverified address a contact form visitor typed); no line breaks. */
+  replyTo?: string;
 }
 
 /**
