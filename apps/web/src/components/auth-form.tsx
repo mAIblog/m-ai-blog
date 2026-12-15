@@ -196,8 +196,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
       )}
       {mode === 'signup' && bootstrap === 'locked' && <p className="error">{BOOTSTRAP_LOCKED}</p>}
       {mode === 'signup' &&
-        bootstrap !== 'token' &&
-        bootstrap !== 'locked' &&
+        bootstrap === 'done' &&
         !invite?.valid &&
         registrationMode === 'invite' && (
           <p className="muted">このサイトは招待制です。招待リンクから登録してください。</p>
@@ -306,7 +305,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   }
                   await authClient.signIn.social({
                     provider: 'github',
-                    callbackURL: mode === 'signup' ? '/dashboard' : '/',
+                    // Return to where the user came from (e.g. the MCP consent screen /oauth/authorize?...).
+                    callbackURL: (() => {
+                      const next = new URLSearchParams(window.location.search).get('next');
+                      return next ? safeNextPath(next) : mode === 'signup' ? '/dashboard' : '/';
+                    })(),
                   });
                 })()
               }
