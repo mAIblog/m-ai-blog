@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { decideRegistration, readBootstrapToken, readInviteToken } from './registration.ts';
-import { isPublicDeployment } from './services.ts';
+import { isPublicDeployment, requiresBootstrapToken } from './services.ts';
 
 describe('decideRegistration', () => {
   it('lets the bootstrap account in as admin whatever the mode', () => {
@@ -77,12 +77,10 @@ describe('readBootstrapToken', () => {
 describe('isPublicDeployment', () => {
   it('treats loopback origins as local development', () => {
     for (const url of [
-      undefined,
       'http://localhost:3000',
       'http://127.0.0.1:8787',
       'http://[::1]:3000',
       'http://blog.localhost:3000',
-      'not a url',
     ]) {
       expect(isPublicDeployment(url)).toBe(false);
     }
@@ -91,5 +89,31 @@ describe('isPublicDeployment', () => {
   it('treats any other origin as a deployment that needs BOOTSTRAP_TOKEN', () => {
     expect(isPublicDeployment('https://blog.maiblog.dev')).toBe(true);
     expect(isPublicDeployment('https://m-ai-blog.example.workers.dev')).toBe(true);
+  });
+
+  it('fails closed on a missing, unreadable or wildcard URL', () => {
+    for (const url of [undefined, '', 'not a url', 'http://0.0.0.0:3000']) {
+      expect(isPublicDeployment(url)).toBe(true);
+    }
+  });
+});
+
+describe('requiresBootstrapToken', () => {
+  it('needs the token unless a loopback origin explicitly opts out', () => {
+    expect(requiresBootstrapToken({ BETTER_AUTH_URL: 'http://localhost:3000' })).toBe(true);
+    expect(
+      requiresBootstrapToken({
+        BETTER_AUTH_URL: 'http://localhost:3000',
+        ALLOW_INSECURE_LOCAL_BOOTSTRAP: 'true',
+      }),
+    ).toBe(false);
+  });
+
+  it('ignores the opt-out on a public or missing URL', () => {
+    for (const BETTER_AUTH_URL of ['https://blog.maiblog.dev', undefined]) {
+      expect(
+        requiresBootstrapToken({ BETTER_AUTH_URL, ALLOW_INSECURE_LOCAL_BOOTSTRAP: 'true' }),
+      ).toBe(true);
+    }
   });
 });

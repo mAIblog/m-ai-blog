@@ -19,6 +19,8 @@ export interface ServerEnv {
    * is not a local origin: without it a public instance refuses every sign-up.
    */
   BOOTSTRAP_TOKEN?: string;
+  /** Local development only: lets the first loopback sign-up become admin without BOOTSTRAP_TOKEN. */
+  ALLOW_INSECURE_LOCAL_BOOTSTRAP?: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
   /** 'immediate' also skips the delivery grace period after approval (local dev only). */

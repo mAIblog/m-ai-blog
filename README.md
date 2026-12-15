@@ -70,7 +70,7 @@ pnpm db:migrate:local                               # ローカル D1 にマイ�
 ```
 
 GitHub ログインを使うときは `apps/web/.dev.vars` に `GITHUB_CLIENT_ID` と `GITHUB_CLIENT_SECRET` を設定します (両方あるときだけ有効)。
-ローカル (`BETTER_AUTH_URL` が localhost) では、最初にサインアップしたユーザーがインスタンス管理者になります。`.dev.vars` に `BOOTSTRAP_TOKEN` を設定すると本番と同じく、トークンを持つ登録だけが管理者になります。
+最初の管理者になるには、どの環境でも原則 `BOOTSTRAP_TOKEN` が必要です。ローカル開発では `.dev.vars` の `ALLOW_INSECURE_LOCAL_BOOTSTRAP=true` (`.dev.vars.example` に入っています) により、`BETTER_AUTH_URL` が localhost のときに限って最初にサインアップしたユーザーが管理者になります。このフラグは localhost 以外の URL では無視されます。
 
 ### コマンド
 
@@ -138,7 +138,7 @@ pnpm db:migrate:local   # wrangler d1 migrations apply DB --local
    `FEDERATION_ALLOW_PRIVATE_ADDRESS` は開発専用です。本番では設定しないでください。
 
    `BOOTSTRAP_TOKEN` は、公開直後に第三者が先にサインアップして管理者を奪うのを防ぎます。管理者がまだいない間は、このトークンを示した登録だけが管理者になり、それ以外の登録は (登録方式が「公開」でも) 「まだ管理者が作成されていません」で拒否されます。
-   `BETTER_AUTH_URL` が localhost 以外なのに `BOOTSTRAP_TOKEN` が未設定のときは、すべての登録を拒否します。管理者ができたあとはトークンは使われません (残しておいても、削除しても構いません)。
+   `BOOTSTRAP_TOKEN` が未設定のときは、すべての登録を拒否します (`BETTER_AUTH_URL` が未設定・不正な場合も本番扱いです)。`ALLOW_INSECURE_LOCAL_BOOTSTRAP` は本番では設定しないでください。管理者ができたあとはトークンは使われません (残しておいても、削除しても構いません)。
 
 4. リモートの D1 にマイグレーションを適用する (本番のスキーマを変更します):
 

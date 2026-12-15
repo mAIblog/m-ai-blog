@@ -128,6 +128,9 @@ export async function startServer(
       '--var',
       // Queue mode, so approval starts the grace period (the scenes show the cancellable schedule).
       'PUBLISH_MODE:queue',
+      // Fresh local state: the first demo sign-up becomes the admin (ignored on non-local URLs).
+      '--var',
+      'ALLOW_INSECURE_LOCAL_BOOTSTRAP:true',
       // Without apps/web/.dev.vars the worker would have no auth secret; use a demo-only one.
       ...(hasSecret ? [] : ['--var', 'BETTER_AUTH_SECRET:videos-demo-secret-0123456789abcdef']),
       '--show-interactive-dev-session=false',
