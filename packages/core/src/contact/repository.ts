@@ -24,6 +24,11 @@ export interface ContactFormRecord {
   webhookFormat: ContactWebhookFormat;
   /** HMAC key of generic webhooks; never logged or shown again after it is created. */
   webhookSecret: string | null;
+  /**
+   * Who set the webhook URL. The webhook is only used while that user still manages the form
+   * (an active instance admin, or an owner / admin of the blog).
+   */
+  webhookSetByUserId: Id | null;
 }
 
 /** A user a contact form may deliver to: active, with a verified address. */
@@ -48,6 +53,8 @@ export interface ContactRepository {
    * get a distinct count and cannot all pass the limit.
    */
   hitContactDailyCount(formKey: string, day: string): Promise<number>;
+  /** Messages counted on that UTC day (0 for another day). */
+  getContactDailyCount(formKey: string, day: string): Promise<number>;
   /** Active instance admins whose address is verified. */
   listAdminContactUsers(): Promise<ContactUser[]>;
   /** The given users that are active and have a verified address. */

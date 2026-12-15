@@ -15,10 +15,14 @@ import {
   type PluginRuntime,
 } from '@m-ai-blog/plugin-sdk';
 import { cloudflareJobQueue, r2BlobStore } from './adapters.ts';
+import { isPublicDeployment } from './deployment.ts';
 import { emailDelivers } from './email.ts';
 import type { ServerEnv } from './env.ts';
 import { attachOgpHooks } from './ogp.ts';
 import { createMarkdownRenderer } from './renderer.ts';
+import { turnstileKeysOf } from './turnstile.ts';
+
+export { isPublicDeployment } from './deployment.ts';
 
 export interface ServiceOptions {
   renderer?: Renderer;
@@ -56,34 +60,10 @@ export const canonicalOrigin = (env: ServerEnv): string | null => {
   }
 };
 
-/** The Turnstile site key, only when the secret key is set as well (contact forms fail closed). */
+/** The Turnstile site key when contact forms can verify (see turnstileKeysOf); they fail closed. */
 export const turnstileSiteKeyOf = (
-  env: Pick<ServerEnv, 'TURNSTILE_SITE_KEY' | 'TURNSTILE_SECRET_KEY'>,
-): string | null => {
-  const siteKey = env.TURNSTILE_SITE_KEY?.trim();
-  return siteKey && env.TURNSTILE_SECRET_KEY?.trim() ? siteKey : null;
-};
-
-const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
-
-/**
- * Whether the configured public URL is a real deployment (anything but a loopback / *.localhost
- * origin). Such instances must not let an arbitrary first sign-up become the admin.
- */
-export function isPublicDeployment(url: string | undefined): boolean {
-  // Fail closed: a missing or unreadable URL is treated as public.
-  if (!url) return true;
-  try {
-    const { hostname } = new URL(url);
-    return !(
-      LOCAL_HOSTNAMES.has(hostname) ||
-      hostname.endsWith('.localhost') ||
-      hostname.startsWith('127.')
-    );
-  } catch {
-    return true;
-  }
-}
+  env: Pick<ServerEnv, 'TURNSTILE_SITE_KEY' | 'TURNSTILE_SECRET_KEY' | 'BETTER_AUTH_URL'>,
+): string | null => turnstileKeysOf(env)?.siteKey ?? null;
 
 /**
  * The first sign-up may skip BOOTSTRAP_TOKEN only on a loopback origin that also opts in with
@@ -140,6 +120,8 @@ export function buildServices(env: ServerEnv, options: ServiceOptions = {}): Ser
       requireBootstrapToken: requiresBootstrapToken(env),
       requireVerifiedEmail: emailDelivers(env),
       contactCaptchaSiteKey: turnstileSiteKeyOf(env),
+      // Local development prints contact mail to the console (without the message).
+      contactEmailAvailable: emailDelivers(env) || !isPublicDeployment(env.BETTER_AUTH_URL),
       ...options.config,
     },
   });

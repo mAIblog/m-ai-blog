@@ -5,6 +5,7 @@ import {
   type KeyValueStore,
   type OutgoingEmail,
 } from '@m-ai-blog/core';
+import { isPublicDeployment } from './deployment.ts';
 import type { ServerEnv } from './env.ts';
 
 export interface MailAddress {
@@ -42,8 +43,14 @@ export function cloudflareEmail(binding: SendEmail, from: MailAddress): EmailPor
   };
 }
 
-/** Local development / no sender configured: prints the message (and its links) to the log. */
-export function consoleEmail(log: (line: string) => void = console.log): EmailPort {
+/**
+ * Local development / no sender configured: prints the message (and its links) to the log. With
+ * hideBody only the headers are printed (contact messages: visitors' text stays out of the logs).
+ */
+export function consoleEmail(
+  log: (line: string) => void = console.log,
+  options: { hideBody?: boolean } = {},
+): EmailPort {
   return {
     delivers: false,
     async send(message: OutgoingEmail) {
@@ -54,7 +61,7 @@ export function consoleEmail(log: (line: string) => void = console.log): EmailPo
           `Subject: ${message.subject}`,
           ...(message.replyTo ? [`Reply-To: ${message.replyTo}`] : []),
           '',
-          message.text,
+          options.hideBody ? '(本文はログに出しません)' : message.text,
           '────────────────────────────────────────────────────────────',
         ].join('\n'),
       );
@@ -89,6 +96,19 @@ export function mailerFor(env: ServerEnv): EmailPort {
 }
 
 /**
+ * A deployed instance without EMAIL / MAIL_FROM: sending fails, so the message counts as not
+ * delivered (and is retried, then given up) instead of looking sent while only reaching the log.
+ */
+function undeliverableEmail(): EmailPort {
+  return {
+    delivers: false,
+    async send() {
+      throw new Error('email is not configured (EMAIL / MAIL_FROM)');
+    },
+  };
+}
+
+/**
  * Mailer for contact form messages. They only ever go to verified owners / admins chosen in the
  * form settings and each form is capped per day (CONTACT_DAILY_LIMIT), so the per-recipient limit
  * of mailerFor is not applied: it would drop messages and use up the quota that password resets
@@ -97,7 +117,11 @@ export function mailerFor(env: ServerEnv): EmailPort {
 export function contactMailerFor(env: ServerEnv): EmailPort {
   let mailer = contactMailers.get(env);
   if (!mailer) {
-    mailer = baseMailer(env);
+    mailer = emailDelivers(env)
+      ? baseMailer(env)
+      : isPublicDeployment(env.BETTER_AUTH_URL)
+        ? undeliverableEmail()
+        : consoleEmail(console.log, { hideBody: true });
     contactMailers.set(env, mailer);
   }
   return mailer;

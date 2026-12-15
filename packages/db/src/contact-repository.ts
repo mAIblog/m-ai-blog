@@ -16,6 +16,7 @@ const DEFAULT_FORM: ContactFormRecord = {
   webhookUrl: null,
   webhookFormat: 'generic',
   webhookSecret: null,
+  webhookSetByUserId: null,
 };
 
 const contactUserColumns = { id: users.id, name: users.name, email: users.email };
@@ -31,6 +32,7 @@ export function createContactRepository(db: AnyDatabase): ContactRepository {
         webhookUrl: instanceSettings.contactWebhookUrl,
         webhookFormat: instanceSettings.contactWebhookFormat,
         webhookSecret: instanceSettings.contactWebhookSecret,
+        webhookSetByUserId: instanceSettings.contactWebhookSetByUserId,
       })
       .from(instanceSettings)
       .where(eq(instanceSettings.id, 1))
@@ -47,6 +49,7 @@ export function createContactRepository(db: AnyDatabase): ContactRepository {
         webhookUrl: blogContactForms.webhookUrl,
         webhookFormat: blogContactForms.webhookFormat,
         webhookSecret: blogContactForms.webhookSecret,
+        webhookSetByUserId: blogContactForms.webhookSetByUserId,
       })
       .from(blogContactForms)
       .where(eq(blogContactForms.blogId, blogId))
@@ -69,6 +72,9 @@ export function createContactRepository(db: AnyDatabase): ContactRepository {
         if (patch.webhookUrl !== undefined) set.contactWebhookUrl = patch.webhookUrl;
         if (patch.webhookFormat !== undefined) set.contactWebhookFormat = patch.webhookFormat;
         if (patch.webhookSecret !== undefined) set.contactWebhookSecret = patch.webhookSecret;
+        if (patch.webhookSetByUserId !== undefined) {
+          set.contactWebhookSetByUserId = patch.webhookSetByUserId;
+        }
         await db.insert(instanceSettings).values({ id: 1 }).onConflictDoNothing();
         if (Object.keys(set).length > 0) {
           await db.update(instanceSettings).set(set).where(eq(instanceSettings.id, 1));
@@ -103,6 +109,15 @@ export function createContactRepository(db: AnyDatabase): ContactRepository {
       const hit = rows[0]?.count;
       if (hit === undefined) throw new Error('contact counter upsert returned no row');
       return hit;
+    },
+
+    async getContactDailyCount(formKey, day) {
+      const rows = await db
+        .select({ day: contactDailyCounts.day, count: contactDailyCounts.count })
+        .from(contactDailyCounts)
+        .where(eq(contactDailyCounts.formKey, formKey))
+        .limit(1);
+      return rows[0]?.day === day ? rows[0].count : 0;
     },
 
     async listAdminContactUsers(): Promise<ContactUser[]> {

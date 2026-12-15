@@ -47,6 +47,8 @@ export const instanceSettings = sqliteTable(
       .notNull()
       .default('generic'),
     contactWebhookSecret: text(),
+    // who set the webhook URL: it is only used while that user is still an active admin
+    contactWebhookSetByUserId: text(),
     // flipped atomically by the first sign-up, which becomes the admin
     bootstrapped: boolean().notNull().default(false),
     updatedAt: updatedAt(),

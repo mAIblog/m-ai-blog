@@ -18,6 +18,8 @@ export const blogContactForms = sqliteTable('blog_contact_forms', {
     .notNull()
     .default('generic'),
   webhookSecret: text(),
+  // who set the webhook URL: it is only used while that user still manages the blog
+  webhookSetByUserId: text().references(() => users.id, { onDelete: 'set null' }),
   updatedByUserId: text().references(() => users.id, { onDelete: 'set null' }),
   updatedAt: updatedAt(),
 });

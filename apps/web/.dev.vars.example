@@ -20,7 +20,8 @@ ALLOW_INSECURE_LOCAL_BOOTSTRAP=true
 # MAIL_FROM var (e.g. "mAIblog <noreply@maiblog.dev>"); see README "本番デプロイ".
 # Contact forms (/contact, /@handle/contact): Cloudflare Turnstile keys. These are Cloudflare's
 # official test keys (always pass; the widget shows a test notice). Without both keys contact
-# forms cannot be enabled. Production: create a widget in the Cloudflare dashboard, put its site
+# forms cannot be enabled. The test keys only work locally: with a public BETTER_AUTH_URL they count
+# as not set. Production: create a widget in the Cloudflare dashboard, put its site
 # key in vars (TURNSTILE_SITE_KEY) and the secret with `wrangler secret put TURNSTILE_SECRET_KEY`.
 # TURNSTILE_SITE_KEY=1x00000000000000000000AA
 # TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA

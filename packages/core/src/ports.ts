@@ -47,6 +47,8 @@ export type JobMessage =
    */
   | {
       type: 'contact.deliver';
+      /** Random id of the message, the same on every retry. */
+      id: string;
       form: ContactFormRef;
       message: ContactMessage;
       receivedAt: string;

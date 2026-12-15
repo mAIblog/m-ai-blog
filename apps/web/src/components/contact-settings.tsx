@@ -54,6 +54,8 @@ const REASONS: Record<string, string> = {
   webhook_url_refused:
     'Webhook の URL は https で、localhost やプライベートなアドレスではないものにしてください。',
   session_required: 'この設定は Web 画面からだけ変更できます。',
+  email_unavailable:
+    'このインスタンスはメールを送れない (EMAIL と MAIL_FROM が未設定) ため、メールの送り先を選んだまま有効にはできません。Webhook を使うか、送り先を外してください。',
 };
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -159,6 +161,12 @@ export function ContactSettingsForm({
           が設定されていません。キーが設定されるまで、フォームは有効にできず公開もされません。
         </p>
       )}
+      {settings.limitReachedToday && (
+        <p className={cls.notice} role="status">
+          本日上限到達: 今日 (UTC) はすでに {settings.dailyLimit}{' '}
+          件を受け付けたため、日付が変わるまで新しいメッセージは受け付けません。
+        </p>
+      )}
       <label className={cls.check}>
         <input
           type="checkbox"
@@ -170,6 +178,13 @@ export function ContactSettingsForm({
       </label>
       <fieldset>
         <legend>メールで受け取る人</legend>
+        {!settings.emailAvailable && (
+          <p className={cls.notice}>
+            このインスタンスはメールを送れません (EMAIL と MAIL_FROM
+            が未設定)。メールの送り先を選んだままではフォームを有効にできないので、Webhook
+            を使ってください。
+          </p>
+        )}
         {settings.candidates.length === 0 ? (
           <p className={cls.muted}>
             選べる人がいません。メールアドレスを確認済みのオーナー・管理者だけを選べます。
@@ -180,6 +195,7 @@ export function ContactSettingsForm({
               <input
                 type="checkbox"
                 checked={recipients.includes(user.id)}
+                disabled={!settings.emailAvailable && !recipients.includes(user.id)}
                 onChange={(e) => toggleRecipient(user.id, e.target.checked)}
               />
               {user.name} ({user.email})
@@ -218,6 +234,13 @@ export function ContactSettingsForm({
             ))}
           </select>
         </label>
+        {settings.webhookUrl && !settings.webhookActive && (
+          <p className={cls.notice}>
+            この Webhook は停止しています。設定した人がこのフォームの管理者 (オーナー・管理者)
+            でなくなったか、利用停止・削除されたためです。使い続けるには、URL
+            を消して保存してから入力し直してください。
+          </p>
+        )}
         {settings.webhookFormat === 'generic' && settings.webhookSecretMasked && (
           <p className={cls.muted}>
             署名の秘密鍵: <code>{settings.webhookSecretMasked}</code>
@@ -237,12 +260,15 @@ export function ContactSettingsForm({
           JSON 形式では、本文の HMAC-SHA256 を{' '}
           <code>X-MAIblog-Signature: t=&lt;unix 秒&gt;,v1=&lt;hex&gt;</code> ヘッダで送ります
           (署名の対象は <code>&lt;t&gt;.&lt;本文&gt;</code>)。リダイレクトは追わず、10
-          秒で打ち切ります。失敗したら時間をおいて再送します。
+          秒で打ち切ります。失敗したら時間をおいて再送します。どの形式でも
+          <code>X-MAIblog-Delivery</code> ヘッダ (JSON では <code>id</code> も) にメッセージごとの
+          ID が入り、再送でも同じなので重複を見分けられます。URL を変えると秘密鍵も作り直します。
         </p>
       </fieldset>
       <p className={cls.muted}>
         送られたメッセージはサーバーに保存せず、キューを通して届けたら消えます。1 日に受け付けるのは{' '}
-        {settings.dailyLimit} 件までです。設定の変更は監査ログに残ります (秘密鍵は残しません)。
+        {settings.dailyLimit} 件まで (今日は {settings.todayCount} 件)
+        です。設定の変更は監査ログに残ります (秘密鍵は残しません)。
       </p>
       <div className={cls.actions}>
         <button type="submit" className={cls.primary} disabled={busy}>

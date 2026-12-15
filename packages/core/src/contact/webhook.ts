@@ -141,6 +141,14 @@ export async function signWebhookBody(
 const slackEscape = (value: string): string =>
   value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
+// Discord Markdown: masked links [text](url), <url>, emphasis, code, spoilers, headings, quotes.
+// Escaping every marker keeps visitor text literal, so it cannot dress up a link.
+const discordEscape = (value: string): string =>
+  value.replace(/[\\*_~`|#[\]()<>-]/g, (c) => `\\${c}`);
+
+/** Header with the message id (the same on retries), for receivers to drop duplicates. */
+export const CONTACT_DELIVERY_HEADER = 'X-MAIblog-Delivery';
+
 const DISCORD_MAX = 2000;
 const SLACK_MAX = 39_000;
 
@@ -153,9 +161,11 @@ export function contactWebhookPayload(
   label: ContactFormLabel,
   message: ContactMessage,
   receivedAt: Date,
+  id: string,
 ): Record<string, unknown> {
   if (format === 'generic') {
     return {
+      id,
       type: 'contact.message',
       form: {
         kind: label.form.kind,
@@ -177,12 +187,13 @@ export function contactWebhookPayload(
       receivedAt: receivedAt.toISOString(),
     };
   }
-  const email = message.email ? `${message.email} (未確認)` : '(入力なし)';
+  const esc = format === 'discord' ? discordEscape : (value: string) => value;
+  const email = message.email ? `${esc(message.email)} (未確認)` : '(入力なし)';
   const lines = [
-    `${contactFormTitle(label)}フォームからのメッセージ`,
-    `名前: ${singleLine(message.name)}`,
+    `${esc(contactFormTitle(label))}フォームからのメッセージ`,
+    `名前: ${esc(singleLine(message.name))}`,
     `メールアドレス: ${email}`,
-    `件名: ${singleLine(message.subject)}`,
+    `件名: ${esc(singleLine(message.subject))}`,
     '',
   ];
   if (format === 'slack') {
@@ -190,6 +201,6 @@ export function contactWebhookPayload(
     return { text, unfurl_links: false, unfurl_media: false };
   }
   // Discord: no mentions (@everyone, roles, users) whatever the message says.
-  const content = truncate([...lines, message.body].join('\n'), DISCORD_MAX);
+  const content = truncate([...lines, esc(message.body)].join('\n'), DISCORD_MAX);
   return { content, allowed_mentions: { parse: [] } };
 }

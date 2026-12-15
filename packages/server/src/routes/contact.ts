@@ -9,6 +9,7 @@ import {
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { deliverContact } from '../contact-delivery.ts';
+import { isPublicDeployment } from '../deployment.ts';
 import { parseJson } from '../http.ts';
 import { requireSameOrigin } from '../middleware/same-origin.ts';
 import { principalOf, requirePrincipal } from '../middleware/principal.ts';
@@ -16,6 +17,7 @@ import { publicOrigin } from '../oauth/provider.ts';
 import {
   CONTACT_TURNSTILE_ACTION,
   MAX_TURNSTILE_TOKEN_LENGTH,
+  turnstileKeysOf,
   verifyTurnstile,
 } from '../turnstile.ts';
 import type { AppEnv } from '../types.ts';
@@ -47,23 +49,52 @@ const clientIp = (c: Context<AppEnv>): string | null =>
   c.req.header('cf-connecting-ip')?.trim() || null;
 
 /**
+ * Rate-limit key for an address: IPv4 as is, IPv6 cut to its /64 (one subscriber usually holds a
+ * whole /64, so per-address keys would let them rotate through it).
+ */
+export function contactRateLimitKey(ip: string | null): string {
+  if (!ip) return 'contact:unknown';
+  if (!ip.includes(':')) return `contact:${ip}`;
+  const address = ip
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/%.*$/, '');
+  const [head = '', tail] = address.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  // An embedded IPv4 tail (::ffff:1.2.3.4) is two hextets wide.
+  const width = (parts: string[]) => parts.reduce((n, p) => n + (p.includes('.') ? 2 : 1), 0);
+  const fill =
+    tail === undefined ? [] : Array(Math.max(0, 8 - width(left) - width(right))).fill('0');
+  const hextets = [...left, ...fill, ...right]
+    .slice(0, 4)
+    .map((p) => (p || '0').replace(/^0+(?=.)/, ''));
+  return `contact:${hextets.join(':')}::/64`;
+}
+
+let warnedNoLimiter = false;
+
+/**
  * Takes one submission for an open form: per-IP burst limit, body checks, honeypot, Turnstile
  * (Siteverify with the visitor's IP), then the daily limit and the queue (ContactService.accept).
  */
 async function submit(c: Context<AppEnv>, form: PublicContactForm | null): Promise<Response> {
-  const secret = c.env?.TURNSTILE_SECRET_KEY?.trim();
-  // Fail closed: no open form, or no secret to verify with.
+  // Fail closed: no open form, or no usable keys (missing, or test keys on a public deployment).
+  const secret = turnstileKeysOf(c.env ?? {})?.secret;
   if (!form || !secret) return notFoundResponse(c);
   const ip = clientIp(c);
   const limiter = c.env?.CONTACT_LIMITER;
   if (limiter) {
-    const { success } = await limiter.limit({ key: `contact:${ip ?? 'unknown'}` });
+    const { success } = await limiter.limit({ key: contactRateLimitKey(ip) });
     if (!success) {
       throw new DomainError('rate_limited', 'too many messages from this address', {
         reason: 'contact_burst_limit',
         retry_after: CONTACT_BURST_LIMIT.period,
       });
     }
+  } else if (!warnedNoLimiter && isPublicDeployment(c.env?.BETTER_AUTH_URL)) {
+    warnedNoLimiter = true;
+    console.warn('CONTACT_LIMITER is not bound: contact forms have no per-address burst limit');
   }
   const input = await parseJson(c, contactSubmissionSchema);
   // A bot filled in the hidden field: answer like a success and drop the message.

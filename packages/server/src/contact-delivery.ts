@@ -2,6 +2,7 @@ import {
   CONTACT_SIGNATURE_HEADER,
   MAIBLOG_VERSION,
   contactEmail,
+  CONTACT_DELIVERY_HEADER,
   contactWebhookPayload,
   signWebhookBody,
   validateWebhookUrl,
@@ -37,18 +38,20 @@ export interface ContactDeliveryOutcome {
 
 /**
  * Posts to a webhook: https only (checked again here), no redirects followed, 10 s timeout. A
- * generic webhook carries X-MAIblog-Signature when it has a secret. Throws unless the answer is 2xx.
+ * generic webhook carries X-MAIblog-Signature when it has a secret; every format carries
+ * X-MAIblog-Delivery (the message id, the same on retries) when one is given. Throws unless the answer is 2xx.
  */
 export async function postContactWebhook(
   webhook: NonNullable<ContactDeliveryPlan['webhook']>,
   payload: Record<string, unknown>,
-  options: { fetch?: typeof fetch; now?: Date } = {},
+  options: { fetch?: typeof fetch; now?: Date; deliveryId?: string } = {},
 ): Promise<void> {
   const url = validateWebhookUrl(webhook.url);
   const body = JSON.stringify(payload);
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'User-Agent': `mAIblog/${MAIBLOG_VERSION} (contact form)`,
+    ...(options.deliveryId && { [CONTACT_DELIVERY_HEADER]: options.deliveryId }),
   };
   if (webhook.format === 'generic' && webhook.secret) {
     const timestamp = Math.floor((options.now ?? new Date()).getTime() / 1000);
@@ -97,8 +100,9 @@ export async function deliverContact(
           plan.label,
           job.message,
           receivedAt,
+          job.id,
         );
-        await postContactWebhook(plan.webhook!, payload, { fetch: deps.fetch });
+        await postContactWebhook(plan.webhook!, payload, { fetch: deps.fetch, deliveryId: job.id });
       } else {
         const recipient = plan.recipients.find((r) => `email:${r.id}` === channel)!;
         await deps.mailer.send({

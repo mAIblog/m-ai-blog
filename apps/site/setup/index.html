@@ -134,7 +134,8 @@ pnpm exec wrangler queues create m-ai-blog-federation   <span class="c"># 名前
                 は既定で 4103) もそのまま残します。Cloudflare のダッシュボードの Turnstile
                 でウィジェットを作り (ホスト名に公開ドメインを登録)、サイトキーを
                 <code>vars.TURNSTILE_SITE_KEY</code>
-                に書きます。サイトキーとシークレットキーの両方が無いと、問い合わせフォームは有効にできず、ページも出ません。
+                に書きます。サイトキーとシークレットキーの両方が無いと、問い合わせフォームは有効にできず、ページも出ません。公式のテスト用キーは本番では使えません
+                (未設定とみなします)。
               </li>
             </ul>
           </section>

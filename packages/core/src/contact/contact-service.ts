@@ -6,6 +6,7 @@ import type { ActorRecord, BlogRecord } from '../repository.ts';
 import { audit } from '../services/audit.ts';
 import type { ServiceContext } from '../services/context.ts';
 import {
+  getBlogAccess,
   loadBlog,
   requireBlogCapability,
   requireInstanceAdmin,
@@ -56,7 +57,17 @@ export interface ContactSettings {
   webhookUrl: string | null;
   webhookFormat: ContactWebhookFormat;
   webhookSecretMasked: string | null;
+  /**
+   * false when the user who set the webhook no longer manages the form (left, demoted,
+   * suspended, deleted): nothing is posted until a manager enters the URL again.
+   */
+  webhookActive: boolean;
+  /** Email can actually be sent (EMAIL + MAIL_FROM, or local development). */
+  emailAvailable: boolean;
   dailyLimit: number;
+  /** Messages accepted today (UTC) and whether the daily limit was reached. */
+  todayCount: number;
+  limitReachedToday: boolean;
 }
 
 export interface ContactSettingsUpdate {
@@ -71,6 +82,7 @@ export interface ContactSettingsUpdate {
 export interface ContactDeliveryPlan {
   label: ContactFormLabel;
   recipients: ContactUser[];
+  /** null also when the user who set it no longer manages the form. */
   webhook: { url: string; format: ContactWebhookFormat; secret: string | null } | null;
 }
 
@@ -194,10 +206,14 @@ export class ContactService {
 
     const url = next.webhookUrl !== undefined ? next.webhookUrl : current.webhookUrl;
     const format = next.webhookFormat ?? current.webhookFormat;
+    const urlChanged = next.webhookUrl !== undefined && next.webhookUrl !== current.webhookUrl;
+    // The webhook belongs to whoever entered its URL; it stops when that user loses the form.
+    if (urlChanged) next.webhookSetByUserId = url ? principal.userId : null;
     let createdSecret: string | null = null;
-    if (!url) {
+    if (!url || format !== 'generic') {
       if (current.webhookSecret) next.webhookSecret = null;
-    } else if (format === 'generic' && (!current.webhookSecret || patch.regenerateWebhookSecret)) {
+    } else if (!current.webhookSecret || urlChanged || patch.regenerateWebhookSecret) {
+      // A new URL always gets a new key, so a key shown to an earlier receiver is never reused.
       createdSecret = generateWebhookSecret();
       next.webhookSecret = createdSecret;
     }
@@ -211,6 +227,13 @@ export class ContactService {
           'invalid_state',
           'set TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY before enabling a contact form',
           { reason: 'captcha_not_configured' },
+        );
+      }
+      if (recipients.length > 0 && !this.#ctx.config.contactEmailAvailable) {
+        throw new DomainError(
+          'invalid_state',
+          'this instance cannot send email (EMAIL / MAIL_FROM are not configured)',
+          { reason: 'email_unavailable' },
         );
       }
       if (recipients.length === 0 && !url) {
@@ -274,6 +297,8 @@ export class ContactService {
     }
     const job: ContactDeliverJob = {
       type: 'contact.deliver',
+      // Lets receivers spot a retried delivery (generic payload `id`, X-MAIblog-Delivery header).
+      id: crypto.randomUUID(),
       form: ref,
       message: normalized.message,
       receivedAt: now.toISOString(),
@@ -317,10 +342,27 @@ export class ContactService {
         pageUrl: options.origin ? new URL(path, options.origin).toString() : null,
       },
       recipients: candidates.filter((u) => selected.has(u.id)),
-      webhook: record.webhookUrl
-        ? { url: record.webhookUrl, format: record.webhookFormat, secret: record.webhookSecret }
-        : null,
+      webhook:
+        record.webhookUrl && (await this.#managesForm(ref, record.webhookSetByUserId, blog))
+          ? { url: record.webhookUrl, format: record.webhookFormat, secret: record.webhookSecret }
+          : null,
     };
+  }
+
+  /** Whether the user still manages the form: an active admin, or an owner / admin of the blog. */
+  async #managesForm(
+    ref: ContactFormRef,
+    userId: Id | null,
+    blog: BlogRecord | null,
+  ): Promise<boolean> {
+    if (!userId) return false;
+    const { repo } = this.#ctx;
+    const user = await repo.getUser(userId);
+    if (!user || user.status !== 'active') return false;
+    if (ref.kind === 'instance') return user.role === 'admin';
+    const target = blog ?? (await repo.getBlog(ref.blogId));
+    if (!target) return false;
+    return (await getBlogAccess(repo, target, userId)).capabilities.has('manage');
   }
 
   async #authorize(principal: Principal, ref: ContactFormRef): Promise<BlogRecord | null> {
@@ -357,7 +399,12 @@ export class ContactService {
     record: ContactFormRecord,
     blog: BlogRecord | null = null,
   ): Promise<ContactSettings> {
-    const candidates = await this.#candidates(ref, blog);
+    const { repo, clock } = this.#ctx;
+    const [candidates, todayCount, webhookActive] = await Promise.all([
+      this.#candidates(ref, blog),
+      repo.getContactDailyCount(contactFormKey(ref), clock.now().toISOString().slice(0, 10)),
+      record.webhookUrl ? this.#managesForm(ref, record.webhookSetByUserId, blog) : false,
+    ]);
     const selected = new Set(record.recipientUserIds);
     return {
       form: ref.kind,
@@ -368,7 +415,11 @@ export class ContactService {
       webhookUrl: record.webhookUrl,
       webhookFormat: record.webhookFormat,
       webhookSecretMasked: maskWebhookSecret(record.webhookSecret),
+      webhookActive,
+      emailAvailable: this.#ctx.config.contactEmailAvailable,
       dailyLimit: CONTACT_DAILY_LIMIT,
+      todayCount: Math.min(todayCount, CONTACT_DAILY_LIMIT),
+      limitReachedToday: todayCount >= CONTACT_DAILY_LIMIT,
     };
   }
 }

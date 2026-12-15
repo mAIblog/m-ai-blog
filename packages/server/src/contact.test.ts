@@ -1,7 +1,9 @@
 import {
   CONTACT_DAILY_LIMIT,
+  CONTACT_DELIVERY_HEADER,
   CONTACT_SIGNATURE_HEADER,
   contactEmail,
+  contactWebhookPayload,
   DomainError,
   normalizeContactInput,
   signWebhookBody,
@@ -12,10 +14,12 @@ import {
   type OutgoingEmail,
 } from '@m-ai-blog/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { consoleEmail, contactMailerFor } from './email.ts';
 import type { ServerEnv } from './env.ts';
 import { handleQueue } from './queue.ts';
+import { contactRateLimitKey } from './routes/contact.ts';
 import { createHarness, createTestApp, type Harness } from './testing.ts';
-import { TURNSTILE_VERIFY_URL, verifyTurnstile } from './turnstile.ts';
+import { TURNSTILE_VERIFY_URL, turnstileKeysOf, verifyTurnstile } from './turnstile.ts';
 
 const TEST_SECRET = '1x0000000000000000000000000000000AA';
 const json = (body: unknown) => JSON.stringify(body);
@@ -127,6 +131,38 @@ describe('contact messages', () => {
     expect(email.html).not.toContain('<script');
   });
 
+  it('escapes Discord Markdown so a message cannot dress up a link', () => {
+    const payload = contactWebhookPayload(
+      'discord',
+      label,
+      {
+        name: '[公式](https://evil.example)',
+        email: 'a_b@example.com',
+        subject: '**緊急** <https://evil.example>',
+        body: '[こちら](https://evil.example) ~~x~~ `code` ||s|| # h > q - l',
+      },
+      new Date('2026-12-16T00:00:00Z'),
+      'id-1',
+    ) as { content: string; allowed_mentions: unknown };
+    expect(payload.content).not.toMatch(/(^|[^\\])\[[^\]]*\]\(/);
+    expect(payload.content).toContain('\\[公式\\]\\(https://evil.example\\)');
+    expect(payload.content).toContain('\\*\\*緊急\\*\\* \\<https://evil.example\\>');
+    expect(payload.content).toContain('\\~\\~x\\~\\~ \\`code\\` \\|\\|s\\|\\| \\# h \\> q \\- l');
+    expect(payload.content).toContain('a\\_b@example.com');
+    expect(payload.allowed_mentions).toEqual({ parse: [] });
+  });
+
+  it('puts the message id in the generic payload', () => {
+    const payload = contactWebhookPayload(
+      'generic',
+      label,
+      { name: 'n', email: null, subject: 's', body: 'b' },
+      new Date('2026-12-16T00:00:00Z'),
+      'id-1',
+    );
+    expect(payload).toMatchObject({ id: 'id-1', type: 'contact.message' });
+  });
+
   it('enforces the length limits on the server', () => {
     const base = { name: 'n', email: null, subject: 's', body: 'b' };
     expect(normalizeContactInput({ ...base, name: 'x'.repeat(101) })).toEqual({
@@ -197,6 +233,53 @@ describe('verifyTurnstile', () => {
     ).toEqual({ ok: true });
   });
 
+  it('refuses tokens made for another action, or for none', async () => {
+    const answer = (action?: string) =>
+      vi.fn(async () => siteverify({ success: true, hostname: 'blog.example', action }));
+    const check = (fetchMock: ReturnType<typeof answer>) =>
+      verifyTurnstile({
+        secret: 'real-secret',
+        token: 't',
+        expectedHostname: 'blog.example',
+        expectedAction: 'contact',
+        fetch: fetchMock as unknown as typeof fetch,
+      });
+    expect(await check(answer('contact'))).toEqual({ ok: true });
+    expect(await check(answer('login'))).toEqual({ ok: false, reason: 'action-mismatch' });
+    expect(await check(answer(''))).toEqual({ ok: false, reason: 'action-mismatch' });
+    expect(await check(answer(undefined))).toEqual({ ok: false, reason: 'action-mismatch' });
+  });
+
+  it('treats the documented test keys as not configured on a public deployment', () => {
+    const test = {
+      TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
+      TURNSTILE_SECRET_KEY: TEST_SECRET,
+    };
+    expect(turnstileKeysOf({ ...test, BETTER_AUTH_URL: 'http://localhost:8787' })).toEqual({
+      siteKey: '1x00000000000000000000AA',
+      secret: TEST_SECRET,
+    });
+    expect(turnstileKeysOf({ ...test, BETTER_AUTH_URL: 'https://blog.example' })).toBeNull();
+    expect(turnstileKeysOf({ ...test })).toBeNull();
+    expect(
+      turnstileKeysOf({
+        TURNSTILE_SITE_KEY: '3x00000000000000000000FF',
+        TURNSTILE_SECRET_KEY: 'real-secret',
+        BETTER_AUTH_URL: 'https://blog.example',
+      }),
+    ).toBeNull();
+    expect(
+      turnstileKeysOf({
+        TURNSTILE_SITE_KEY: '0x4AAAAAAA-real',
+        TURNSTILE_SECRET_KEY: 'real-secret',
+        BETTER_AUTH_URL: 'https://blog.example',
+      }),
+    ).toEqual({ siteKey: '0x4AAAAAAA-real', secret: 'real-secret' });
+    expect(
+      turnstileKeysOf({ TURNSTILE_SITE_KEY: 'site', BETTER_AUTH_URL: 'http://localhost' }),
+    ).toBeNull();
+  });
+
   it('retries once after a server error with the same idempotency key', async () => {
     const keys: string[] = [];
     const flaky = vi.fn(async (_url: string, init: RequestInit) => {
@@ -228,6 +311,69 @@ describe('verifyTurnstile', () => {
       }),
     ).toMatchObject({ ok: false });
     expect(never).not.toHaveBeenCalled();
+  });
+});
+
+describe('contactRateLimitKey', () => {
+  it.each([
+    ['203.0.113.9', 'contact:203.0.113.9'],
+    ['2001:db8:1:2:3:4:5:6', 'contact:2001:db8:1:2::/64'],
+    ['2001:0db8:0001:0002:ffff::1', 'contact:2001:db8:1:2::/64'],
+    ['2001:db8:1:2::', 'contact:2001:db8:1:2::/64'],
+    ['2001:db8::1', 'contact:2001:db8:0:0::/64'],
+    ['2001:DB8:1::2:3:4:5', 'contact:2001:db8:1:0::/64'],
+    ['::1', 'contact:0:0:0:0::/64'],
+    ['[2001:db8:1:2::9]', 'contact:2001:db8:1:2::/64'],
+    [null, 'contact:unknown'],
+  ])('keys %s as %s', (ip, key) => {
+    expect(contactRateLimitKey(ip)).toBe(key);
+  });
+
+  it('gives every address of one /64 the same key', () => {
+    expect(contactRateLimitKey('2001:db8:aa:bb:1::1')).toBe(
+      contactRateLimitKey('2001:db8:aa:bb:ffff:ffff:ffff:ffff'),
+    );
+    expect(contactRateLimitKey('2001:db8:aa:bb::1')).not.toBe(
+      contactRateLimitKey('2001:db8:aa:bc::1'),
+    );
+  });
+});
+
+describe('contact mailer', () => {
+  const email: OutgoingEmail = {
+    to: 'admin@example.test',
+    subject: 'お問い合わせ',
+    text: 'SECRET VISITOR TEXT',
+    html: '<p>SECRET VISITOR TEXT</p>',
+    replyTo: 'visitor@example.com',
+  };
+
+  it('prints only the headers of contact mail when email is not configured locally', async () => {
+    const lines: string[] = [];
+    await consoleEmail((line) => lines.push(line), { hideBody: true }).send(email);
+    expect(lines.join('\n')).toContain('To: admin@example.test');
+    expect(lines.join('\n')).not.toContain('SECRET VISITOR TEXT');
+
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const local = contactMailerFor({ BETTER_AUTH_URL: 'http://localhost:8787' } as ServerEnv);
+      await local.send(email);
+      expect(log).toHaveBeenCalled();
+      expect(log.mock.calls.flat().join('\n')).not.toContain('SECRET VISITOR TEXT');
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('fails delivery on a deployed instance that cannot send email', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const deployed = contactMailerFor({ BETTER_AUTH_URL: 'https://blog.example' } as ServerEnv);
+      await expect(deployed.send(email)).rejects.toThrow(/not configured/);
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
   });
 });
 
@@ -269,7 +415,10 @@ describe('contact forms', () => {
       .filter((m): m is ContactDeliverJob => m.type === 'contact.deliver');
 
   beforeEach(async () => {
-    h = createHarness({ contactCaptchaSiteKey: '1x00000000000000000000AA' });
+    h = createHarness({
+      contactCaptchaSiteKey: '1x00000000000000000000AA',
+      contactEmailAvailable: true,
+    });
     h.addUser('admin', 'admin');
     h.addUser('admin2', 'admin');
     const alice = h.addUser('alice');
@@ -300,6 +449,8 @@ describe('contact forms', () => {
     siteverifyAnswer = { success: true, hostname: 'example.com' };
     fetchCalls.length = 0;
     env = {
+      BETTER_AUTH_URL: 'http://localhost:8787',
+      TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
       TURNSTILE_SECRET_KEY: TEST_SECRET,
       CONTACT_LIMITER: { limit: async () => ({ success: limiterAllows }) },
     } as unknown as ServerEnv;
@@ -470,6 +621,204 @@ describe('contact forms', () => {
     expect(logged).not.toContain(rotated.webhookSecret);
     expect(logged).not.toContain('/in');
     expect(logged).toContain('hooks.example.com');
+  });
+
+  it('makes a new secret when the URL changes and keeps none for Slack / Discord', async () => {
+    const put = async (body: Record<string, unknown>) =>
+      (await (
+        await request('/api/site/contact', { method: 'PUT', user: 'admin', body: json(body) })
+      ).json()) as { webhookSecret: string | null; webhookSecretMasked: string | null };
+    const first = await put({
+      webhookUrl: 'https://hooks.example.com/a',
+      webhookFormat: 'generic',
+    });
+    expect(first.webhookSecret).toMatch(/^whsec_/);
+    const moved = await put({ webhookUrl: 'https://hooks.example.com/b' });
+    expect(moved.webhookSecret).toMatch(/^whsec_/);
+    expect(moved.webhookSecret).not.toBe(first.webhookSecret);
+    // Same URL again: the key stays.
+    expect((await put({ webhookUrl: 'https://hooks.example.com/b' })).webhookSecret).toBeNull();
+
+    const slack = await put({ webhookFormat: 'slack' });
+    expect(slack.webhookSecretMasked).toBeNull();
+    const stored = h.database.sqlite
+      .prepare('SELECT contact_webhook_secret AS secret FROM instance_settings')
+      .get() as { secret: string | null };
+    expect(stored.secret).toBeNull();
+    const back = await put({ webhookFormat: 'generic' });
+    expect(back.webhookSecret).toMatch(/^whsec_/);
+    expect([first.webhookSecret, moved.webhookSecret]).not.toContain(back.webhookSecret);
+  });
+
+  it('stops a webhook once the admin who set it is demoted, suspended or deleted', async () => {
+    const job = (): ContactDeliverJob => ({
+      type: 'contact.deliver',
+      id: 'job-1',
+      form: { kind: 'instance' },
+      message: { name: 'n', email: null, subject: 's', body: 'b' },
+      receivedAt: h.clock.now().toISOString(),
+    });
+    await h.services.contact.updateSettings(
+      { via: 'session', userId: 'admin' },
+      { kind: 'instance' },
+      { enabled: true, webhookUrl: 'https://hooks.example.com/in', webhookFormat: 'slack' },
+    );
+    const plan = () => h.services.contact.planDelivery(job(), { origin: null });
+    expect((await plan())?.webhook?.url).toBe('https://hooks.example.com/in');
+    const settings = () =>
+      h.services.contact.getSettings({ via: 'session', userId: 'admin2' }, { kind: 'instance' });
+    expect((await settings()).webhookActive).toBe(true);
+
+    const sql = (q: string) => h.database.sqlite.prepare(q).run();
+    sql("UPDATE users SET role = 'member' WHERE id = 'admin'");
+    expect((await plan())?.webhook).toBeNull();
+    expect((await settings()).webhookActive).toBe(false);
+    sql("UPDATE users SET role = 'admin', status = 'suspended' WHERE id = 'admin'");
+    expect((await plan())?.webhook).toBeNull();
+    sql("UPDATE users SET status = 'active' WHERE id = 'admin'");
+    expect((await plan())?.webhook).not.toBeNull();
+    sql("DELETE FROM users WHERE id = 'admin'");
+    expect((await plan())?.webhook).toBeNull();
+
+    // Another admin entering the URL takes it over.
+    await h.services.contact.updateSettings(
+      { via: 'session', userId: 'admin2' },
+      { kind: 'instance' },
+      { webhookUrl: 'https://hooks.example.com/in2' },
+    );
+    expect((await plan())?.webhook?.url).toBe('https://hooks.example.com/in2');
+  });
+
+  it('stops a blog webhook once its setter no longer manages the blog', async () => {
+    await h.services.contact.updateSettings(
+      { via: 'session', userId: 'org-admin' },
+      { kind: 'blog', blogId: orgBlogId },
+      { enabled: true, webhookUrl: 'https://hooks.example.com/team', webhookFormat: 'discord' },
+    );
+    const plan = () =>
+      h.services.contact.planDelivery(
+        { form: { kind: 'blog', blogId: orgBlogId } },
+        { origin: null },
+      );
+    expect((await plan())?.webhook?.url).toBe('https://hooks.example.com/team');
+    h.database.sqlite
+      .prepare("UPDATE org_members SET role = 'editor' WHERE user_id = 'org-admin'")
+      .run();
+    expect((await plan())?.webhook).toBeNull();
+    const settings = await h.services.contact.getSettings(
+      { via: 'session', userId: 'alice' },
+      { kind: 'blog', blogId: orgBlogId },
+    );
+    expect(settings.webhookActive).toBe(false);
+  });
+
+  it('refuses email recipients when the instance cannot send email', async () => {
+    const noMail = createHarness({
+      contactCaptchaSiteKey: '1x00000000000000000000AA',
+      contactEmailAvailable: false,
+    });
+    try {
+      noMail.addUser('root', 'admin');
+      noMail.database.sqlite
+        .prepare('UPDATE users SET email_verified = 1 WHERE id = ?')
+        .run('root');
+      const root = { via: 'session' as const, userId: 'root' };
+      expect(
+        (await noMail.services.contact.getSettings(root, { kind: 'instance' })).emailAvailable,
+      ).toBe(false);
+      await expect(
+        noMail.services.contact.updateSettings(
+          root,
+          { kind: 'instance' },
+          {
+            enabled: true,
+            recipientUserIds: ['root'],
+          },
+        ),
+      ).rejects.toMatchObject({ code: 'invalid_state', details: { reason: 'email_unavailable' } });
+      // A webhook alone still works.
+      const saved = await noMail.services.contact.updateSettings(
+        root,
+        { kind: 'instance' },
+        {
+          enabled: true,
+          webhookUrl: 'https://hooks.example.com/in',
+          webhookFormat: 'slack',
+        },
+      );
+      expect(saved.enabled).toBe(true);
+    } finally {
+      noMail.database.close();
+    }
+  });
+
+  it('shows the daily count and 本日上限到達 in the settings', async () => {
+    await enableInstance();
+    const read = async () =>
+      (await (await request('/api/site/contact', { user: 'admin' })).json()) as {
+        todayCount: number;
+        limitReachedToday: boolean;
+      };
+    expect(await read()).toMatchObject({ todayCount: 0, limitReachedToday: false });
+    await request('/api/contact', { method: 'POST', body: message() });
+    expect(await read()).toMatchObject({ todayCount: 1, limitReachedToday: false });
+    h.database.sqlite
+      .prepare('UPDATE contact_daily_counts SET count = ? WHERE form_key = ?')
+      .run(CONTACT_DAILY_LIMIT, 'instance');
+    expect(await read()).toMatchObject({
+      todayCount: CONTACT_DAILY_LIMIT,
+      limitReachedToday: true,
+    });
+    h.clock.advanceMinutes(24 * 60);
+    expect(await read()).toMatchObject({ todayCount: 0, limitReachedToday: false });
+  });
+
+  it('refuses the test keys on a public deployment and warns when CONTACT_LIMITER is missing', async () => {
+    await enableInstance();
+    env = { ...env, BETTER_AUTH_URL: 'https://blog.example' } as ServerEnv;
+    expect((await request('/api/contact', { method: 'POST', body: message() })).status).toBe(404);
+
+    env = {
+      BETTER_AUTH_URL: 'https://blog.example',
+      TURNSTILE_SITE_KEY: '0x4AAAAAAA-real',
+      TURNSTILE_SECRET_KEY: 'real-secret',
+    } as unknown as ServerEnv;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      siteverifyAnswer = { success: true, hostname: 'blog.example', action: 'contact' };
+      expect((await request('/api/contact', { method: 'POST', body: message() })).status).toBe(202);
+      expect((await request('/api/contact', { method: 'POST', body: message() })).status).toBe(202);
+      const warned = warn.mock.calls.filter((c) => String(c[0]).includes('CONTACT_LIMITER'));
+      expect(warned).toHaveLength(1);
+      siteverifyAnswer = { success: true, hostname: 'blog.example' };
+      expect((await request('/api/contact', { method: 'POST', body: message() })).status).toBe(400);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('keys the burst limit by the /64 of an IPv6 address', async () => {
+    await enableInstance();
+    const keys: string[] = [];
+    env = {
+      ...env,
+      CONTACT_LIMITER: {
+        limit: async ({ key }: { key: string }) => {
+          keys.push(key);
+          return { success: true };
+        },
+      },
+    } as unknown as ServerEnv;
+    await api.app.request(
+      '/api/contact',
+      {
+        method: 'POST',
+        body: message(),
+        headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '2001:db8:5:6:a:b:c:d' },
+      },
+      env,
+    );
+    expect(keys).toEqual(['contact:2001:db8:5:6::/64']);
   });
 
   it('accepts a verified message, queues it and keeps it out of D1', async () => {
@@ -671,7 +1020,11 @@ describe('contact forms', () => {
       const [, t, v1] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(signature)!;
       const body = posted[0]!.init.body as string;
       expect(v1).toBe(await hmacHex(saved.webhookSecret!, `${t}.${body}`));
+      const job = contactJobs()[0]!;
+      expect(job.id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(headers.get(CONTACT_DELIVERY_HEADER)).toBe(job.id);
       expect(JSON.parse(body)).toMatchObject({
+        id: job.id,
         type: 'contact.message',
         message: { email: 'visitor@example.com', emailVerified: false, body: 'A question' },
       });
@@ -699,7 +1052,11 @@ describe('contact forms', () => {
       expect(sentMail).toHaveLength(1);
       expect(JSON.parse(bodies[0]!).text).toContain('&lt;!channel&gt; hi');
       expect(requeued).toHaveLength(1);
-      expect(requeued[0]!.job).toMatchObject({ pending: ['webhook'], attempt: 2 });
+      expect(requeued[0]!.job).toMatchObject({
+        id: contactJobs()[0]!.id,
+        pending: ['webhook'],
+        attempt: 2,
+      });
 
       // The retry posts the webhook again but does not email a second time.
       const ok = vi.fn(async () => new Response(null, { status: 200 }));

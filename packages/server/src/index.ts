@@ -16,7 +16,7 @@ export {
   mailerFor,
   parseMailFrom,
 } from './email.ts';
-export { CONTACT_TURNSTILE_ACTION, verifyTurnstile } from './turnstile.ts';
+export { CONTACT_TURNSTILE_ACTION, turnstileKeysOf, verifyTurnstile } from './turnstile.ts';
 export { deliverContact, postContactWebhook } from './contact-delivery.ts';
 export type { ServerEnv } from './env.ts';
 export { handleQueue } from './queue.ts';

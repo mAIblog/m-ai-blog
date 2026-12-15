@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b1224e04-5934-453e-81c1-0db28547be38",
+  "id": "57333859-90c0-4ffe-a1a2-8c9055b9caf0",
   "prevId": "ffa896f8-e908-4556-ab4a-17aa87b06b34",
   "tables": {
     "accounts": {
@@ -716,6 +716,13 @@
         },
         "contact_webhook_secret": {
           "name": "contact_webhook_secret",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "contact_webhook_set_by_user_id": {
+          "name": "contact_webhook_set_by_user_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -4095,6 +4102,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "webhook_set_by_user_id": {
+          "name": "webhook_set_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "updated_by_user_id": {
           "name": "updated_by_user_id",
           "type": "text",
@@ -4124,6 +4138,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "blog_contact_forms_webhook_set_by_user_id_users_id_fk": {
+          "name": "blog_contact_forms_webhook_set_by_user_id_users_id_fk",
+          "tableFrom": "blog_contact_forms",
+          "tableTo": "users",
+          "columnsFrom": [
+            "webhook_set_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "blog_contact_forms_updated_by_user_id_users_id_fk": {
