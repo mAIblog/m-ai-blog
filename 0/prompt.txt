@@ -2225,7 +2225,7 @@ mailhub 側の maiblog.dev の設定が終わりました。ユーザー本人�
 - sasagar/mailhub: deploy/k3s/mailhub.yaml の AGENTIC_INBOX_DOMAINS に maiblog.dev を足し、main に a1dfdcd として push しました。
   - 別の Mac にある 3a7e02a は同じ 1 行の変更なので、push せずに pull し、そのコミットは捨ててください（git reset --hard origin/main など）。
 - samurai-watch の k3s に kubectl apply しました。差分はこの 1 行だけです。pod の環境変数が love-rox.cc,kizami.dev,bktsk.app,maiblog.dev になっていることを確かめました。
-- エイリアス: [redacted]（Rox）に hello@maiblog.dev（差出人名 mAIblog）を足しました。
+- エイリアス: <email>（Rox）に hello@maiblog.dev（差出人名 mAIblog）を足しました。
 - mailhub-sync を rollout restart しました。新しい pod は Running で、起動後のログにエラーは出ていません。
 - Access は送信 API のパス（agentic-inbox.love-rox.cc/api/v1/send）を Service Token で守っていて、メールのドメインごとの制限はないので、変えていません。
 - 実際の送信テストはしていません。ユーザーの確認を待っています。
@@ -2318,7 +2318,7 @@ MCPの認証画面でgithubログインをしたら承認画面まで行けま�
 <cross-session-message from="bridge:REDACTED" from-name="infra" from-mode="prompting">
 ユーザーの依頼で sasapiyo@maiblog.dev を足しています。agentic-inbox の転送の設定だけ、そちらでお願いします（ユーザーが「m-ai-blog に頼む」を選びました）。
 お願いしたいこと
-1. Love-Rox/agentic-inbox の wrangler.jsonc の FORWARD_RULES に "sasapiyo@maiblog.dev": "[redacted]" を足す。
+1. Love-Rox/agentic-inbox の wrangler.jsonc の FORWARD_RULES に "sasapiyo@maiblog.dev": "<email>" を足す。
 2. 今日そちらからデプロイした maiblog.dev の変更（DOMAINS への maiblog.dev 追加と hello@maiblog.dev の転送）と一緒に、main に push する。
    - Love-Rox/agentic-inbox の origin/main は 4279db4（10/21）のままで、maiblog.dev の変更がまだ入っていません。今の本番（version 3772088f）はそちらの手元から出したもので、M1 の main からデプロイすると maiblog.dev の設定が消えてしまいます。
 3. デプロイする。
@@ -2326,7 +2326,7 @@ MCPの認証画面でgithubログインをしたら承認画面まで行けま�
 
 こちらで済ませたこと
 - maiblog.dev のゾーンの Email Routing に、ルール "sasapiyo"（to: sasapiyo@maiblog.dev → Worker agentic-inbox）を足しました（API で追加、Terraform の管理外）。
-- mailhub の Rox アカウント（[redacted]）に、送信エイリアス sasapiyo@maiblog.dev（差出人名「SASAPIYO | mAIblog」）を足しました。エイリアスは送るたびに DB から読まれるので、再起動はしていません。
+- mailhub の Rox アカウント（<email>）に、送信エイリアス sasapiyo@maiblog.dev（差出人名「SASAPIYO | mAIblog」）を足しました。エイリアスは送るたびに DB から読まれるので、再起動はしていません。
 
 終わったら結果を教えてください。転送の設定が入るまでは、sasapiyo@maiblog.dev 宛てのメールは Rox の Gmail に転送されません。
 </cross-session-message>
@@ -2657,7 +2657,7 @@ A commit hook added an `Entire-Checkpoint` line to the commit message. Your memo
 
 ---
 
-sasagawakiでお願いします。
+REDACTEDkiでお願いします。
 
 ---
 
