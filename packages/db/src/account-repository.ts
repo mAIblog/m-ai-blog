@@ -1,9 +1,50 @@
 import type { AccountRepository } from '@m-ai-blog/core';
-import { and, count, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, isNotNull, isNull, sql, type SQL } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
 import type { AnyDatabase } from './repository.ts';
+import { ACCOUNT_DELETED_NOTE } from './moderation-repository.ts';
 import * as schema from './schema/index.ts';
 
-const { actors, approvals, auditLog, inboxItems, posts, reauthAttempts, revisions } = schema;
+const {
+  actors,
+  approvals,
+  auditLog,
+  inboxItems,
+  orgMembers,
+  posts,
+  reauthAttempts,
+  reports,
+  revisions,
+  userBlocks,
+  users,
+} = schema;
+
+type Batch = (statements: BatchItem<'sqlite'>[]) => Promise<unknown[]>;
+
+/** D1 and the sqlite-proxy test driver both have batch (one transaction); the base type does not. */
+const batchOf = (db: AnyDatabase): Batch => {
+  const batch = (db as unknown as { batch?: Batch }).batch;
+  if (typeof batch !== 'function') throw new Error('the database driver has no batch');
+  return batch.bind(db) as Batch;
+};
+
+/**
+ * The account may go: the user exists, is not the last active admin, is not the only owner of
+ * an org that has other members, and nobody joined the orgs that go with it. Every statement of
+ * the deletion carries it and SQLite reads it inside the batch's transaction, so it is decided
+ * once for the whole batch: deleting the user's own rows never turns it from true to false,
+ * and when it is false no statement changes anything.
+ */
+const accountDeletionGuard = (userId: string, orgActorIds: string[]): SQL => {
+  const joined =
+    orgActorIds.length > 0
+      ? sql` AND NOT EXISTS (SELECT 1 FROM ${orgMembers} AS j WHERE j.org_actor_id IN (${sql.join(
+          orgActorIds.map((id) => sql`${id}`),
+          sql`, `,
+        )}) AND j.user_id <> ${userId})`
+      : sql``;
+  return sql`(EXISTS (SELECT 1 FROM ${users} AS u WHERE u.id = ${userId}) AND (NOT EXISTS (SELECT 1 FROM ${users} AS u WHERE u.id = ${userId} AND u.role = 'admin' AND u.status = 'active') OR (SELECT count(*) FROM ${users} AS u WHERE u.role = 'admin' AND u.status = 'active' AND u.id <> ${userId}) >= 1) AND NOT EXISTS (SELECT 1 FROM ${orgMembers} AS m WHERE m.user_id = ${userId} AND m.role = 'owner' AND EXISTS (SELECT 1 FROM ${orgMembers} AS o WHERE o.org_actor_id = m.org_actor_id AND o.user_id <> ${userId}) AND NOT EXISTS (SELECT 1 FROM ${orgMembers} AS o WHERE o.org_actor_id = m.org_actor_id AND o.role = 'owner' AND o.user_id <> ${userId}))${joined})`;
+};
 
 export function createAccountRepository(db: AnyDatabase): AccountRepository {
   return {
@@ -30,44 +71,82 @@ export function createAccountRepository(db: AnyDatabase): AccountRepository {
       return rows[0]?.n ?? 0;
     },
 
-    async withdrawApprovalsOf(userId, at) {
-      const active = await db
-        .select({ id: approvals.id, postId: posts.id })
+    async deleteAccountGuarded({ userId, purge, at }) {
+      const guard = accountDeletionGuard(
+        userId,
+        purge.filter((p) => p.org).map((p) => p.actorId),
+      );
+      const scheduledRevisions = db
+        .select({ id: revisions.id })
+        .from(revisions)
+        .innerJoin(posts, eq(posts.id, revisions.postId))
+        .where(eq(posts.status, 'scheduled'));
+      const withdrawnPosts = db
+        .select({ id: revisions.postId })
         .from(approvals)
         .innerJoin(revisions, eq(revisions.id, approvals.revisionId))
-        .innerJoin(posts, eq(posts.id, revisions.postId))
-        .where(
-          and(
-            eq(approvals.approvedBy, userId),
-            isNull(approvals.invalidatedAt),
-            eq(posts.status, 'scheduled'),
+        .where(and(eq(approvals.approvedBy, userId), eq(approvals.invalidatedAt, at)));
+      const statements: BatchItem<'sqlite'>[] = [
+        // Scheduled posts the user approved wait for another approver instead.
+        db
+          .update(approvals)
+          .set({ invalidatedAt: at })
+          .where(
+            and(
+              eq(approvals.approvedBy, userId),
+              isNull(approvals.invalidatedAt),
+              inArray(approvals.revisionId, scheduledRevisions),
+              guard,
+            ),
           ),
-        );
-      if (active.length === 0) return [];
-      await db
-        .update(approvals)
-        .set({ invalidatedAt: at })
-        .where(
-          inArray(
-            approvals.id,
-            active.map((a) => a.id),
-          ),
-        );
-      const postIds = [...new Set(active.map((a) => a.postId))];
-      await db
-        .update(posts)
-        .set({ status: 'awaiting_approval', scheduledAt: null, updatedAt: at })
-        .where(and(inArray(posts.id, postIds), eq(posts.status, 'scheduled')));
-      return postIds;
-    },
-
-    async purgeActor(actorId, blogId) {
-      if (blogId) {
-        // Would otherwise stay behind with blog_id set to null (ON DELETE SET NULL).
-        await db.delete(auditLog).where(eq(auditLog.blogId, blogId));
-        await db.delete(inboxItems).where(eq(inboxItems.localBlogId, blogId));
+        db
+          .update(posts)
+          .set({ status: 'awaiting_approval', scheduledAt: null, updatedAt: at })
+          .where(and(eq(posts.status, 'scheduled'), inArray(posts.id, withdrawnPosts), guard)),
+      ];
+      for (const { actorId, blogId } of purge) {
+        if (blogId) {
+          // Reports about the blog stay for the admins without the deleted content (§7.6).
+          statements.push(
+            db
+              .update(reports)
+              .set({
+                status: 'resolved',
+                resolutionAction: 'none',
+                resolutionNote: ACCOUNT_DELETED_NOTE,
+                resolvedAt: at,
+              })
+              .where(and(eq(reports.blogId, blogId), eq(reports.status, 'open'), guard)),
+          );
+          statements.push(
+            db
+              .update(reports)
+              .set({ snapshot: null })
+              .where(and(eq(reports.blogId, blogId), guard)),
+          );
+          // Would otherwise stay behind with blog_id set to null (ON DELETE SET NULL).
+          statements.push(db.delete(auditLog).where(and(eq(auditLog.blogId, blogId), guard)));
+          statements.push(
+            db.delete(inboxItems).where(and(eq(inboxItems.localBlogId, blogId), guard)),
+          );
+        }
+        statements.push(db.delete(actors).where(and(eq(actors.id, actorId), guard)));
       }
-      await db.delete(actors).where(eq(actors.id, actorId));
+      // The user's blocks go, and the reports they filed lose their free text (§7.6).
+      statements.push(db.delete(userBlocks).where(and(eq(userBlocks.userId, userId), guard)));
+      statements.push(
+        db
+          .update(reports)
+          .set({ comment: null })
+          .where(and(eq(reports.reporterUserId, userId), guard)),
+      );
+      const last = db
+        .delete(users)
+        .where(and(eq(users.id, userId), guard))
+        .returning({ id: users.id });
+      const results = await batchOf(db)([...statements, last]);
+      const deleted = results.at(-1) as Array<{ id: string }> | undefined;
+      return deleted?.length === 1;
     },
 
     async hitReauthAttempt(userId, at, windowMs) {

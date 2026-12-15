@@ -20,6 +20,11 @@ export const MAX_INVITE_TTL_HOURS = 90 * 24;
 
 export type InviteState = 'active' | 'expired' | 'revoked' | 'used_up';
 
+const lastAdmin = () =>
+  new DomainError('invalid_state', 'the instance needs at least one active admin', {
+    reason: 'last_admin',
+  });
+
 export interface InviteView {
   id: Id;
   email: string | null;
@@ -268,15 +273,18 @@ export class AdminService {
       user.status === 'active' &&
       (await repo.countActiveAdmins()) <= 1
     ) {
-      throw new DomainError('invalid_state', 'the instance needs at least one active admin', {
-        reason: 'last_admin',
-      });
+      throw lastAdmin();
     }
-    const updated = await repo.updateUser(userId, {
+    // The check above gives the usual answer; this UPDATE recounts the other active admins
+    // itself, so two admins demoting or suspending each other at once cannot both succeed.
+    const updated = await repo.updateUserKeepingAdmin(userId, {
       ...(patch.role && { role: patch.role }),
       ...(patch.status && { status: patch.status }),
     });
-    if (!updated) throw notFound('user');
+    if (!updated) {
+      if (await repo.getUserDetail(userId)) throw lastAdmin();
+      throw notFound('user');
+    }
     if (suspends) await repo.deleteSessionsOfUser(userId);
     await audit(this.#ctx, principal, {
       blogId: null,
