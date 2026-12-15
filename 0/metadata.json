@@ -1,0 +1,147 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9X03B5SKSEJPMCCR0AZV3JQ",
+  "session_id": "af8fc394-474e-432c-884a-adf74ca07079",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-15T14:01:02.19706Z",
+  "branch": "feat/account-deletion",
+  "checkpoints_count": 4,
+  "save_step_count": 2,
+  "files_touched": [
+    "CHANGELOG.md",
+    "README.md",
+    "apps/site/en/setup/index.html",
+    "apps/site/setup/index.html",
+    "apps/web/src/components/auth-form.test.ts",
+    "apps/web/src/components/auth-form.tsx",
+    "apps/web/src/components/site/legal-page.tsx",
+    "apps/web/src/components/site/site-admin.tsx",
+    "apps/web/src/pages.gen.ts",
+    "apps/web/src/pages/_layout.tsx",
+    "apps/web/src/pages/admin/site.tsx",
+    "apps/web/src/pages/privacy.tsx",
+    "apps/web/src/pages/signup.tsx",
+    "apps/web/src/pages/terms.tsx",
+    "apps/web/src/styles/site.css",
+    "docs/design.md",
+    "packages/core/src/index.ts",
+    "packages/core/src/ports.ts",
+    "packages/core/src/repository.ts",
+    "packages/core/src/services/index.ts",
+    "packages/core/src/services/sitemap-service.ts",
+    "packages/core/src/site/index.ts",
+    "packages/core/src/site/legal.ts",
+    "packages/core/src/site/repository.ts",
+    "packages/core/src/site/site-service.ts",
+    "packages/core/src/sitemap.test.ts",
+    "packages/core/src/sitemap.ts",
+    "packages/db/migrations/0016_legal_pages.sql",
+    "packages/db/migrations/meta/0016_snapshot.json",
+    "packages/db/migrations/meta/_journal.json",
+    "packages/db/src/repository.ts",
+    "packages/db/src/schema/instance.ts",
+    "packages/db/src/site-repository.ts",
+    "packages/plugin-sdk/src/host.ts",
+    "packages/server/src/api.test.ts",
+    "packages/server/src/app.ts",
+    "packages/server/src/routes/public.ts",
+    "packages/server/src/routes/site.ts",
+    "packages/server/src/schemas.ts",
+    "packages/server/src/site.test.ts",
+    "plugins/i18n/src/i18n.test.ts",
+    "plugins/i18n/src/index.ts",
+    "plugins/i18n/src/service.ts",
+    "plugins/i18n/src/store.ts",
+    "plugins/zenn-import/src/index.ts",
+    "plugins/zenn-import/src/service.ts",
+    "plugins/zenn-import/src/store.ts",
+    "plugins/zenn-import/src/zenn-import.test.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "960888b10472",
+  "checkpoint_transcript_start": 23490,
+  "transcript_lines_at_start": 23490,
+  "compact_transcript_start": 1794,
+  "token_usage": {
+    "input_tokens": 36,
+    "cache_creation_tokens": 19435,
+    "cache_read_tokens": 3724620,
+    "output_tokens": 8738,
+    "api_call_count": 18,
+    "subagent_tokens": {
+      "input_tokens": 28,
+      "cache_creation_tokens": 164916,
+      "cache_read_tokens": 1962597,
+      "output_tokens": 9379,
+      "api_call_count": 14
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 1320,
+    "cache_creation_tokens": 1781183,
+    "cache_read_tokens": 139233752,
+    "output_tokens": 393971,
+    "api_call_count": 636,
+    "subagent_tokens": {
+      "input_tokens": 4668,
+      "cache_creation_tokens": 11437581,
+      "cache_read_tokens": 425348567,
+      "output_tokens": 2939310,
+      "api_call_count": 2323
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 728,
+    "layers": {
+      "betterleaks": 6,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 34,
+      "credentialed_uri": 0,
+      "entropy": 709,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-repl_7d2873f1-bc58-41d9-92cf-240b16752d64",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "anthropic-skills:my-writing-style"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "21e18184e250",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 19366,
+        "end": 19367,
+        "entry_ids": [
+          "b7b6eebc-b2d2-49ff-8887-7e70c42d5f8d"
+        ],
+        "tool_use_id": "repl_7d2873f1-bc58-41d9-92cf-240b16752d64"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "repl_7d2873f1-bc58-41d9-92cf-240b16752d64"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: anthropic-skills:my-writing-style",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 85
+  }
+}
