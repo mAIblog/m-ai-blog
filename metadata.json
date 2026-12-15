@@ -1,0 +1,90 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9VRZN1705R4JPT300MENZ2Y",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 4,
+  "files_touched": [
+    "README.md",
+    "apps/web/.dev.vars.example",
+    "apps/web/package.json",
+    "apps/web/src/components/account-settings.tsx",
+    "apps/web/src/components/auth-form.tsx",
+    "apps/web/src/components/editor/api.ts",
+    "apps/web/src/components/password-reset.tsx",
+    "apps/web/src/components/site/admin-api.ts",
+    "apps/web/src/components/site/user-admin.tsx",
+    "apps/web/src/lib/auth-client.ts",
+    "apps/web/src/pages.gen.ts",
+    "apps/web/src/pages/_layout.tsx",
+    "apps/web/src/pages/account.tsx",
+    "apps/web/src/pages/forgot-password.tsx",
+    "apps/web/src/pages/reset-password.tsx",
+    "apps/web/src/styles.css",
+    "docs/design.md",
+    "packages/core/src/admin/admin-service.ts",
+    "packages/core/src/admin/repository.ts",
+    "packages/core/src/email/email.test.ts",
+    "packages/core/src/email/index.ts",
+    "packages/core/src/email/port.ts",
+    "packages/core/src/email/rate-limit.ts",
+    "packages/core/src/email/templates.ts",
+    "packages/core/src/index.ts",
+    "packages/core/src/services/context.ts",
+    "packages/core/src/services/permissions.ts",
+    "packages/core/src/services/post-service.ts",
+    "packages/db/migrations/meta/_journal.json",
+    "packages/db/src/membership-repository.ts",
+    "packages/db/src/schema/auth.ts",
+    "packages/server/package.json",
+    "packages/server/src/app.ts",
+    "packages/server/src/auth.test.ts",
+    "packages/server/src/auth.ts",
+    "packages/server/src/email.test.ts",
+    "packages/server/src/email.ts",
+    "packages/server/src/env.ts",
+    "packages/server/src/index.ts",
+    "packages/server/src/routes/admin.ts",
+    "packages/server/src/services.ts",
+    "packages/server/src/types.ts",
+    "pnpm-lock.yaml"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 14,
+    "cache_creation_tokens": 8213,
+    "cache_read_tokens": 754525,
+    "output_tokens": 3662,
+    "api_call_count": 7,
+    "subagent_tokens": {
+      "input_tokens": 398,
+      "cache_creation_tokens": 535207,
+      "cache_read_tokens": 45571942,
+      "output_tokens": 225957,
+      "api_call_count": 197
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 363,
+    "layers": {
+      "betterleaks": 6,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 31,
+      "credentialed_uri": 0,
+      "entropy": 347,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
