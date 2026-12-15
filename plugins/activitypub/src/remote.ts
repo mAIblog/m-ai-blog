@@ -104,12 +104,15 @@ export const MAX_PEEK_BYTES = 1024 * 1024;
 
 /**
  * The body of a POST, read from a clone without holding more than `limit` bytes: null when
- * the length is not declared, when it is over the limit, or when the stream turns out longer
- * than declared (the reading stops there). Fedify still gets the whole body.
+ * the declared length is malformed or over the limit, or when the stream (with or without a
+ * declared length) runs past the limit (the reading stops there). Fedify still gets the
+ * whole body.
  */
 export async function peekBody(request: Request, limit = MAX_PEEK_BYTES): Promise<string | null> {
   const declared = request.headers.get('content-length')?.trim();
-  if (!declared || !/^\d+$/.test(declared) || Number(declared) > limit) return null;
+  if (declared !== undefined && (!/^\d+$/.test(declared) || Number(declared) > limit)) {
+    return null;
+  }
   const stream = request.clone().body;
   if (!stream) return null;
   const reader = stream.getReader();

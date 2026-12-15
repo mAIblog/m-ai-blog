@@ -32,10 +32,22 @@ function post(body: BodyInit, headers: Record<string, string> = {}): Request {
 const activity = (actor: string) => JSON.stringify({ type: 'Create', actor });
 
 describe('peeking at an inbox body', () => {
-  it('skips a POST without a Content-Length and reads nothing of it', async () => {
+  it('stops reading a POST without a Content-Length at the limit', async () => {
     const { stream, pulled } = endlessBody();
     expect(await peekBody(post(stream))).toBeNull();
-    expect(pulled()).toBe(0);
+    expect(pulled()).toBeGreaterThan(0);
+    expect(pulled()).toBeLessThanOrEqual(MAX_PEEK_BYTES + 2 * CHUNK);
+  });
+
+  it('reads a small body sent without a Content-Length', async () => {
+    const actor = 'https://remote.example/users/carol';
+    const chunked = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(activity(actor)));
+        controller.close();
+      },
+    });
+    expect(await claimedActor(post(chunked))).toBe(actor);
   });
 
   it('stops reading a body longer than its Content-Length claims', async () => {
@@ -89,7 +101,7 @@ describe('early refusal of blocked servers', () => {
   it('refuses a blocked signer however large or unmeasured the body is', async () => {
     const chunked = endlessBody();
     expect(await blockedRequest(data, post(chunked.stream, signedBy('bad.example')))).toBe(true);
-    expect(chunked.pulled()).toBe(0);
+    expect(chunked.pulled()).toBeLessThanOrEqual(MAX_PEEK_BYTES + 2 * CHUNK);
 
     const lying = endlessBody();
     const headers = { ...signedBy('bad.example'), 'content-length': '10' };
