@@ -1,0 +1,91 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9VS61PHFFJMS723CQXGG7ZV",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "README.md",
+    "apps/web/mai.config.ts",
+    "apps/web/package.json",
+    "apps/web/src/components/editor/blog-dashboard.tsx",
+    "apps/web/src/components/editor/dashboard-shell.tsx",
+    "apps/web/src/components/editor/dashboard.css",
+    "apps/web/src/components/editor/zenn-import-context.ts",
+    "apps/web/src/components/editor/zenn-import-panel.tsx",
+    "apps/web/src/pages.gen.ts",
+    "apps/web/src/pages/@[handle]/[slug]/index.tsx",
+    "apps/web/src/pages/dashboard/_layout.tsx",
+    "apps/web/src/pages/dashboard/blogs/[blogId]/import.tsx",
+    "apps/web/src/styles/site.css",
+    "docs/design.md",
+    "package.json",
+    "packages/core/src/ports.ts",
+    "packages/core/src/repository.ts",
+    "packages/core/src/services/context.ts",
+    "packages/core/src/services/index.ts",
+    "packages/core/src/services/public-service.ts",
+    "packages/db/src/repository.ts",
+    "packages/plugin-sdk/src/host.ts",
+    "packages/plugin-sdk/src/types.ts",
+    "plugins/zenn-import/package.json",
+    "plugins/zenn-import/src/fetcher.ts",
+    "plugins/zenn-import/src/html.ts",
+    "plugins/zenn-import/src/images.ts",
+    "plugins/zenn-import/src/index.ts",
+    "plugins/zenn-import/src/mcp.ts",
+    "plugins/zenn-import/src/migrations.ts",
+    "plugins/zenn-import/src/routes.ts",
+    "plugins/zenn-import/src/service.ts",
+    "plugins/zenn-import/src/settings.ts",
+    "plugins/zenn-import/src/slug.ts",
+    "plugins/zenn-import/src/sources/github.ts",
+    "plugins/zenn-import/src/sources/repo.ts",
+    "plugins/zenn-import/src/sources/zenn-api.ts",
+    "plugins/zenn-import/src/store.ts",
+    "plugins/zenn-import/src/types.ts",
+    "plugins/zenn-import/src/vendor.d.ts",
+    "plugins/zenn-import/src/zenn-import.test.ts",
+    "plugins/zenn-import/src/zip.ts",
+    "plugins/zenn-import/tsconfig.json",
+    "pnpm-lock.yaml"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 4,
+    "cache_creation_tokens": 1838,
+    "cache_read_tokens": 284545,
+    "output_tokens": 708,
+    "api_call_count": 2,
+    "subagent_tokens": {
+      "input_tokens": 48,
+      "cache_creation_tokens": 55205,
+      "cache_read_tokens": 5860641,
+      "output_tokens": 15530,
+      "api_call_count": 24
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 387,
+    "layers": {
+      "betterleaks": 6,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 34,
+      "credentialed_uri": 0,
+      "entropy": 368,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
