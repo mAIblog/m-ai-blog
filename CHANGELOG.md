@@ -4,9 +4,24 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
 ### Added
 
+- 投稿エディタに「目次を表示する」の切り替え。オフにすると frontmatter に `toc: false` を保存し、オンに戻すとキーを消します。エディタのプレビューにも目次を表示します。
+- 記事ページのブログ名の横に、そのブログの RSS へのリンク。
 - AI エージェント (MCP) のレート制限: 接続ごとの 1 分あたりの上限 (ツール呼び出し 60 回・書き込み 10 回。Workers の Rate Limiting バインディング、無ければ KV) と、ユーザーごと (全エージェント合算) の直近 24 時間の上限 (下書きの新規作成 20・レビュー依頼 30・エージェント公開 5・画像アップロード 100・Zenn 取り込み 50 記事)。上限はインスタンス管理者がサイト設定で決め、ブログの管理者はブログ設定でより厳しくできます (0 で禁止)。超過時は `rate_limited` の構造化エラー (`retry_after` 秒つき) または HTTP 429 + `Retry-After` を返し、監査ログ (`agent.rate_limited`) に記録します。「接続中のエージェント」に今日の使用量と上限を表示します。Web 画面での人の操作は対象外です。日次上限はサービス層で数えるので、プラグインのツール (`translate_post` など) や HTTP API からの操作も同じ上限に入り、同時に呼んでも上限を超えません。
+
+### Changed
+
+- PC (1024px 以上) でのコンテンツ幅を、テーマの本文幅の 1.1 倍に広げました (標準テーマで本文 1 行 約 43 字 → 約 48 字)。目次を本文の右に出す幅は 1152px 以上に変更。
+- フッターの RSS の表記を「サイト全体の RSS」に変更。
+- 紹介サイトに、エージェントのレート制限とセットアップでの Rate Limiting バインディング・migration 0013 の説明を追加。
+
+### Upgrade notes
+
+- migration `0013_agent_rate_limits` を適用してからデプロイしてください。
+- `wrangler.jsonc` に Rate Limiting バインディング `MCP_CALL_LIMITER` / `MCP_WRITE_LIMITER` が増えています。`namespace_id` はアカウント内で一意な値にしてください (未設定なら KV で数えます)。
 
 ## [0.1.0] - 2026-12-15
 
@@ -29,5 +44,6 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - フッターと NodeInfo に製品のバージョンを表示。
 - 紹介サイト (`apps/site`、https://maiblog.dev)。
 
-[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/mAIblog/m-ai-blog/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mAIblog/m-ai-blog/releases/tag/v0.1.0
