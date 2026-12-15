@@ -19,7 +19,9 @@ export default async function PostPage({ handle, slug, query }: PageProps<'/@[ha
   const reacted = reactions !== null && reactions.likes + reactions.announces > 0;
   const url = requestUrl();
   const base = `/@${post.author.handle}/${post.slug}`;
-  const canonical = new URL(current?.path ?? base, url.origin).toString();
+  const pageUrl = new URL(current?.path ?? base, url.origin).toString();
+  // An imported article can name its original (e.g. on Zenn) as the canonical copy.
+  const canonical = post.canonicalUrl ?? pageUrl;
   const toc = extractToc(post.html);
   const versions = post.revisionDisplay.history?.length ?? 0;
   const updated = atLeast(post, 'updated') && wasUpdated(post);
@@ -29,7 +31,7 @@ export default async function PostPage({ handle, slug, query }: PageProps<'/@[ha
       <title>{post.title}</title>
       <meta property="og:title" content={post.title} />
       <meta property="og:type" content="article" />
-      <meta property="og:url" content={canonical} />
+      <meta property="og:url" content={pageUrl} />
       {post.excerpt && <meta property="og:description" content={post.excerpt} />}
       {post.excerpt && <meta name="description" content={post.excerpt} />}
       {post.publishedAt && (
@@ -65,6 +67,15 @@ export default async function PostPage({ handle, slug, query }: PageProps<'/@[ha
         <p className="post-blog">
           <a href={`/@${post.author.handle}`}>{appearance?.title ?? post.author.displayName}</a>
         </p>
+        {post.emoji && (
+          <p
+            className="post-emoji"
+            aria-hidden="true"
+            data-article-type={post.articleType ?? undefined}
+          >
+            {post.emoji}
+          </p>
+        )}
         <h1 className="post-title">{post.title}</h1>
         {languages.length > 1 && (
           <nav className="post-langs" aria-label="ほかの言語">
@@ -110,6 +121,14 @@ export default async function PostPage({ handle, slug, query }: PageProps<'/@[ha
             <a href={`${base}/revisions`}>更新履歴 ({versions} リビジョン)</a>
           )}
         </p>
+        {post.canonicalUrl && (
+          <p className="post-origin">
+            この記事の元の掲載先:{' '}
+            <a href={post.canonicalUrl} rel="noopener noreferrer">
+              {new URL(post.canonicalUrl).host}
+            </a>
+          </p>
+        )}
       </header>
 
       <div className={toc.length >= 2 ? 'post-layout has-toc' : 'post-layout'}>

@@ -15,6 +15,7 @@ Cloudflare Workers (D1 / R2 / KV / Queues) の上で動きます。設計の詳�
 - **プラグイン (ネイティブ)**: フック、ゲート、ルート、独自テーブル、MCP ツール、Markdown 拡張、設定画面、ジョブ、ポート。
   - `activitypub` (既定で有効): ブログを ActivityPub の Actor として公開し、記事を `Article` で配信。リモートのブログのフォロー、マイページの新着、サーバーをまたいだ Org への掲載と編集の委任。
   - `i18n` (既定で有効): 記事の翻訳バージョン (言語ごとのバージョンを翻訳グループで束ねる)、公開ページの言語切り替えと `hreflang`、MCP ツール `translate_post`。
+  - `zenn-import` (既定で有効): Zenn の記事の取り込み (GitHub 連携リポジトリ / zip / Zenn のユーザー名 / Markdown ファイル)、MCP ツール `import_zenn`。
 
 ## アーキテクチャ
 
@@ -200,6 +201,25 @@ node packages/server/scripts/mcp-smoke.ts http://localhost:3000
 - 公開ページ: 翻訳バージョンは `/@handle/<元の slug>?lang=<言語>` で表示し、言語の切り替えリンクと `<link rel="alternate" hreflang>` (`x-default` は元記事) を出します。
 - MCP: `translate_post(post_id, locale)` が翻訳の下書きを作り (既にあればそれを返し)、元の本文を返します。翻訳そのものはエージェントが行い、`update_draft` で本文を書きます。
 - 使える言語と既定の言語は `/admin/plugins` で設定します。サイトの UI 文言は日本語のみです (文言の差し込み口として `plugin-sdk` に `messages` / `createTranslator` があります)。
+
+## Zenn からの取り込み (zenn-import プラグイン)
+
+ブログのダッシュボードの「Zenn から取り込む」(`/dashboard/blogs/<blogId>/import`) から使います。
+
+- **取り込み元** (どれも同じ中間形式に変換して、同じ処理で取り込みます)
+  - GitHub リポジトリ: Zenn の GitHub 連携 (zenn-cli 形式) の公開リポジトリの URL とブランチ。`codeload.github.com` の zip を取得し、`articles/*.md` (frontmatter: title / emoji / type / topics / published / published_at) と `images/` を読みます。
+  - zip アップロード: 同じ形式のリポジトリの zip (既定で 50 MB・5000 ファイルまで。パストラバーサルや展開後のサイズも検査します)。
+  - Zenn のユーザー名: Zenn の非公式 API (`zenn.dev/api/articles`) で公開記事の一覧と本文 HTML を取得し、Zenn 記法 (`:::message`、`:::details`、ファイル名・diff 付きコードブロック、KaTeX、埋め込み、脚注、画像の幅) に戻した Markdown にします。戻せない要素は HTML のまま残さず、リンクかテキストにして警告を出します。**自分の記事であることの確認が必須**で、確認したことは監査ログに残ります。API が使えないときは GitHub 方式に切り替えてください。
+  - Markdown ファイル: `articles/*.md` を 1 件 (ファイル名がスラッグ)。
+- **プレビュー**: タイトル・公開/下書き・公開日・トピック・画像の数・変換の警告を一覧し、取り込む記事を選びます。本 (`books/`) は未対応で、プレビューにそう表示します。
+- **スラッグ**: Zenn のスラッグを使います。同じスラッグが既にあるとき (予約語・重複も) は上書きせず、既定でスキップ。別のスラッグ (候補は `<slug>-zenn`) を指定して取り込めます。
+- **対応づけ**: title、topics (先頭 5 個)、`published_at` は元の公開日として表示日に使い、`published: false` は下書き、emoji と type (tech / idea) は記事のメタデータ (frontmatter の `emoji` / `type`。公開ページでは emoji をタイトルの上に表示) に入ります。
+- **画像**: `/images/...` と Zenn の画像 CDN (`static.zenn.studio` など) の画像は R2 にコピーして本文を書き換えます。失敗した画像は元の URL のまま残し、警告を出します。
+- **公開済みの記事**: 既定で「承認待ち」で作ります (「下書き」も選べます)。承認は人間が Web から (取り込み画面でまとめて承認できます)。承認しても**既定ではほかのサーバー (ActivityPub) と RSS に配信しません** (配信状態は「配信しない」= withheld。あとで記事一覧の「配信する」で配信できます)。承認時に「配信する」か「RSS には載せる」(ほかのサーバーには配信しない) を選べます。
+- **canonical**: 記事ごと・まとめて、Zenn の元記事 (zenn.dev の URL、既定) かこのブログかを選びます。元記事を canonical にした記事は、公開ページに元の掲載先へのリンクを出します。GitHub / zip / Markdown では Zenn のユーザー名を入れたときだけ元記事の URL がわかります。
+- **制限**: 取り込みは 1 人 1 件ずつ、1 回 500 記事まで。大きな取り込みはキューで数件ずつ進み、画面に進み具合を表示します。
+- **MCP**: `import_zenn` (スコープ `drafts:write` + `assets:write`) でプレビューと取り込み (下書き・承認待ちまで) ができます。承認はできません。
+- 設定 (`/admin/plugins`): 最大記事数、zip の上限、1 回のジョブで処理する記事数、canonical の既定、ユーザー名方式の可否。
 
 ## プラグインの書き方
 

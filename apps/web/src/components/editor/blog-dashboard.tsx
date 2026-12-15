@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link, useRouter } from 'waku';
 import { api, errorMessage } from './api.ts';
 import { useFederation } from './federation-context.ts';
+import { useZennImport } from './zenn-import-context.ts';
 import { ROLE_LABELS } from './dashboard-home.tsx';
 import {
   STATUS_LABELS,
@@ -105,6 +106,7 @@ export function BlogDashboard({ blogId }: { blogId: string }) {
   const router = useRouter();
   const now = useNow(1000);
   const federation = useFederation();
+  const zennImport = useZennImport();
   const mine = useResource('my-blogs', () => api<{ blogs: MyBlogJson[] }>('/api/blogs'));
   const posts = useResource(`posts:${blogId}`, () =>
     api<{ posts: PostSummaryJson[] }>(
@@ -186,6 +188,12 @@ export function BlogDashboard({ blogId }: { blogId: string }) {
               <>
                 {' ・ '}
                 <Link to={`/dashboard/blogs/${blogId}/federation`}>ほかのサーバーとの連携</Link>
+              </>
+            )}
+            {zennImport && (
+              <>
+                {' ・ '}
+                <Link to={`/dashboard/blogs/${blogId}/import`}>Zenn から取り込む</Link>
               </>
             )}
           </span>

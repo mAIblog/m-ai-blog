@@ -28,6 +28,8 @@ import type { getConfig as File_DashboardAgentsIndex_getConfig } from './pages/d
 // prettier-ignore
 import type { getConfig as File_DashboardBlogsBlogIdFederation_getConfig } from './pages/dashboard/blogs/[blogId]/federation';
 // prettier-ignore
+import type { getConfig as File_DashboardBlogsBlogIdImport_getConfig } from './pages/dashboard/blogs/[blogId]/import';
+// prettier-ignore
 import type { getConfig as File_DashboardBlogsBlogIdIndex_getConfig } from './pages/dashboard/blogs/[blogId]/index';
 // prettier-ignore
 import type { getConfig as File_DashboardIndex_getConfig } from './pages/dashboard/index';
@@ -76,6 +78,7 @@ type Page =
 | ({ path: '/dashboard/agents/consent' } & GetConfigResponse<typeof File_DashboardAgentsConsent_getConfig>)
 | ({ path: '/dashboard/agents' } & GetConfigResponse<typeof File_DashboardAgentsIndex_getConfig>)
 | ({ path: '/dashboard/blogs/[blogId]/federation' } & GetConfigResponse<typeof File_DashboardBlogsBlogIdFederation_getConfig>)
+| ({ path: '/dashboard/blogs/[blogId]/import' } & GetConfigResponse<typeof File_DashboardBlogsBlogIdImport_getConfig>)
 | ({ path: '/dashboard/blogs/[blogId]' } & GetConfigResponse<typeof File_DashboardBlogsBlogIdIndex_getConfig>)
 | ({ path: '/dashboard' } & GetConfigResponse<typeof File_DashboardIndex_getConfig>)
 | ({ path: '/dashboard/posts/[id]' } & GetConfigResponse<typeof File_DashboardPostsIdIndex_getConfig>)

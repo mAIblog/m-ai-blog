@@ -368,6 +368,9 @@ export function createRepository(db: AnyDatabase): Repository {
       const conditions: SQL[] = [isNull(posts.deletedAt)];
       if (query.blogId) conditions.push(eq(posts.blogId, query.blogId));
       if (query.federatedOnly) conditions.push(eq(posts.federationState, 'delivered'));
+      if (query.postIds) {
+        conditions.push(query.postIds.length > 0 ? inArray(posts.id, query.postIds) : sql`0`);
+      }
       return db
         .select({ post: posts, revision: revisions, actor: actorColumns })
         .from(posts)

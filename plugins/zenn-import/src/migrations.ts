@@ -1,0 +1,66 @@
+import type { PluginMigration } from '@m-ai-blog/plugin-sdk';
+
+export const migrations: PluginMigration[] = [
+  {
+    id: '0001_import_jobs',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS zenn_import_jobs (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        agent_client_id TEXT,
+        blog_id TEXT NOT NULL,
+        source_kind TEXT NOT NULL,
+        source_label TEXT NOT NULL,
+        zenn_username TEXT,
+        status TEXT NOT NULL,
+        blob_key TEXT,
+        total INTEGER NOT NULL DEFAULT 0,
+        fetched INTEGER NOT NULL DEFAULT 0,
+        processed INTEGER NOT NULL DEFAULT 0,
+        options_json TEXT,
+        warnings_json TEXT,
+        error TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+      'CREATE INDEX IF NOT EXISTS zenn_import_jobs_user ON zenn_import_jobs (user_id, status)',
+      `CREATE TABLE IF NOT EXISTS zenn_import_items (
+        job_id TEXT NOT NULL,
+        idx INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        slug TEXT NOT NULL,
+        title TEXT NOT NULL,
+        emoji TEXT,
+        article_type TEXT,
+        topics_json TEXT NOT NULL,
+        published INTEGER NOT NULL,
+        published_at TEXT,
+        original_url TEXT,
+        body_md TEXT,
+        image_count INTEGER NOT NULL DEFAULT 0,
+        warnings_json TEXT NOT NULL,
+        status TEXT NOT NULL,
+        target_slug TEXT,
+        canonical TEXT,
+        post_id TEXT,
+        post_status TEXT,
+        error TEXT,
+        PRIMARY KEY (job_id, idx)
+      )`,
+      'CREATE INDEX IF NOT EXISTS zenn_import_items_status ON zenn_import_items (job_id, status)',
+      `CREATE TABLE IF NOT EXISTS zenn_import_posts (
+        post_id TEXT PRIMARY KEY NOT NULL,
+        blog_id TEXT NOT NULL,
+        job_id TEXT NOT NULL,
+        original_url TEXT,
+        canonical TEXT NOT NULL,
+        original_published_at INTEGER,
+        deliver INTEGER NOT NULL DEFAULT 0,
+        list_in_feed INTEGER NOT NULL DEFAULT 0,
+        applied_at INTEGER,
+        created_at INTEGER NOT NULL
+      )`,
+      'CREATE INDEX IF NOT EXISTS zenn_import_posts_feed ON zenn_import_posts (blog_id, list_in_feed, created_at)',
+    ],
+  },
+];

@@ -6,6 +6,7 @@ import type {
   GatePayloads,
   HookName,
   HookPayloads,
+  PostMetaPort,
   Principal,
   Services,
   TranslationPort,
@@ -113,6 +114,8 @@ export interface PluginPorts {
   federation?: FederationPort;
   /** Translation groups of posts (i18n). */
   translations?: TranslationPort;
+  /** Per-post presentation: canonical URL elsewhere, withheld posts listed in feeds. */
+  postMeta?: PostMetaPort;
 }
 
 export interface PluginDefinition<Schema extends z.ZodType = z.ZodType> {

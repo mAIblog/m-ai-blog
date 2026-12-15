@@ -5,6 +5,7 @@ import { Link } from 'waku';
 import { api } from './api.ts';
 import { FederationContext } from './federation-context.ts';
 import { TranslationsContext } from './translations-context.ts';
+import { ZennImportContext } from './zenn-import-context.ts';
 import { useResource } from './hooks.ts';
 import { authClient } from '../../lib/auth-client.ts';
 
@@ -40,10 +41,12 @@ export function DashboardShell({
   children,
   federation = false,
   translations = false,
+  zennImport = false,
 }: {
   children: ReactNode;
   federation?: boolean;
   translations?: boolean;
+  zennImport?: boolean;
 }) {
   const me = useResource('me', () => api<Me>('/api/me'));
 
@@ -91,7 +94,9 @@ export function DashboardShell({
         </div>
       </div>
       <FederationContext value={federation}>
-        <TranslationsContext value={translations}>{children}</TranslationsContext>
+        <TranslationsContext value={translations}>
+          <ZennImportContext value={zennImport}>{children}</ZennImportContext>
+        </TranslationsContext>
       </FederationContext>
     </div>
   );

@@ -5,6 +5,7 @@ import type {
   FederationPort,
   JobQueue,
   KeyValueStore,
+  PostMetaPort,
   Renderer,
   TranslationPort,
 } from '../ports.ts';
@@ -67,4 +68,6 @@ export interface ServiceContext {
   federation: FederationPort | null;
   /** Set by the plugin host once a plugin provides translation groups; null otherwise. */
   translations: TranslationPort | null;
+  /** Set by the plugin host once a plugin provides per-post presentation; null otherwise. */
+  postMeta: PostMetaPort | null;
 }

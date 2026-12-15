@@ -241,6 +241,20 @@ draft ──request_review──▶ awaiting_approval ──approve(rev)──�
   - 管理者には有効化を促すバナーを出す (強制はしない)。パスワード再設定メールでは 2FA を外さない (外すのは管理者のリセット操作として別途)。
   - MCP / エージェントの OAuth 同意画面は Web セッション前提なので、2FA 済みセッションだけが同意できる形で自然に効く。
 
+## 7.5 Zenn からの取り込み (2026-12-15 追加、plugins/zenn-import)
+
+- **中間形式**: 取り込み元 (GitHub の codeload zip / zip アップロード / Zenn 非公式 API / Markdown 1 件) をすべて `SourceArticle` (slug, title, emoji, type, topics, published, published_at, body Markdown, 元記事 URL, 警告) に変換し、以降のプレビュー・取り込みは共通。
+- **外向きリクエスト (SSRF)**: 宛先を `github.com/<o>/<r>/archive/`、`codeload.github.com/<o>/<r>/zip/`、`zenn.dev/api/articles`、Zenn の画像 CDN (`static.zenn.studio/user-upload/`、`storage.googleapis.com/zenn-user-upload/`、`res.cloudinary.com/zenn/`) の https に限り、リダイレクトは手動でたどって毎回検査、さらに Fedify の `validatePublicUrl` で公開アドレスか確かめる。応答は上限バイト数までしか読まない。
+- **zip**: fflate の `unzipSync` を 2 回 (名前だけ → 必要なファイルだけ展開)。ファイル数・圧縮サイズ・宣言された展開サイズの合計で制限 (fflate は宣言サイズを超えて展開しない)、`..`・絶対パス・ドライブレター・バックスラッシュ・制御文字を拒否。
+- **HTML → Markdown**: turndown + linkedom (`linkedom/worker`、どちらも純 JS で Workers で動く。変換時だけ動的 import)。Zenn の出力 (shiki のコードブロック、`aside.msg`、`details`、`embed-katex`、`zenn-embedded-*` の iframe の `data-content`、脚注) をルールで Zenn 記法に戻し、戻せない埋め込み (HTML 埋め込みなど) は捨てるかリンクにして警告。生の HTML は残さない (`<` はエスケープ)。
+- **進め方**: プレビューをジョブ (`zenn_import_jobs` / `zenn_import_items`) として保存。ユーザー名方式は本文取得を、取り込みは記事の作成を、プラグインジョブ (Queue) で数件ずつ進める (D1 / サブリクエストの上限のため)。1 人 1 件の実行中ジョブまで、1 回 500 記事まで。zip は画像のために R2 (`plugins/zenn-import/<jobId>.zip`) に一時保存し、終わったら消す。
+- **記事の作成**: コアの `createDraft` (+ 公開済みは `requestReview`)、画像は `AssetService.uploadDirect`。frontmatter に `emoji` / `type` / `topics` / `published_at` / `zenn: {slug, url}` を入れる。スラッグが既存と衝突する記事は上書きせず、別スラッグの指定がなければ実行を拒否 (UI は既定でスキップ)。
+- **承認と配信**: 承認は既存の `PostService.approve` (Web セッションのみ) をプラグインのルートからまとめて呼ぶ。配信を既定で止める仕組みは、取り込んだ記事の記録 (`zenn_import_posts`: deliver / list_in_feed / canonical / 元の公開日) と `post:afterPublish` フック: 初回公開時に `publishedAt` を元の公開日にし、deliver でなければ `federationState` を pending → withheld にする (afterPublish は即時モードの executeFederate より前に走るので、猶予 0 でも配信されない)。Zenn で下書きだった記事は新規記事として通常どおり配信する。
+- **RSS**: コアのフィードは「配信済み」(delivered) の記事だけを載せる仕様。取り込み記事の「RSS には載せる」は、配信を止めたまま (withheld) フィードにだけ出したいという要求なので、コアに `PostMetaPort.feedListedPostIds` を足し、フィードはポートが返す記事のうち **withheld のものだけ** を配信済みの記事に混ぜる (delivered / pending の扱いは変えない)。プラグインを無効にすると元に戻る。
+- **canonical**: 同じく `PostMetaPort.canonicalUrlOf` (https のみ採用)。公開ページの `<link rel="canonical">` を元記事の URL にし、本文の上に元の掲載先を表示する。`PublicPost` に `canonicalUrl` / `emoji` / `articleType` を追加。
+- **MCP**: `import_zenn` (requiredScope `drafts:write`、ハンドラで `assets:write` も要求)。preview / status / run のみで、承認・配信の操作はない。ユーザー名方式は `confirm_own_articles: true` が必須。
+- **監査ログ**: `zenn_import.preview` (ユーザー名方式では `confirmedOwnArticles`)、`zenn_import.run`、`zenn_import.done`、`zenn_import.approve`、配信を止めたとき `post.withhold_delivery` (reason: zenn_import)。
+
 ## 8. ロードマップ
 
 | Phase | 内容 |

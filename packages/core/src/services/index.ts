@@ -74,6 +74,7 @@ export function createServices(deps: ServiceDeps): Services {
     config: { ...defaultServiceConfig, ...deps.config },
     federation: null,
     translations: null,
+    postMeta: null,
   };
   const posts = new PostService(context);
   const suggestions = new SuggestionService(context, posts);

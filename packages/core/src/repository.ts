@@ -327,6 +327,8 @@ export interface Repository
     blogId?: Id;
     limit: number;
     federatedOnly?: boolean;
+    /** Only these posts (at most 100 ids: D1 binds at most 100 parameters). */
+    postIds?: Id[];
   }): Promise<PublishedEntry[]>;
 
   getRevision(id: Id): Promise<RevisionRecord | null>;

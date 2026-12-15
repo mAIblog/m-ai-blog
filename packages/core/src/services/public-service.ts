@@ -39,6 +39,11 @@ export interface PublicPost {
   html: string;
   excerpt: string | null;
   publishedAt: Date | null;
+  /** rel=canonical when the canonical copy lives elsewhere (e.g. an article imported from Zenn). */
+  canonicalUrl: string | null;
+  /** Zenn-style frontmatter of the published revision, for themes (eye-catch emoji, tech/idea). */
+  emoji: string | null;
+  articleType: 'tech' | 'idea' | null;
   author: PublicActor;
   /** The member who wrote an org post, when the org shows authors. */
   writer: { name: string; handle: string | null } | null;
@@ -144,10 +149,56 @@ export class PublicService {
       html: rendered.html,
       excerpt: rendered.excerpt,
       publishedAt: post.publishedAt,
+      canonicalUrl: await this.#canonicalUrlOf(post.id),
+      ...articleMeta(revision.frontmatterJson),
       author: toPublicActor(actor),
       writer: await this.#writerOf(actor, post.authorUserId),
       revisionDisplay,
     };
+  }
+
+  async #canonicalUrlOf(postId: Id): Promise<string | null> {
+    const port = this.#ctx.postMeta;
+    if (!port) return null;
+    try {
+      const url = await port.canonicalUrlOf(postId);
+      return url?.startsWith('https://') ? url : null;
+    } catch (error) {
+      console.error('canonical lookup failed', error);
+      return null;
+    }
+  }
+
+  /**
+   * Feed entries: delivered posts, plus withheld posts a plugin asks to list (e.g. imported
+   * articles the author chose to keep off other servers but in RSS).
+   */
+  async #feedEntries(blogId: Id | null): Promise<PublishedEntry[]> {
+    const { repo, postMeta } = this.#ctx;
+    const delivered = await repo.listPublishedEntries({
+      ...(blogId && { blogId }),
+      limit: FEED_LIMIT,
+      federatedOnly: true,
+    });
+    if (!postMeta) return delivered;
+    let ids: string[] = [];
+    try {
+      ids = (await postMeta.feedListedPostIds({ blogId, limit: FEED_LIMIT })).slice(0, FEED_LIMIT);
+    } catch (error) {
+      console.error('feed listing lookup failed', error);
+    }
+    if (ids.length === 0) return delivered;
+    const listed = (
+      await repo.listPublishedEntries({
+        ...(blogId && { blogId }),
+        limit: FEED_LIMIT,
+        postIds: ids,
+      })
+    ).filter((e) => e.post.federationState === 'withheld');
+    const seen = new Set(delivered.map((e) => e.post.id));
+    return [...delivered, ...listed.filter((e) => !seen.has(e.post.id))]
+      .toSorted((a, b) => entryTime(b) - entryTime(a))
+      .slice(0, FEED_LIMIT);
   }
 
   async #writerOf(owner: ActorRecord, authorUserId: Id | null): Promise<PublicPost['writer']> {
@@ -165,7 +216,7 @@ export class PublicService {
     const { repo } = this.#ctx;
     const settings = await repo.getInstanceSettings();
     // Feeds are delivery too: a post appears once its grace period is over (design §4).
-    const entries = await repo.listPublishedEntries({ limit: FEED_LIMIT, federatedOnly: true });
+    const entries = await this.#feedEntries(null);
     return render(format, {
       title: settings.name,
       description: null,
@@ -177,13 +228,8 @@ export class PublicService {
   }
 
   async blogFeed(baseUrl: string, handle: string, format: FeedFormat): Promise<string> {
-    const { repo } = this.#ctx;
     const { actor, blog } = await this.#blogByHandle(handle);
-    const entries = await repo.listPublishedEntries({
-      blogId: blog.id,
-      limit: FEED_LIMIT,
-      federatedOnly: true,
-    });
+    const entries = await this.#feedEntries(blog.id);
     return render(format, {
       title: blog.title,
       description: blog.description,
@@ -219,10 +265,25 @@ function toItem(baseUrl: string, entry: PublishedEntry): FeedItem {
   };
 }
 
+const entryTime = (e: PublishedEntry): number =>
+  (e.revision.publishedAt ?? e.post.publishedAt ?? e.revision.createdAt).getTime();
+
+/** Eye-catch emoji and article type from Zenn-style frontmatter (absent or malformed: null). */
+function articleMeta(frontmatter: unknown): Pick<PublicPost, 'emoji' | 'articleType'> {
+  const record =
+    typeof frontmatter === 'object' && frontmatter !== null && !Array.isArray(frontmatter)
+      ? (frontmatter as Record<string, unknown>)
+      : {};
+  const emoji =
+    typeof record.emoji === 'string' && record.emoji.trim() !== '' && record.emoji.length <= 32
+      ? record.emoji.trim()
+      : null;
+  const articleType = record.type === 'tech' || record.type === 'idea' ? record.type : null;
+  return { emoji, articleType };
+}
+
 function latest(entries: PublishedEntry[]): Date {
-  const times = entries.map((e) =>
-    (e.revision.publishedAt ?? e.post.publishedAt ?? e.revision.createdAt).getTime(),
-  );
+  const times = entries.map(entryTime);
   return times.length > 0 ? new Date(Math.max(...times)) : new Date(0);
 }
 

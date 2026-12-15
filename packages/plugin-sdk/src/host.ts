@@ -4,6 +4,7 @@ import {
   type FederationPort,
   type GateName,
   type HookName,
+  type PostMetaPort,
   type Principal,
   type Services,
   type TranslationPort,
@@ -247,6 +248,15 @@ export class PluginRuntime {
           versionsOf: async (postId) =>
             (await this.isEnabled(plugin.name)) ? port.versionsOf(postId) : [],
         } satisfies TranslationPort;
+      }
+      if (ports?.postMeta && !services.context.postMeta) {
+        const port = ports.postMeta;
+        services.context.postMeta = {
+          canonicalUrlOf: async (postId) =>
+            (await this.isEnabled(plugin.name)) ? port.canonicalUrlOf(postId) : null,
+          feedListedPostIds: async (query) =>
+            (await this.isEnabled(plugin.name)) ? port.feedListedPostIds(query) : [],
+        } satisfies PostMetaPort;
       }
     }
   }

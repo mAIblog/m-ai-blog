@@ -134,6 +134,20 @@ export interface TranslationPort {
   versionsOf(postId: string): Promise<TranslationVersion[]>;
 }
 
+/**
+ * Per-post presentation decided by a plugin (e.g. the Zenn importer): where the canonical copy of
+ * an article lives and which withheld posts may still be listed in feeds.
+ */
+export interface PostMetaPort {
+  /** rel=canonical of a published post when it is not this site (e.g. the original on Zenn). */
+  canonicalUrlOf(postId: string): Promise<string | null>;
+  /**
+   * Published posts whose delivery to other servers was withheld but that should still appear in
+   * RSS / Atom feeds, newest first (at most `limit`). Other posts in the list are ignored.
+   */
+  feedListedPostIds(query: { blogId: string | null; limit: number }): Promise<string[]>;
+}
+
 export interface Clock {
   now(): Date;
 }

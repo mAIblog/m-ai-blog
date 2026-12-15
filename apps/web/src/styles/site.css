@@ -438,6 +438,23 @@
     color: inherit;
   }
 
+  /* Zenn-style eye-catch emoji (frontmatter `emoji`); themes may restyle it. */
+  .post-emoji {
+    margin: 0 0 0.75rem;
+    font-size: 3.25rem;
+    line-height: 1;
+  }
+
+  .post-origin {
+    margin: 0.5rem 0 0;
+    color: var(--mb-color-text-muted);
+    font-size: 0.8rem;
+  }
+
+  .post-origin a {
+    color: inherit;
+  }
+
   .post-langs {
     display: flex;
     flex-wrap: wrap;

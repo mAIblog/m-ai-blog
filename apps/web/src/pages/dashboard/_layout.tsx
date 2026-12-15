@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { getRequest, requestRedirect } from 'waku/router/server';
 import { DashboardShell } from '../../components/editor/dashboard-shell.tsx';
 import { hasSessionCookie } from '../../components/editor/session-cookie.ts';
+import { pluginRuntimeOf } from '@m-ai-blog/server';
 import { getServices } from '../../lib/site-server.ts';
 import '../../components/editor/dashboard.css';
 
@@ -13,12 +14,14 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     return null;
   }
   const services = getServices();
+  const zennImport = (await pluginRuntimeOf(services)?.isEnabled('zenn-import')) ?? false;
   return (
     <>
       <title>ダッシュボード</title>
       <DashboardShell
         federation={services.follows.federationEnabled}
         translations={services.context.translations !== null}
+        zennImport={zennImport}
       >
         {children}
       </DashboardShell>

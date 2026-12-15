@@ -17,6 +17,7 @@
     "@m-ai-blog/plugin-activitypub": "workspace:*",
     "@m-ai-blog/plugin-i18n": "workspace:*",
     "@m-ai-blog/plugin-sdk": "workspace:*",
+    "@m-ai-blog/plugin-zenn-import": "workspace:*",
     "@m-ai-blog/server": "workspace:*",
     "@m-ai-blog/theme": "workspace:*",
     "better-auth": "1.7.30",
