@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_e9cb22b6-3091-41ec-b3e6-6af0e1b4ef08",
+  "agent_id": "a1531a362ce87a878",
+  "subagent_type": "general-purpose",
+  "task_description": "docs: 認証ポリシーの記述を最新化",
+  "token_usage": {
+    "input_tokens": 24,
+    "cache_creation_tokens": 83328,
+    "cache_read_tokens": 746324,
+    "output_tokens": 7940,
+    "api_call_count": 29
+  },
+  "started_at": "2026-12-15T22:07:53.99258+09:00",
+  "completed_at": "2026-12-15T22:09:58.99287+09:00"
+}

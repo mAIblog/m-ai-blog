@@ -1,0 +1,71 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9WXDCCN2B81QDW6ZAS08Z03",
+  "strategy": "manual-commit",
+  "branch": "feat/sitemap-robots",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "CHANGELOG.md",
+    "README.md",
+    "docs/design.md",
+    "packages/core/src/index.ts",
+    "packages/core/src/ports.ts",
+    "packages/core/src/repository.ts",
+    "packages/core/src/services/index.ts",
+    "packages/core/src/services/sitemap-service.ts",
+    "packages/core/src/sitemap.test.ts",
+    "packages/core/src/sitemap.ts",
+    "packages/db/src/repository.ts",
+    "packages/plugin-sdk/src/host.ts",
+    "packages/server/src/api.test.ts",
+    "packages/server/src/app.ts",
+    "packages/server/src/routes/public.ts",
+    "packages/server/src/schemas.ts",
+    "plugins/i18n/src/i18n.test.ts",
+    "plugins/i18n/src/index.ts",
+    "plugins/i18n/src/service.ts",
+    "plugins/i18n/src/store.ts",
+    "plugins/zenn-import/src/index.ts",
+    "plugins/zenn-import/src/service.ts",
+    "plugins/zenn-import/src/store.ts",
+    "plugins/zenn-import/src/zenn-import.test.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 2,
+    "cache_creation_tokens": 1903,
+    "cache_read_tokens": 175470,
+    "output_tokens": 971,
+    "api_call_count": 1,
+    "subagent_tokens": {
+      "input_tokens": 164,
+      "cache_creation_tokens": 262117,
+      "cache_read_tokens": 14672733,
+      "output_tokens": 100327,
+      "api_call_count": 82
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 698,
+    "layers": {
+      "betterleaks": 6,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 34,
+      "credentialed_uri": 0,
+      "entropy": 679,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
