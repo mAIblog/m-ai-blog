@@ -3,7 +3,7 @@
   "checkpoint_id": "01M9VKPDB632XNTGJKF2DNTE2E",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 1,
+  "checkpoints_count": 3,
   "files_touched": [
     "videos/README.md",
     "videos/record/scenes.ts",
@@ -16,24 +16,38 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 4,
-    "cache_creation_tokens": 636,
-    "cache_read_tokens": 298398,
-    "output_tokens": 295,
-    "api_call_count": 2
+    "input_tokens": 12,
+    "cache_creation_tokens": 3623,
+    "cache_read_tokens": 1206911,
+    "output_tokens": 3869,
+    "api_call_count": 6,
+    "subagent_tokens": {
+      "input_tokens": 20,
+      "cache_creation_tokens": 25727,
+      "cache_read_tokens": 1643413,
+      "output_tokens": 8578,
+      "api_call_count": 10
+    }
   },
   "redaction": {
-    "replacements": 18,
+    "replacements": 233,
     "layers": {
-      "betterleaks": 0,
+      "betterleaks": 3,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 0,
+      "credential_value": 28,
       "credentialed_uri": 0,
-      "entropy": 18,
+      "entropy": 211,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
