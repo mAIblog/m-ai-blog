@@ -306,21 +306,22 @@
       "offsetSec": -0.3,
       "highlights": [
         {
-          "fromSec": 0.8,
-          "toSec": 2.9,
+          "mark": "name",
+          "fromSec": 0.2,
+          "toSec": 1,
           "box": "name",
           "label": "サイト名"
         },
         {
           "mark": "registration",
-          "fromSec": 0.1,
-          "toSec": 3.3,
+          "fromSec": 0.8,
+          "toSec": 2.4,
           "box": "registration",
           "label": "登録方式"
         },
         {
           "mark": "grace",
-          "fromSec": 0.1,
+          "fromSec": 0.8,
           "toSec": 5.6,
           "box": "grace",
           "label": "公開までの猶予"

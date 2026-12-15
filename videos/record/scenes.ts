@@ -891,16 +891,19 @@ export const SCENES: Scene[] = [
       const general = page.locator('form.form').first();
       const name = general.locator('label').first();
       await ctx.box('name', name);
-      await human.hover(name.locator('input'), 2000);
+      // Paced to the narration: サイト名 at about 4.3 s, 登録方式 5.1 s, 猶予時間 7.5 s, ゼロ 9.3 s.
+      await human.pause(3400);
+      ctx.mark('name');
+      await human.hover(name.locator('input'), 700);
       const registration = page.getByRole('heading', { name: '登録方式' }).locator('xpath=..');
       ctx.mark('registration');
       await ctx.box('registration', registration);
-      await human.hover(registration.locator('label.check').first(), 2200);
+      await human.hover(registration.locator('label.check').first(), 1000);
       const grace = general.locator('label').filter({ hasText: '公開までの猶予' });
       ctx.mark('grace');
       await ctx.box('grace', grace, grace.locator('xpath=following-sibling::p[1]'));
       const input = grace.locator('input');
-      await human.hover(input, 1500);
+      await human.hover(input, 600);
       // Shows what zero means without saving it (the other scenes rely on the 10 minute grace).
       await human.type(input, '0', { clear: true });
       ctx.mark('zero');
