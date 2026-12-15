@@ -1,0 +1,99 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9VHH0ZP6SJ0DRATNKXD3RDW",
+  "session_id": "552f3d76-8b82-409d-9239-e839336ddbd7",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-15T00:27:05.46807Z",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "save_step_count": 2,
+  "files_touched": [
+    "README.md",
+    "apps/web/.dev.vars.example",
+    "apps/web/src/components/editor/blog-dashboard.tsx",
+    "apps/web/src/components/editor/review-panel.tsx",
+    "apps/web/src/components/site/site-admin.tsx",
+    "apps/web/src/pages/admin/site.tsx",
+    "apps/web/worker-configuration.d.ts",
+    "apps/web/wrangler.jsonc",
+    "docs/design.md",
+    "packages/core/src/agent/policy.ts",
+    "packages/core/src/services/agent-policy-service.ts",
+    "packages/core/src/services/post-service.ts",
+    "packages/core/src/services/settings-service.ts",
+    "packages/server/src/agent-services.test.ts",
+    "packages/server/src/api.test.ts",
+    "packages/server/src/routes/posts.ts",
+    "packages/server/src/schemas.ts",
+    "packages/server/src/services.test.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "53e64a762787",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 44,
+    "cache_creation_tokens": 18601,
+    "cache_read_tokens": 3032639,
+    "output_tokens": 11350,
+    "api_call_count": 22
+  },
+  "session_token_usage": {
+    "input_tokens": 254,
+    "cache_creation_tokens": 390734,
+    "cache_read_tokens": 16976338,
+    "output_tokens": 54890,
+    "api_call_count": 122
+  },
+  "redaction": {
+    "replacements": 15,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 15,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01R3cvqbLYagsJcFEEAN4Q9B",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "claude-in-chrome"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "36bb7858a762",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 109,
+        "end": 110,
+        "entry_ids": [
+          "8451f171-7afd-48e9-afb4-143ed7144417"
+        ],
+        "tool_use_id": "toolu_01R3cvqbLYagsJcFEEAN4Q9B"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01R3cvqbLYagsJcFEEAN4Q9B"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: claude-in-chrome",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 11
+  }
+}
