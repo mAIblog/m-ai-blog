@@ -1,0 +1,20 @@
+{
+  "tool_use_id": "repl_1b0c275e-5917-4900-acbe-222c9d44570b",
+  "agent_id": "aae2c1f72a3094cbd",
+  "subagent_type": "general-purpose",
+  "task_description": "Zenn import plugin",
+  "files": [
+    "README.md",
+    "apps/web/src/pages/@[handle]/[slug]/index.tsx",
+    "package.json"
+  ],
+  "token_usage": {
+    "input_tokens": 290,
+    "cache_creation_tokens": 593901,
+    "cache_read_tokens": 28740910,
+    "output_tokens": 197186,
+    "api_call_count": 483
+  },
+  "started_at": "2026-12-15T11:08:29.03788+09:00",
+  "completed_at": "2026-12-15T11:41:23.972538+09:00"
+}
