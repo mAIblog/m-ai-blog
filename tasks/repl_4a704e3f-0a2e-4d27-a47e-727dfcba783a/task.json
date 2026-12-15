@@ -1,0 +1,18 @@
+{
+  "tool_use_id": "repl_4a704e3f-0a2e-4d27-a47e-727dfcba783a",
+  "agent_id": "a6af6d7f2561cc50b",
+  "subagent_type": "general-purpose",
+  "task_description": "Semantic versioning for mAIblog",
+  "files": [
+    "packages/core/src/version.test.ts"
+  ],
+  "token_usage": {
+    "input_tokens": 48,
+    "cache_creation_tokens": 86337,
+    "cache_read_tokens": 1523185,
+    "output_tokens": 15311,
+    "api_call_count": 101
+  },
+  "started_at": "2026-12-15T13:43:22.658301+09:00",
+  "completed_at": "2026-12-15T13:46:27.589265+09:00"
+}
