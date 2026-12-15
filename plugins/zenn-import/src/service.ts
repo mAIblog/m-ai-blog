@@ -943,6 +943,10 @@ export class ZennImportService {
     return record?.canonical === 'zenn' ? record.originalUrl : null;
   }
 
+  externalCanonicalPostIds(): Promise<string[]> {
+    return this.store.externalCanonical();
+  }
+
   feedListedPostIds(query: { blogId: string | null; limit: number }): Promise<string[]> {
     return this.store.feedListed(query.blogId, Math.min(query.limit, 100));
   }

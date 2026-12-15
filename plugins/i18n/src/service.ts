@@ -9,6 +9,7 @@ import {
   type PostRecord,
   type Principal,
   type RevisionRecord,
+  type TranslationGroupMember,
   type TranslationVersion,
 } from '@m-ai-blog/core';
 import type { PluginContext } from '@m-ai-blog/plugin-sdk';
@@ -225,6 +226,16 @@ export class I18nService {
       if (isDomainError(error)) return undefined;
       throw error;
     }
+  }
+
+  /** Port for the sitemap: every member of every group with translations. */
+  async listGroups(): Promise<TranslationGroupMember[]> {
+    return (await this.store.groupsWithTranslations()).map((row) => ({
+      postId: row.postId,
+      locale: row.locale,
+      source: row.postId === row.translationGroupId,
+      groupId: row.translationGroupId,
+    }));
   }
 
   /** Port for public pages: every version of the post's group. */

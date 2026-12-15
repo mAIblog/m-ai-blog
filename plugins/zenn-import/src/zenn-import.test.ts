@@ -635,6 +635,35 @@ describe('zenn-import plugin', () => {
     );
   });
 
+  it('keeps delivered imports whose canonical copy is on Zenn out of the sitemap', async () => {
+    const job = await githubPreview();
+    await request(`${API}/jobs/${job.id}/run`, {
+      method: 'POST',
+      user: 'alice',
+      body: JSON.stringify({ items: [{ index: item(job, 'published-one').index }] }),
+    });
+    await drain();
+    const postId = item(
+      await json<JobView>(await request(`${API}/jobs/${job.id}`, { user: 'alice' })),
+      'published-one',
+    ).postId!;
+    await request(`${API}/jobs/${job.id}/approve`, {
+      method: 'POST',
+      user: 'alice',
+      body: JSON.stringify({ postIds: [postId], deliver: true }),
+    });
+    await publishQueued();
+    h.clock.advanceMinutes(60);
+    await h.services.posts.executeFederate({ postId });
+    expect((await h.services.context.repo.getPost(postId))?.federationState).toBe('delivered');
+    expect(await h.services.public.blogFeed('http://x', 'alice', 'rss')).toContain(
+      '/@alice/published-one',
+    );
+    const xml = await h.services.sitemap.sitemap('http://x');
+    expect(xml).not.toContain('published-one');
+    expect(xml).toContain('<loc>http://x/@alice</loc>');
+  });
+
   it('lists withheld imports in RSS when asked, and delivers them when chosen', async () => {
     const job = await githubPreview();
     await request(`${API}/jobs/${job.id}/run`, {

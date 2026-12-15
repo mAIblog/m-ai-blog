@@ -442,6 +442,14 @@ export class ImportStore {
     return rows.map((r) => r.post_id);
   }
 
+  /** Imported posts whose canonical copy is the original on Zenn. */
+  async externalCanonical(): Promise<string[]> {
+    const rows = await this.#db.all<{ post_id: string }>(
+      "SELECT post_id FROM zenn_import_posts WHERE canonical = 'zenn' AND original_url LIKE 'https://%'",
+    );
+    return rows.map((r) => r.post_id);
+  }
+
   async removeImportedPost(postId: string): Promise<void> {
     await this.#db.run('DELETE FROM zenn_import_posts WHERE post_id = ?', [postId]);
   }

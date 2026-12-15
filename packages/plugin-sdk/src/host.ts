@@ -247,6 +247,8 @@ export class PluginRuntime {
         services.context.translations = {
           versionsOf: async (postId) =>
             (await this.isEnabled(plugin.name)) ? port.versionsOf(postId) : [],
+          listGroups: async () =>
+            (await this.isEnabled(plugin.name)) ? ((await port.listGroups?.()) ?? []) : [],
         } satisfies TranslationPort;
       }
       if (ports?.postMeta && !services.context.postMeta) {
@@ -256,6 +258,10 @@ export class PluginRuntime {
             (await this.isEnabled(plugin.name)) ? port.canonicalUrlOf(postId) : null,
           feedListedPostIds: async (query) =>
             (await this.isEnabled(plugin.name)) ? port.feedListedPostIds(query) : [],
+          externalCanonicalPostIds: async () =>
+            (await this.isEnabled(plugin.name))
+              ? ((await port.externalCanonicalPostIds?.()) ?? [])
+              : [],
         } satisfies PostMetaPort;
       }
     }
