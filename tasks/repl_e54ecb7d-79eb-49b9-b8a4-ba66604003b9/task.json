@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_e54ecb7d-79eb-49b9-b8a4-ba66604003b9",
+  "agent_id": "a70c742f52432bab2",
+  "subagent_type": "general-purpose",
+  "task_description": "Implement OGP design B",
+  "token_usage": {
+    "input_tokens": 224,
+    "cache_creation_tokens": 439416,
+    "cache_read_tokens": 26395659,
+    "output_tokens": 118520,
+    "api_call_count": 487
+  },
+  "started_at": "2026-12-15T11:17:34.730754+09:00",
+  "completed_at": "2026-12-15T11:43:37.631627+09:00"
+}
