@@ -1,0 +1,93 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9WY0FEGHPNDTVB736FWGFYM",
+  "strategy": "manual-commit",
+  "branch": "feat/moderation",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "CHANGELOG.md",
+    "README.md",
+    "apps/web/src/components/editor/notifications-panel.tsx",
+    "apps/web/src/components/site/follow-api.ts",
+    "apps/web/src/components/site/moderation-admin.tsx",
+    "apps/web/src/components/site/moderation.tsx",
+    "apps/web/src/pages.gen.ts",
+    "apps/web/src/pages/@[handle]/[slug]/index.tsx",
+    "apps/web/src/pages/_layout.tsx",
+    "apps/web/src/pages/admin/moderation.tsx",
+    "apps/web/src/pages/admin/users.tsx",
+    "apps/web/src/pages/me.tsx",
+    "apps/web/src/styles/site.css",
+    "docs/design.md",
+    "packages/core/src/follow/follow-service.ts",
+    "packages/core/src/index.ts",
+    "packages/core/src/moderation/index.ts",
+    "packages/core/src/moderation/match.ts",
+    "packages/core/src/moderation/moderation-service.ts",
+    "packages/core/src/moderation/repository.ts",
+    "packages/core/src/notifications/repository.ts",
+    "packages/core/src/ports.ts",
+    "packages/core/src/repository.ts",
+    "packages/core/src/services/index.ts",
+    "packages/core/src/services/post-service.ts",
+    "packages/db/migrations/0015_moderation.sql",
+    "packages/db/migrations/meta/0015_snapshot.json",
+    "packages/db/migrations/meta/_journal.json",
+    "packages/db/src/moderation-repository.ts",
+    "packages/db/src/repository.ts",
+    "packages/db/src/schema/index.ts",
+    "packages/db/src/schema/moderation.ts",
+    "packages/plugin-sdk/src/host.ts",
+    "packages/server/src/app.ts",
+    "packages/server/src/follows.test.ts",
+    "packages/server/src/middleware/same-origin.ts",
+    "packages/server/src/moderation.test.ts",
+    "packages/server/src/routes/moderation.ts",
+    "plugins/activitypub/src/activitypub.test.ts",
+    "plugins/activitypub/src/federation.ts",
+    "plugins/activitypub/src/index.ts",
+    "plugins/activitypub/src/remote.ts",
+    "plugins/activitypub/src/routes.ts",
+    "plugins/activitypub/src/runtime.ts",
+    "plugins/activitypub/src/settings.ts",
+    "plugins/activitypub/src/store.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0,
+    "subagent_tokens": {
+      "input_tokens": 2,
+      "cache_creation_tokens": 616,
+      "cache_read_tokens": 112024,
+      "output_tokens": 698,
+      "api_call_count": 1
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 721,
+    "layers": {
+      "betterleaks": 6,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 34,
+      "credentialed_uri": 0,
+      "entropy": 702,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
