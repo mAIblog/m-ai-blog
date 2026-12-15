@@ -2,6 +2,7 @@ import type { ActorKind, Id } from '../domain.ts';
 import { DomainError, forbidden, notFound } from '../errors.ts';
 import type { FollowTarget } from '../hooks.ts';
 import { NotificationService } from '../notifications/notification-service.ts';
+import { matchesBlockRules, type BlockRule } from '../moderation/match.ts';
 import type { FederationPort, RemoteFollower } from '../ports.ts';
 import type { Principal } from '../principal.ts';
 import type { ActorRecord, BlogRecord } from '../repository.ts';
@@ -13,6 +14,8 @@ import type { FollowRecord, FollowStatus, LocalFollower, RemoteActorRecord } fro
 export const SOFTWARE_NAME = 'maiblog';
 
 export interface RemoteActorView {
+  /** Id of the stored remote actor (block / report it by this id). */
+  id: Id;
   uri: string;
   handle: string | null;
   host: string;
@@ -47,6 +50,9 @@ export interface TimelineItem {
   contentHtml: string | null;
   publishedAt: Date | null;
   author: { name: string; handle: string | null; host: string | null };
+  /** Remote items: the timeline row (report it by this id) and the actor that delivered it. */
+  inboxItemId: Id | null;
+  remoteActorId: Id | null;
 }
 
 export interface BlogFollowers {
@@ -101,6 +107,7 @@ export function parseFollowTarget(input: string, origin: string): ParsedFollowTa
 }
 
 export const toRemoteActorView = (actor: RemoteActorRecord): RemoteActorView => ({
+  id: actor.id,
   uri: actor.uri,
   handle: actor.handle,
   host: actor.host,
@@ -183,6 +190,11 @@ export class FollowService {
     const federation = this.#federation();
     const follower = await this.#requireOwnActor(principal.userId);
     const remote = await federation.resolveActor(query);
+    if (matchesBlockRules(remote.uri, await this.#blockRules(principal.userId))) {
+      throw new DomainError('forbidden', 'unblock this account or server before following it', {
+        reason: 'blocked',
+      });
+    }
     const target = { remoteActorId: remote.id };
     const existing = await repo.findFollow(principal.userId, target);
     if (existing) return existing;
@@ -297,17 +309,26 @@ export class FollowService {
     const limit = Math.min(Math.max(options.limit ?? 30, 1), 100);
     const follows = await repo.listFollowsByUser(principal.userId);
     const blogIds = follows.flatMap((f) => (f.localBlogId ? [f.localBlogId] : []));
-    const [entries, inbox] = await Promise.all([
+    const rules = await this.#blockRules(principal.userId);
+    // Items of blocked accounts / servers are left out; read a little more to make up for them.
+    const [entries, received] = await Promise.all([
       repo.listPublishedEntriesForBlogs(blogIds, limit),
-      repo.listInboxItems(principal.userId, limit),
+      repo.listInboxItems(principal.userId, rules.length > 0 ? Math.min(limit * 2, 200) : limit),
     ]);
     const remotes = new Map(
       (
         await repo.getRemoteActors([
-          ...new Set(inbox.flatMap((i) => (i.remoteActorId ? [i.remoteActorId] : []))),
+          ...new Set(received.flatMap((i) => (i.remoteActorId ? [i.remoteActorId] : []))),
         ])
       ).map((r) => [r.id, r]),
     );
+    const inbox = received.filter((item) => {
+      if (rules.length === 0) return true;
+      const deliverer = item.remoteActorId ? remotes.get(item.remoteActorId) : undefined;
+      return ![item.authorUri, deliverer?.uri, item.objectUri].some(
+        (uri) => uri && matchesBlockRules(uri, rules),
+      );
+    });
     const items: Array<TimelineItem & { sortKey: number }> = [];
     for (const entry of entries) {
       const publishedAt = entry.post.publishedAt ?? entry.revision.publishedAt;
@@ -326,6 +347,8 @@ export class FollowService {
         contentHtml: null,
         publishedAt,
         author: { name: entry.actor.displayName, handle: entry.actor.handle, host: null },
+        inboxItemId: null,
+        remoteActorId: null,
         sortKey: (publishedAt ?? entry.post.createdAt).getTime(),
       });
     }
@@ -345,6 +368,8 @@ export class FollowService {
           handle: remote?.handle ?? null,
           host: remote?.host ?? null,
         },
+        inboxItemId: item.id,
+        remoteActorId: item.remoteActorId,
         sortKey: (item.publishedAt ?? item.receivedAt).getTime(),
       });
     }
@@ -399,6 +424,19 @@ export class FollowService {
       followId: follow?.id ?? null,
       followerCount: localCount + remoteCount,
     };
+  }
+
+  /** The user's own blocks and the servers the instance suspended (design §7.6). */
+  async #blockRules(userId: Id): Promise<BlockRule[]> {
+    const { repo } = this.#ctx;
+    const [own, instance] = await Promise.all([
+      repo.listUserBlocks(userId),
+      repo.listDomainBlocks(),
+    ]);
+    return [
+      ...own.map((b) => ({ kind: b.kind, value: b.value })),
+      ...instance.map((b) => ({ kind: 'domain' as const, value: b.domain })),
+    ];
   }
 
   async #requireOwnActor(userId: Id): Promise<ActorRecord> {

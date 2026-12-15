@@ -6,6 +6,7 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { buildActor, buildArticle, isFederated } from './objects.ts';
 import { registerSyndicationRoutes } from './routes-syndication.ts';
+import { blockedRequest, matchesBlockList } from './remote.ts';
 import { getApRuntime } from './runtime.ts';
 import { PLUGIN_NAME, type ApSettings } from './settings.ts';
 
@@ -44,6 +45,16 @@ export async function createRoutes(plugin: PluginContext<ApSettings>) {
   const { services } = plugin;
   const repo = services.context.repo;
   const app = new Hono<Env>();
+
+  // Suspended servers are turned away before Fedify sees the request (design §7.6): no key of
+  // theirs is fetched to verify a signature, and nothing of theirs is queued. 403 tells
+  // well-behaved servers not to retry.
+  app.use('*', async (c, next) => {
+    if (await blockedRequest(runtime.data, c.req.raw)) {
+      return c.json({ error: 'forbidden', message: 'this server is blocked' }, 403);
+    }
+    await next();
+  });
 
   app.onError((error, c) => {
     if (isDomainError(error)) {
@@ -103,7 +114,17 @@ export async function createRoutes(plugin: PluginContext<ApSettings>) {
       });
     }
     await runtime.store.setBlogSettings(blog.actorId, parsed.data);
-    return c.json(await runtime.store.getBlogSettings(blog.actorId));
+    // Blocking also removes existing followers that match (they are told with a Reject).
+    const blocked = parsed.data.blocked;
+    const removedFollowers =
+      blocked.length > 0
+        ? await runtime.removeFollowersMatching(
+            blog.actorId,
+            (uri) => matchesBlockList(uri, blocked),
+            { notify: true },
+          )
+        : 0;
+    return c.json({ ...(await runtime.store.getBlogSettings(blog.actorId)), removedFollowers });
   });
 
   app.post(`${API}/followers/:id/approve`, async (c) => {

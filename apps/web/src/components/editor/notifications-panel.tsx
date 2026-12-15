@@ -89,6 +89,16 @@ function describe(n: NotificationJson): { text: string; href: string | null } {
         }`,
         href: n.subjectId ? `/dashboard/posts/${n.subjectId}/syndication` : null,
       };
+    case 'report_created':
+      return {
+        text: `${str(d.title) ? `「${str(d.title)}」` : 'コンテンツ'}が通報されました`,
+        href: '/admin/moderation',
+      };
+    case 'post_unpublished_by_admin':
+      return {
+        text: `「${str(d.title)}」は通報を受けてインスタンスの管理者が非公開にしました`,
+        href: n.subjectId ? `/dashboard/posts/${n.subjectId}` : null,
+      };
     case 'edit_grant_received':
       return {
         text: `${str(d.grantorName)} (${str(d.grantorHandle)}) から「${str(d.title)}」の編集を任されました`,

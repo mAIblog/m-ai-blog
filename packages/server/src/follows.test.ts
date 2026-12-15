@@ -90,6 +90,10 @@ function fakeFederation(): FederationPort & { sent: string[] } {
     async countReactions() {
       return { likes: 0, announces: 0 };
     },
+    async removeBlockedFollowers({ localActorId, rule }) {
+      sent.push(`remove-followers:${localActorId ?? '*'}:${rule.kind}:${rule.value}`);
+      return 0;
+    },
   };
 }
 

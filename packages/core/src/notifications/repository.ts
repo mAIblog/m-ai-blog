@@ -8,7 +8,11 @@ export type CoreNotificationKind =
   | 'registration_approved'
   | 'review_requested'
   | 'post_published'
-  | 'post_delivered_by_agent';
+  | 'post_delivered_by_agent'
+  /** Instance admins: someone reported content (design §7.6). */
+  | 'report_created'
+  /** Blog approvers: an instance admin unpublished a post after a report. */
+  | 'post_unpublished_by_admin';
 
 // oxlint-disable-next-line typescript/ban-types
 export type NotificationKind = CoreNotificationKind | (string & {});

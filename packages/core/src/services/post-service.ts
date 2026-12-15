@@ -22,6 +22,7 @@ import {
   getBlogAccess,
   loadBlog,
   requireBlogCapability,
+  requireInstanceAdmin,
   requireSessionPrincipal,
   requireVerifiedEmail,
 } from './permissions.ts';
@@ -1332,9 +1333,50 @@ export class PostService {
   }
 
   async unpublish(principal: Principal, postId: Id): Promise<PostRecord> {
-    const { repo, clock, hooks } = this.#ctx;
     const { post, blog } = await this.#loadPost(postId);
-    await requireBlogCapability(repo, blog, principal, 'approve');
+    await requireBlogCapability(this.#ctx.repo, blog, principal, 'approve');
+    return this.#unpublish(principal, post, blog, 'post.unpublish');
+  }
+
+  /**
+   * An instance admin takes a reported post off the site (design §7.6). Same effect as the
+   * blog's own unpublish (back to a draft, Delete only when it was delivered); the blog's
+   * approvers are told.
+   */
+  async unpublishAsAdmin(
+    principal: Principal,
+    postId: Id,
+    meta: { reportId?: Id } = {},
+  ): Promise<PostRecord> {
+    requireSessionPrincipal(principal, 'unpublishing posts as an admin');
+    await requireInstanceAdmin(this.#ctx.repo, principal);
+    const { post, blog } = await this.#loadPost(postId);
+    const title = post.publishedRevisionId
+      ? ((await this.#ctx.repo.getRevision(post.publishedRevisionId))?.title ?? null)
+      : null;
+    const updated = await this.#unpublish(principal, post, blog, 'admin.unpublish_post', meta);
+    await this.#notifySafely(async () => {
+      await this.#notifications.notify({
+        userIds: await approversOf(this.#ctx.repo, blog),
+        kind: 'post_unpublished_by_admin',
+        actorUserId: principal.userId,
+        blogId: blog.id,
+        subjectType: 'post',
+        subjectId: post.id,
+        data: { title },
+      });
+    });
+    return updated;
+  }
+
+  async #unpublish(
+    principal: Principal,
+    post: PostRecord,
+    blog: BlogRecord,
+    action: 'post.unpublish' | 'admin.unpublish_post',
+    meta: Record<string, unknown> = {},
+  ): Promise<PostRecord> {
+    const { repo, clock, hooks } = this.#ctx;
     if (!post.publishedRevisionId) throw new DomainError('invalid_state', 'post is not published');
     // Before delivery nobody else has a copy: nothing to retract (no Delete).
     const delivered = post.federationState === 'delivered';
@@ -1350,11 +1392,11 @@ export class PostService {
     await repo.invalidateApprovals(post.id, clock.now());
     await audit(this.#ctx, principal, {
       blogId: blog.id,
-      action: 'post.unpublish',
+      action,
       targetType: 'post',
       targetId: post.id,
       revisionId: post.publishedRevisionId,
-      metadata: { delivered },
+      metadata: { ...meta, delivered },
     });
     await hooks.emit('post:afterDelete', { post: updated, reason: 'unpublished', delivered });
     return updated;

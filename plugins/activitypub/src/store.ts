@@ -461,6 +461,20 @@ export class ApStore {
     return rows.map(toFollowerWithActor);
   }
 
+  /**
+   * Followers of every local actor whose server's host contains `fragment` (candidates for a
+   * server block; the caller applies the exact rule).
+   */
+  async listFollowersOnHost(fragment: string): Promise<FollowerWithActor[]> {
+    if (!fragment) return [];
+    const like = `%${fragment.toLowerCase().replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+    const rows = await this.#db.all<RawFollowerWithActor>(
+      `${FOLLOWER_JOIN} WHERE lower(r.host) LIKE ? ESCAPE '\\' ORDER BY f.created_at DESC LIMIT 10000`,
+      [like],
+    );
+    return rows.map(toFollowerWithActor);
+  }
+
   async countFollowers(actorId: string): Promise<number> {
     const row = await this.#db.first<{ n: number }>(
       "SELECT count(*) AS n FROM ap_followers WHERE actor_id = ? AND status = 'accepted'",

@@ -65,6 +65,7 @@ plugins/
 - `follows`(`follower_user_id` → `local_blog_id` | `remote_actor_id`)、`remote_actors`、`inbox_items`(マイページのタイムライン)
 - `audit_log`(actor、操作、リビジョンのハッシュ)
 - `agent_policies`(ブログごとの自動公開ポリシー)
+- `user_blocks` / `domain_blocks` / `reports`(ブロックと通報。§7.6)
 
 ## 4. 投稿の状態遷移
 
@@ -304,6 +305,41 @@ AI エージェントによる大量投稿を防ぐため、MCP 経由の操作�
 - **canonical**: 同じく `PostMetaPort.canonicalUrlOf` (https のみ採用)。公開ページの `<link rel="canonical">` を元記事の URL にし、本文の上に元の掲載先を表示する。`PublicPost` に `canonicalUrl` / `emoji` / `articleType` を追加。
 - **MCP**: `import_zenn` (requiredScope `drafts:write`、ハンドラで `assets:write` も要求)。preview / status / run のみで、承認・配信の操作はない。ユーザー名方式は `confirm_own_articles: true` が必須。
 - **監査ログ**: `zenn_import.preview` (ユーザー名方式では `confirmedOwnArticles`)、`zenn_import.run`、`zenn_import.done`、`zenn_import.approve`、配信を止めたとき `post.withhold_delivery` (reason: zenn_import)。
+
+## 7.6 モデレーション (2026-12-15 追加)
+
+ブロックと通報、管理者によるサーバーのブロック。コアに 3 つの表 (migration `0015_moderation`) を置き、ActivityPub プラグインが連合の入口と出口で強制する。
+
+**表**
+- `user_blocks(user_id, kind, value)`: `kind` = `domain` (正規化したホスト名。サブドメインも含む) / `actor` (正規化した Actor URI)。`(user_id, kind, value)` で一意。
+- `domain_blocks(domain, severity, reason)`: インスタンス管理者のブロック。`severity` は今は `suspend` だけ (受信も送信もしない)。`reason` は管理者だけが見るメモ。
+- `reports`: `target_type` (`post` / `remote_actor` / `remote_object`) と `target_key` (記事 ID / Actor URI / オブジェクト URI。同じものへの通報はこれで束ねる)、通報者、理由 (`spam` / `abuse` / `illegal` / `sensitive` / `impersonation` / `other`)、自由記述 (1000 字まで、`other` では必須)、対象のスナップショット (タイトル、URL、ハンドル)、状態 (`open` / `resolved` / `dismissed`) と対応内容。
+
+**照合** (`packages/core/src/moderation/match.ts`): ホスト名は URL パーサーの正規化 (小文字、punycode、末尾のドット、ポート) をかけてから比べるので、表記の揺れでブロックをすり抜けられない。ドメインはサブドメインも一致、Actor はホスト + パス + クエリで一致 (スキームとポートは区別しない)。IP アドレスと 1 ラベルのホスト名はドメインとして受け付けない。
+
+**ユーザーのブロック** (`ModerationService.block`、Web セッションのみ)
+- 入力はリモートアクター ID (UI のボタン)、`@user@host` / アカウントの URL (連合があれば `resolveActor` で Actor URI に直す)、ホスト名。このインスタンスのホストは拒否 (`local_target`)。1 人 1000 件まで。
+- 設定した時点で: 一致するリモートのフォローをやめ (`Undo{Follow}` を送る)、タイムラインの該当行を消し、`FederationPort.removeBlockedFollowers` で自分の個人ブログの一致するフォロワーを外す (`Reject{Follow}` を送る)。
+- 以降: `Follow` の受信で本人の個人ブログへのフォローを `Reject`、`FollowService.followRemote` は `blocked` で拒否、タイムラインは読み出し時にも `user_blocks` と `domain_blocks` で除外 (作者 URI、届けたアクター、オブジェクト URI のどれかが一致したら出さない)。フォロワーコレクションのディスパッチャーも除外するので、`followers` 宛ての配信にも乗らない。
+- Org のブログは従来のブログごとのブロックリスト (`ap_blog_settings.blocked`)。保存時に一致する今のフォロワーも `Reject` して外すようにした。
+
+**通報** (`ModerationService.report`、Web セッションのみ。エージェントは不可)
+- 対象: 公開中の記事 (下書き・削除済みは `not_found`、自分の記事は `own_content`)、リモートのアクター、自分のタイムラインの行 (他人の行の ID は `not_found`。IDOR 対策)。
+- 連打対策: 1 文の `INSERT ... SELECT ... WHERE` で「通報者の直近 1 時間が 5 件未満、24 時間が 20 件未満」と「同じ対象への未対応の通報が無い」を確かめて入れる。部分一意索引 `reports_open_unique (reporter, target_type, target_key) WHERE status = 'open'` でも二重登録を防ぐ。同じ対象の再通報は既存の通報を返す (`created: false`)。上限超過は `rate_limited` (`report_limit`、429)。
+- 管理者全員に通知 `report_created`。監査ログ `report.create`。
+
+**管理者の対応** (`/admin/moderation`、`/api/admin/moderation/*`)
+- `resolve` / `dismiss` / `unpublish_post` (`PostService.unpublishAsAdmin`: ブログの非公開化と同じ処理で、配信済みなら `Delete` を送る。ブログの承認者に通知 `post_unpublished_by_admin`、監査 `admin.unpublish_post`) / `suspend_user` (`AdminService.updateUser`。自分と最後の管理者は停止できない) / `block_domain`。
+- 対応すると同じ対象への未対応の通報をまとめて閉じる。監査ログ `admin.resolve_report`。
+
+**サーバーのブロック (suspend)**
+- `ModerationService.blockDomain`: 正規化して登録 (自インスタンスとその親ドメインは `own_domain`)。そのサーバーのアクターへのローカルのフォローとタイムラインの行を消し、`removeBlockedFollowers({ localActorId: null })` で全ブログのフォロワーを外す。suspend なので `Undo` も `Reject` も送らない。監査 `admin.block_domain`。
+- プラグインの設定「ブロックするホスト」(`blockedHosts`) も同じ suspend として扱う (以前は `Follow` に `Reject` を返していたが、何も返さないように変えた)。
+- **受信**: プラグインのルートの先頭のミドルウェアで、署名ヘッダー (`Signature` の `keyId`、RFC 9421 の `Signature-Input` の `keyid`) と本文の `actor` がブロック済みのサーバーなら、Fedify に渡す前に 403 を返す。Fedify の署名検証は相手の鍵を取りに行くので、その前に断れば、ブロック済みのサーバーへの通信もキューへの投入も起きない (4xx は相手のサーバーが再送しない)。検証を通ったあとの inbox リスナーでも各アクティビティのアクターを確かめる (署名の主張と本当の送り手がずれた場合の二重の守り)。
+- **送信**: プラグインの `ApRuntime.context()` が返すコンテキストの `sendActivity` を包み、宛先からブロック済みのサーバーを除く (フックやジョブからの配信、委任、掲載はすべてここを通る)。`followers` 宛てはフォロワーのディスパッチャーで除く。`resolveActor` はブロック済みのホストに WebFinger もしない (`instance_blocked`)。
+- 解除してもフォロー関係は戻らない (相手から改めてフォローしてもらう)。
+
+**CSRF**: 新しい書き込み API (`/api/moderation/*`、`/api/admin/moderation/*`) は Web セッション (SameSite=Lax の cookie) に加えて `requireSameOrigin` で `Sec-Fetch-Site: cross-site` と別オリジンの `Origin` を 403 にする。
 
 ## 8. ロードマップ
 

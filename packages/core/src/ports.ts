@@ -1,5 +1,6 @@
 // Database access goes through Drizzle (packages/db); only non-DB infrastructure is abstracted here.
 import type { RemoteActorRecord } from './follow/repository.ts';
+import type { BlockRule } from './moderation/match.ts';
 import type { ActorRecord } from './repository.ts';
 
 export interface BlobObject {
@@ -118,6 +119,12 @@ export interface FederationPort {
   getSyndicatedArticle(orgActorId: string, id: string): Promise<SyndicatedArticle | null>;
   /** Likes and boosts a published local post received from remote actors. */
   countReactions(postId: string): Promise<{ likes: number; announces: number }>;
+  /**
+   * Moderation (design §7.6): removes the followers that fall under a new block, of one local
+   * actor (a user's own block) or of every local actor (`null`: a server the instance
+   * suspended). Returns how many were removed.
+   */
+  removeBlockedFollowers(input: { localActorId: string | null; rule: BlockRule }): Promise<number>;
 }
 
 /** One language version of a post (design §6 i18n plugin). */

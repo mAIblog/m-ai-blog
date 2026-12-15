@@ -1,6 +1,7 @@
 import type { RemoteActorView } from '@m-ai-blog/core';
 import { sanitizeHtml } from '@m-ai-blog/markdown';
 import { requestRedirect } from 'waku/router/server';
+import { BlockButton, BlockList, ReportButton } from '../components/site/moderation.tsx';
 import { ActionButton, BlogFederationSettings, FollowForm } from '../components/site/my-page.tsx';
 import { formatDate } from '../lib/format.ts';
 import { getServices, getViewer, requestUrl } from '../lib/site-server.ts';
@@ -34,12 +35,13 @@ export default async function MyPage() {
     requestRedirect('/login?next=%2Fme');
     return null;
   }
-  const { follows } = getServices();
+  const { follows, context } = getServices();
   const host = requestUrl().host;
-  const [following, timeline, blogs] = await Promise.all([
+  const [following, timeline, blogs, ownActor] = await Promise.all([
     follows.listFollowing(viewer.principal),
     follows.timeline(viewer.principal, { limit: 40 }),
     follows.listFollowers(viewer.principal),
+    context.repo.findActorByUserId(viewer.userId),
   ]);
   const federation = follows.federationEnabled;
 
@@ -103,6 +105,25 @@ export default async function MyPage() {
                         <summary>本文を表示</summary>
                         <div className="md-body" dangerouslySetInnerHTML={{ __html: html }} />
                       </details>
+                    )}
+                    {item.inboxItemId && (
+                      <p className="timeline-actions actions small">
+                        <ReportButton
+                          target={{ type: 'remote_object', inboxItemId: item.inboxItemId }}
+                          subject="この投稿"
+                          signedIn
+                        />
+                        {item.remoteActorId && (
+                          <BlockButton
+                            remoteActorId={item.remoteActorId}
+                            name={
+                              item.author.handle
+                                ? `@${item.author.handle}@${item.author.host ?? ''}`
+                                : item.author.name
+                            }
+                          />
+                        )}
+                      </p>
                     )}
                   </li>
                 );
@@ -180,6 +201,17 @@ export default async function MyPage() {
                           <RemoteActor actor={f.actor} />
                           {f.status === 'pending' && <span className="badge">承認待ち</span>}
                         </span>
+                        <span className="actions">
+                          <ReportButton
+                            target={{ type: 'remote_actor', remoteActorId: f.actor.id }}
+                            subject="このアカウント"
+                            signedIn
+                          />
+                          {/* Your own blocks cover your own blog; org blogs use their block list. */}
+                          {blog.handle === ownActor?.handle && (
+                            <BlockButton remoteActorId={f.actor.id} name={remoteHandle(f.actor)} />
+                          )}
+                        </span>
                         {canManage && (
                           <span className="actions">
                             {f.status === 'pending' && (
@@ -206,6 +238,13 @@ export default async function MyPage() {
               </div>
             ))}
           </section>
+
+          {federation && (
+            <section className="admin-panel">
+              <h2 className="admin-panel-title">ブロック</h2>
+              <BlockList />
+            </section>
+          )}
         </div>
       </div>
     </section>

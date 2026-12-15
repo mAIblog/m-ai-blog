@@ -1179,6 +1179,56 @@
   margin-top: 0.75rem;
 }
 
+/* Moderation (design §7.6): report forms and block lists. */
+.timeline-actions {
+  margin: 0.5rem 0 0;
+}
+
+.report {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.button-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mb-color-text-muted);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.report-link {
+  color: var(--mb-color-text-muted);
+}
+
+.report-form {
+  min-width: min(22rem, 100%);
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--mb-color-border);
+  border-radius: 8px;
+}
+
+.post-report {
+  margin-top: 2rem;
+  text-align: right;
+}
+
+.post-report .report {
+  align-items: flex-end;
+}
+
+.post-report .report-form {
+  text-align: left;
+}
+
+.report-snapshot {
+  overflow-wrap: anywhere;
+}
+
 .plugin-panel {
   display: grid;
   gap: 0.75rem;

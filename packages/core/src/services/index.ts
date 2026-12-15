@@ -23,6 +23,7 @@ import { SuggestionService } from './suggestion-service.ts';
 import { AdminService, RegistrationService } from '../admin/admin-service.ts';
 import { DelegationService } from '../delegation/delegation-service.ts';
 import { FollowService } from '../follow/follow-service.ts';
+import { ModerationService } from '../moderation/moderation-service.ts';
 import { NotificationService } from '../notifications/notification-service.ts';
 import { OrgService } from '../orgs/org-service.ts';
 import { SiteService } from '../site/site-service.ts';
@@ -63,6 +64,8 @@ export interface Services {
   admin: AdminService;
   orgs: OrgService;
   delegation: DelegationService;
+  /** Blocks, reports and suspended servers (design §7.6). */
+  moderation: ModerationService;
 }
 
 export function createServices(deps: ServiceDeps): Services {
@@ -81,6 +84,7 @@ export function createServices(deps: ServiceDeps): Services {
   };
   const posts = new PostService(context);
   const suggestions = new SuggestionService(context, posts);
+  const admin = new AdminService(context);
   return {
     context,
     blogs: new BlogService(context),
@@ -99,9 +103,10 @@ export function createServices(deps: ServiceDeps): Services {
     notifications: new NotificationService(context),
     follows: new FollowService(context),
     registration: new RegistrationService(context),
-    admin: new AdminService(context),
+    admin,
     orgs: new OrgService(context),
     delegation: new DelegationService(context, posts, suggestions),
+    moderation: new ModerationService(context, posts, admin),
   };
 }
 

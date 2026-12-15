@@ -17,6 +17,7 @@ import type { NotificationRepository } from './notifications/repository.ts';
 import type { SiteRepository } from './site/repository.ts';
 import type { FollowRepository } from './follow/repository.ts';
 import type { EditGrantRepository } from './delegation/repository.ts';
+import type { ModerationRepository } from './moderation/repository.ts';
 
 // Persistence port for the service layer. packages/db implements it with Drizzle.
 
@@ -281,7 +282,8 @@ export interface Repository
     NotificationRepository,
     MembershipRepository,
     FollowRepository,
-    EditGrantRepository {
+    EditGrantRepository,
+    ModerationRepository {
   getInstanceSettings(): Promise<InstanceSettingsRecord>;
   updateInstanceSettings(patch: Partial<InstanceSettingsRecord>): Promise<InstanceSettingsRecord>;
 
