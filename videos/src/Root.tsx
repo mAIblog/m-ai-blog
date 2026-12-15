@@ -34,7 +34,9 @@ const metadataFor =
   async ({ props, abortSignal }) => {
     const index = await loadIndex(abortSignal);
     const { entries, durationInFrames } = buildTimeline(narration, props.storyboard, index, FPS);
-    return { durationInFrames, props: { ...props, entries } };
+    // --props '{"bgm":false}' renders without music (used for the narration sync check).
+    const bgm = props.bgm === false ? null : (index.bgm?.[props.storyboard.video] ?? null);
+    return { durationInFrames, props: { ...props, entries, bgm } };
   };
 
 export function RemotionRoot() {

@@ -14,6 +14,8 @@ import { ScreenRecording } from './components/ScreenRecording.tsx';
 import { Subtitle } from './components/Subtitle.tsx';
 import { Terminal } from './components/Terminal.tsx';
 import { TitleCard } from './components/TitleCard.tsx';
+import { useMemo } from 'react';
+import { bgmGains } from './lib/bgm.ts';
 import { LEAD_SEC } from './lib/timeline.ts';
 import type { Storyboard, TimelineEntry } from './lib/types.ts';
 import { PAPER } from './theme.ts';
@@ -21,6 +23,22 @@ import { PAPER } from './theme.ts';
 export interface VideoProps extends Record<string, unknown> {
   storyboard: Storyboard;
   entries: TimelineEntry[];
+  /** public/ path of the background music, when audio/bgm/<video>.wav exists. */
+  bgm?: string | false | null;
+}
+
+function Bgm({ src, entries }: { src: string; entries: TimelineEntry[] }) {
+  const { fps, durationInFrames } = useVideoConfig();
+  const gains = useMemo(
+    () => bgmGains(entries, fps, durationInFrames),
+    [entries, fps, durationInFrames],
+  );
+  return (
+    <Html5Audio
+      src={staticFile(src)}
+      volume={(f) => gains[Math.min(gains.length - 1, Math.max(0, f))] ?? 0}
+    />
+  );
 }
 
 function SegmentBody({ entry, storyboard }: { entry: TimelineEntry; storyboard: Storyboard }) {
@@ -29,7 +47,7 @@ function SegmentBody({ entry, storyboard }: { entry: TimelineEntry; storyboard: 
     case 'title':
       return <TitleCard title={storyboard.title} subtitle={storyboard.subtitle} />;
     case 'chapter':
-      return <ChapterTitle number={entry.chapterNumber} title={s.chapter ?? entry.text} />;
+      return <ChapterTitle number={entry.chapterNumber} title={s.chapter ?? entry.caption} />;
     case 'ending':
       return <Ending tagline={storyboard.ending?.tagline} note={storyboard.ending?.note} />;
     case 'terminal':
@@ -73,7 +91,7 @@ function Segment({ entry, storyboard }: { entry: TimelineEntry; storyboard: Stor
       </AbsoluteFill>
       {showSubtitle && (
         <Subtitle
-          text={entry.text}
+          text={entry.caption}
           durationInFrames={entry.durationInFrames}
           speechInFrames={Math.round(entry.speechSec * fps)}
           color={dark ? PAPER : undefined}
@@ -88,9 +106,10 @@ function Segment({ entry, storyboard }: { entry: TimelineEntry; storyboard: Stor
   );
 }
 
-export function VideoComposition({ storyboard, entries }: VideoProps) {
+export function VideoComposition({ storyboard, entries, bgm }: VideoProps) {
   return (
     <AbsoluteFill style={{ backgroundColor: PAPER }}>
+      {bgm ? <Bgm src={bgm} entries={entries} /> : null}
       {entries.map((entry) => (
         <Sequence
           key={entry.id}

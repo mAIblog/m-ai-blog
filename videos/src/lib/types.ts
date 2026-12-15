@@ -85,7 +85,8 @@ export interface Storyboard {
 
 export interface Narration {
   title: string;
-  segments: Array<{ id: string; text: string; file?: string }>;
+  /** text is what is read aloud; caption, when set, is what the subtitle shows instead. */
+  segments: Array<{ id: string; text: string; caption?: string; file?: string }>;
 }
 
 /** Written by scripts/prepare-assets.ts to public/media/index.json. Paths are relative to public/. */
@@ -99,11 +100,15 @@ export interface AssetIndex {
   marks?: Record<string, Record<string, number>>;
   /** Element boxes (name -> rectangle) captured by the recorder, by source. */
   boxes?: Record<string, Record<string, Box>>;
+  /** Background music by video (made by scripts/make-bgm.ts). */
+  bgm?: Partial<Record<string, string>>;
 }
 
 export interface TimelineEntry {
   id: string;
   text: string;
+  /** Subtitle text: the narration's caption, or its text. */
+  caption: string;
   scene: string;
   type: SegmentType;
   from: number;

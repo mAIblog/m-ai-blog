@@ -35,8 +35,11 @@ pnpm render:usage    # out/usage.mp4
 pnpm render:setup    # out/setup.mp4
 pnpm stills          # 各コンポジションの代表フレームを out/stills/ に PNG で出す (--all で全 segment)
 pnpm record          # 画面収録 (下記)
+pnpm bgm             # audio/bgm/<video>.wav を合成 (オリジナル BGM、約 -16 LUFS)
 pnpm check           # oxfmt --check + oxlint + tsc + node --test (pnpm fmt で整形)
 ```
+
+`render:*` はレンダリング後に `scripts/loudnorm.ts` で音声を約 -16 LUFS (true peak -1.5 dBTP) に揃えます。BGM (`audio/bgm/<video>.wav`、`pnpm bgm` で生成) はナレーション中は約 -20 dB、無音部分では約 -9 dB で流れ、頭と終わりでフェードします (`src/lib/bgm.ts`)。`--props '{"bgm":false}'` で BGM なしのレンダリングもできます。ナレーションの各区間に `caption` があれば、字幕は `text` (読み上げ) の代わりにそれを表示します。
 
 `render:*` と `stills` は先に `pnpm assets` (`scripts/prepare-assets.ts`) を実行し、`public/media/index.json` を作り直します。
 短い区間だけ確かめるとき: `pnpm assets && pnpm exec remotion render src/index.ts Usage out/check.mp4 --frames=0-299`。

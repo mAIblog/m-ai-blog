@@ -109,6 +109,7 @@ function main(): void {
     recordingDurations: {},
     marks: {},
     boxes: {},
+    bgm: {},
   };
   const report: string[] = [];
 
@@ -148,6 +149,16 @@ function main(): void {
       `${video}: audio ${Object.keys(index.audio[video] ?? {}).length}, durations ${Object.keys(index.durations[video] ?? {}).length}, recordings ${Object.keys(index.recordings).filter((k) => k.startsWith(`${video}/`)).length}`,
     );
   }
+
+  const bgmDir = join(root, 'audio', 'bgm');
+  for (const f of listFiles(bgmDir, AUDIO_EXT)) {
+    const video = f.replace(/\.[^.]+$/, '');
+    if (!(VIDEO_IDS as readonly string[]).includes(video)) continue;
+    const rel = `media/bgm/${f}`;
+    place(join(bgmDir, f), join(root, 'public', rel));
+    index.bgm![video] = rel;
+  }
+  report.push(`bgm: ${Object.keys(index.bgm!).join(', ') || 'none (node scripts/make-bgm.ts)'}`);
 
   writeFileSync(join(media, 'index.json'), JSON.stringify(index, null, 2));
   console.log(`wrote ${relative(root, join(media, 'index.json'))}`);

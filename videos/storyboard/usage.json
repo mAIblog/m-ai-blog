@@ -146,7 +146,7 @@
           "fromSec": 1,
           "toSec": 5,
           "box": "approve",
-          "label": "この版を承認"
+          "label": "このリビジョンを承認"
         }
       ]
     },
@@ -284,7 +284,7 @@
       "highlights": [
         {
           "fromSec": 2.5,
-          "toSec": 6.5,
+          "toSec": 7.2,
           "box": "revoke",
           "label": "いつでも解除"
         }

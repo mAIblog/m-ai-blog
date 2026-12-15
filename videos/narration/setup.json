@@ -10,7 +10,8 @@
     {
       "id": "setup-02",
       "file": "setup-02.wav",
-      "text": "必要なものは、Cloudflareのアカウント、Node.jsの二十四以降、pnpm、そしてGitです。"
+      "text": "必要なものは、Cloudflareのアカウント、Node.jsの二十四以降、pnpm、そしてGitです。",
+      "caption": "必要なものは、Cloudflareのアカウント、Node.js 24以降、pnpm、そしてGitです。"
     },
     {
       "id": "setup-03",

@@ -6,9 +6,9 @@
     "studio": "pnpm assets && remotion studio src/index.ts",
     "record": "node record/record.ts",
     "record:seed": "node record/record.ts --seed-only",
-    "render:intro": "pnpm assets && remotion render src/index.ts Intro out/intro.mp4",
-    "render:usage": "pnpm assets && remotion render src/index.ts Usage out/usage.mp4",
-    "render:setup": "pnpm assets && remotion render src/index.ts Setup out/setup.mp4",
+    "render:intro": "pnpm assets && remotion render src/index.ts Intro out/intro.mp4 && node scripts/loudnorm.ts out/intro.mp4",
+    "render:usage": "pnpm assets && remotion render src/index.ts Usage out/usage.mp4 && node scripts/loudnorm.ts out/usage.mp4",
+    "render:setup": "pnpm assets && remotion render src/index.ts Setup out/setup.mp4 && node scripts/loudnorm.ts out/setup.mp4",
     "stills": "pnpm assets && node scripts/stills.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test test/*.test.ts",
@@ -16,7 +16,8 @@
     "lint": "oxlint --react-plugin src record scripts test",
     "fmt": "oxfmt src record scripts test remotion.config.ts",
     "fmt:check": "oxfmt --check src record scripts test remotion.config.ts",
-    "check": "pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm test"
+    "check": "pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm test",
+    "bgm": "node scripts/make-bgm.ts"
   },
   "dependencies": {
     "@remotion/cli": "4.0.550",

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { readManifest, wavDurationSec } from '../scripts/prepare-assets.ts';
+import { BGM_DUCKED_DB, BGM_OPEN_DB, bgmGains, speechWindows } from '../src/lib/bgm.ts';
 import { cameraAt, cameraTransform } from '../src/lib/camera.ts';
 import { terminalAt } from '../src/lib/terminal.ts';
 import {
@@ -11,7 +12,12 @@ import {
   subtitleChunks,
   validateStoryboard,
 } from '../src/lib/timeline.ts';
-import { VIDEO_IDS, type Narration, type Storyboard } from '../src/lib/types.ts';
+import {
+  type TimelineEntry,
+  VIDEO_IDS,
+  type Narration,
+  type Storyboard,
+} from '../src/lib/types.ts';
 
 const root = join(import.meta.dirname, '..');
 const load = <T>(path: string): T => JSON.parse(readFileSync(join(root, path), 'utf8')) as T;
@@ -153,6 +159,46 @@ test('playbackRate and mark-relative highlights follow the recording', () => {
     entry!.highlights.map((h) => [h.fromSec, h.toSec]),
     [[3.5, 4.5]],
   );
+});
+
+test('caption replaces the narration text in the subtitle only', () => {
+  const narration: Narration = {
+    title: 't',
+    segments: [
+      { id: 'c-01', text: 'ノードの二十四以降', caption: 'Node.js 24以降' },
+      { id: 'c-02', text: 'そのまま' },
+    ],
+  };
+  const storyboard = {
+    video: 'setup',
+    segments: [
+      { id: 'c-01', scene: 'a', type: 'terminal', terminal: { steps: [] } },
+      { id: 'c-02', scene: 'b', type: 'terminal', terminal: { steps: [] } },
+    ],
+  } as Storyboard;
+  const [a, b] = buildTimeline(narration, storyboard).entries;
+  assert.equal(a!.caption, 'Node.js 24以降');
+  assert.equal(a!.text, 'ノードの二十四以降');
+  assert.equal(b!.caption, 'そのまま');
+});
+
+test('bgm ducks under speech, holds short gaps and fades at both ends', () => {
+  const entry = (id: string, from: number, speechSec: number, text = 'x') =>
+    ({ id, from, speechSec, text }) as TimelineEntry;
+  const fps = 30;
+  // Speech 1: frames 8..68, speech 2 after a 0.5 s gap, speech 3 after a long pause.
+  const entries = [entry('a', 0, 2), entry('b', 75, 2), entry('c', 400, 2), entry('d', 600, 0, '')];
+  assert.deepEqual(speechWindows(entries, fps), [
+    [8, 143],
+    [408, 468],
+  ]);
+  const g = bgmGains(entries, fps, 900);
+  const db = (f: number) => 20 * Math.log10(g[f]!);
+  assert.equal(g[0], 0);
+  assert.equal(g[899], 0);
+  assert.ok(Math.abs(db(100) - BGM_DUCKED_DB) < 0.01, 'ducked inside merged speech');
+  assert.ok(Math.abs(db(300) - BGM_OPEN_DB) < 0.01, 'open in the long pause');
+  assert.ok(db(145) > BGM_DUCKED_DB && db(145) < BGM_OPEN_DB, 'releasing after speech');
 });
 
 test('subtitle chunks split at sentences and at a comma near the middle', () => {

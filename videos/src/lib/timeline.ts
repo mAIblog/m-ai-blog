@@ -119,6 +119,7 @@ export function buildTimeline(
 
   const video = storyboard.video;
   const texts = new Map(narration.segments.map((s) => [s.id, s.text]));
+  const captions = new Map(narration.segments.map((s) => [s.id, s.caption ?? s.text]));
   const durations = index.durations[video] ?? {};
   const audio = index.audio[video] ?? {};
   const lastOffset = new Map<string, number>();
@@ -161,6 +162,7 @@ export function buildTimeline(
     entries.push({
       id: segment.id,
       text,
+      caption: captions.get(segment.id) ?? text,
       scene: segment.scene,
       type: segment.type,
       from,

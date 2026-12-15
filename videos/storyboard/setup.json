@@ -295,7 +295,7 @@
       "scene": "custom-domain",
       "type": "diagram",
       "diagram": "custom-domain",
-      "minSec": 10
+      "minSec": 9
     },
     {
       "id": "setup-15",
