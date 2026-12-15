@@ -935,8 +935,8 @@ export const SCENES: Scene[] = [
       const general = page.locator('form.form').first();
       const name = general.locator('label').first();
       await ctx.box('name', name);
-      // Paced to the narration: サイト名 at about 4.3 s, 登録方式 5.1 s, 猶予時間 7.5 s, ゼロ 9.3 s.
-      await human.pause(3400);
+      // Paced to the narration: サイト名 at about 8.1 s, 登録方式 8.8 s, 猶予時間 11.3 s, ゼロ 13.6 s.
+      await human.pause(7300);
       ctx.mark('name');
       await human.hover(name.locator('input'), 700);
       const registration = page.getByRole('heading', { name: '登録方式' }).locator('xpath=..');
@@ -951,7 +951,7 @@ export const SCENES: Scene[] = [
       // Shows what zero means without saving it (the other scenes rely on the 10 minute grace).
       await human.type(input, '0', { clear: true });
       ctx.mark('zero');
-      await human.pause(4500);
+      await human.pause(5500);
     },
   },
   {
