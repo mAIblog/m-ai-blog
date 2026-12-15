@@ -10,6 +10,11 @@ export interface SiteSettingsRecord {
   ogpAssetId: Id | null;
   activeThemeId: string;
   allowBlogAppearanceOverride: boolean;
+  /** Markdown; null means the page is not published. */
+  termsMarkdown: string | null;
+  termsUpdatedAt: Date | null;
+  privacyMarkdown: string | null;
+  privacyUpdatedAt: Date | null;
 }
 
 export interface ThemeRecord {

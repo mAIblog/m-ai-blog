@@ -6,13 +6,20 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ### Added
 
-- `/sitemap.xml`: サイトのトップ、記事のあるブログのトップ、配信済みの記事を載せます。`lastmod` は公開リビジョンの日時、翻訳バージョンは `hreflang` の alternates つきです。猶予時間中・配信を取り消した記事、プレビュー、正規 URL が Zenn にある取り込み記事は載せません。5 万件を超えると `?page=N` に分けた sitemap index を返します (`Cache-Control: public, max-age=3600`)。
-- `/robots.txt`: `/dashboard` `/admin` `/preview` `/api` `/mcp` `/oauth` を Disallow し、Sitemap の行を出します (`Cache-Control: public, max-age=86400`)。
-- プラグインのポートに任意のメソッド `TranslationPort.listGroups` と `PostMetaPort.externalCanonicalPostIds` を追加 (sitemap が一括で読むため)。i18n と zenn-import が実装しています。
+- 利用規約とプライバシーポリシー。インスタンス管理者がサイト設定 (`/admin/site`) で Markdown で書き、`/terms` と `/privacy` で公開します (記事と同じ Markdown のレンダリングとサニタイズ)。設定したものだけ、フッターと新規登録の画面にリンクが出ます。両方を設定すると、新規登録のボタンが「利用規約とプライバシーポリシーに同意して登録」になります。保存する情報 (メールアドレス、表示名、記事とリビジョン、画像、エージェントの接続と監査ログ、ActivityPub でほかのサーバーに送られる情報、Cookie) と削除の方法をまとめた日本語の雛形を「雛形を挿入」で入れられます。変更は監査ログ (`site.update_legal`) に記録し、編集は Web のセッションからだけできます。
+- 紹介サイトのセットアップに、利用規約とプライバシーポリシーの設定の案内を追加。
 
 ### Changed
 
+- 新規登録の画面 (`/signup`) を、規約の設定を反映するため静的な生成から動的な描画に変更。
 - 設計メモ (docs/design.md 7.4 認証) と README を現在の実装に合わせて書き直しました。未確認アドレスのパスワードログインの扱い、自動ログインしないこと、確認・再設定時のパスキーや連携の破棄、確認済みアドレスが要る操作、表示名の制限、`BOOTSTRAP_TOKEN` の fail-closed、受け入れたリスクを記載しています。
+
+### Upgrade notes
+
+- migration `0016_legal_pages` を適用してからデプロイしてください。
+- `/sitemap.xml`: サイトのトップ、記事のあるブログのトップ、配信済みの記事を載せます。`lastmod` は公開リビジョンの日時、翻訳バージョンは `hreflang` の alternates つきです。猶予時間中・配信を取り消した記事、プレビュー、正規 URL が Zenn にある取り込み記事は載せません。5 万件を超えると `?page=N` に分けた sitemap index を返します (`Cache-Control: public, max-age=3600`)。
+- `/robots.txt`: `/dashboard` `/admin` `/preview` `/api` `/mcp` `/oauth` を Disallow し、Sitemap の行を出します (`Cache-Control: public, max-age=86400`)。
+- プラグインのポートに任意のメソッド `TranslationPort.listGroups` と `PostMetaPort.externalCanonicalPostIds` を追加 (sitemap が一括で読むため)。i18n と zenn-import が実装しています。
 
 ## [0.2.0] - 2026-12-15
 

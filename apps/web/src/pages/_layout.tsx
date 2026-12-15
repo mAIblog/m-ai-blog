@@ -122,6 +122,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             <a href="/feed.xml" title="このサイトの全ブログの新着">
               サイト全体の RSS
             </a>
+            {site.legal.terms && <a href="/terms">利用規約</a>}
+            {site.legal.privacy && <a href="/privacy">プライバシーポリシー</a>}
             <span className="muted">
               Powered by mAIblog{' '}
               <a href={releaseUrlOf()} rel="noopener">

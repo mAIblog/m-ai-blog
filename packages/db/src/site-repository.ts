@@ -13,6 +13,10 @@ const toSite = (row: typeof instanceSettings.$inferSelect): SiteSettingsRecord =
   ogpAssetId: row.ogpAssetId,
   activeThemeId: row.activeThemeId,
   allowBlogAppearanceOverride: row.allowBlogAppearanceOverride,
+  termsMarkdown: row.termsMarkdown,
+  termsUpdatedAt: row.termsUpdatedAt,
+  privacyMarkdown: row.privacyMarkdown,
+  privacyUpdatedAt: row.privacyUpdatedAt,
 });
 
 const siteAssetColumns = {

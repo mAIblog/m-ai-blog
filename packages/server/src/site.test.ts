@@ -1,3 +1,4 @@
+import { legalTemplate, MAX_LEGAL_LENGTH } from '@m-ai-blog/core';
 import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 import { createMarkdownRenderer } from './renderer.ts';
@@ -314,5 +315,104 @@ describe('markdown renderer', () => {
     expect(html).toContain('--shiki-light');
     expect(html).not.toContain('<script>');
     expect(excerpt).toContain('Hello world');
+  });
+});
+
+describe('legal pages', () => {
+  const putLegal = (body: unknown, user?: string) =>
+    api.request('/api/site/legal', { method: 'PUT', ...(user && { user }), body: json(body) });
+
+  it('lets only instance admins read and edit the documents', async () => {
+    expect((await api.request('/api/site/legal')).status).toBe(401);
+    expect((await api.request('/api/site/legal', { user: 'alice' })).status).toBe(403);
+    expect((await putLegal({ terms: '# 規約' })).status).toBe(401);
+    expect((await putLegal({ terms: '# 規約' }, 'alice')).status).toBe(403);
+    expect(await h.services.site.getLegalDocument('terms')).toBeNull();
+
+    const before = await api.request('/api/site', {});
+    expect(await before.json()).toMatchObject({ legal: { terms: false, privacy: false } });
+    const empty = await api.request('/api/site/legal', { user: 'admin' });
+    expect(await empty.json()).toEqual({
+      terms: { markdown: null, updatedAt: null },
+      privacy: { markdown: null, updatedAt: null },
+    });
+  });
+
+  it('publishes, updates and removes the documents', async () => {
+    const res = await putLegal({ terms: '# 規約\r\n\n本文\n\n', privacy: '   ' }, 'admin');
+    expect(res.status).toBe(200);
+    const saved = (await res.json()) as {
+      terms: { markdown: string; updatedAt: string };
+      privacy: { markdown: null };
+    };
+    expect(saved.terms.markdown).toBe('# 規約\n\n本文');
+    expect(saved.terms.updatedAt).toBeTruthy();
+    expect(saved.privacy.markdown).toBeNull();
+    expect((await (await api.request('/api/site')).json()) as unknown).toMatchObject({
+      legal: { terms: true, privacy: false },
+    });
+
+    const doc = await h.services.site.getLegalDocument('terms');
+    expect(doc).toMatchObject({ kind: 'terms', title: '利用規約', markdown: '# 規約\n\n本文' });
+    expect(doc?.html).toContain('本文');
+    expect(await h.services.site.getLegalDocument('privacy')).toBeNull();
+
+    // Leaving a field out keeps it, and an unchanged text keeps its date.
+    h.clock.advanceMinutes(1);
+    const again = (await (await putLegal({ terms: '# 規約\n\n本文' }, 'admin')).json()) as {
+      terms: { updatedAt: string };
+    };
+    expect(again.terms.updatedAt).toBe(saved.terms.updatedAt);
+
+    const removed = (await (await putLegal({ terms: null }, 'admin')).json()) as {
+      terms: { markdown: null; updatedAt: null };
+    };
+    expect(removed.terms).toEqual({ markdown: null, updatedAt: null });
+    expect(await h.services.site.getLegalDocument('terms')).toBeNull();
+
+    const audits = h.database.sqlite
+      .prepare("SELECT metadata AS m FROM audit_log WHERE action = 'site.update_legal'")
+      .all() as { m: string }[];
+    expect(audits.map((a) => JSON.parse(a.m))).toEqual([
+      { terms: 'updated' },
+      { terms: 'removed' },
+    ]);
+  });
+
+  it('rejects documents that are too long and edits from agents', async () => {
+    const long = 'a'.repeat(MAX_LEGAL_LENGTH + 1);
+    expect((await putLegal({ privacy: long }, 'admin')).status).toBe(400);
+    await expect(
+      h.services.site.updateLegal(h.agent('admin'), { terms: '# 規約' }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+  });
+
+  it('renders the documents through the sanitizing Markdown renderer', async () => {
+    const { html } = await createMarkdownRenderer({ highlight: false }).render(
+      '# 規約\n\n<script>alert(1)</script>\n\n[link](javascript:alert(1))\n',
+    );
+    expect(html).not.toContain('<script>');
+    expect(html).not.toMatch(/href="javascript:/i);
+  });
+
+  it('ships Japanese templates that cover what the instance stores', () => {
+    const privacy = legalTemplate('privacy', 'Ikablog');
+    expect(privacy).toContain('Ikablog');
+    for (const topic of [
+      'メールアドレス',
+      '表示名',
+      'リビジョン',
+      '画像',
+      'AI エージェント',
+      '監査ログ',
+      'ActivityPub',
+      'Cookie',
+      '削除の方法',
+    ]) {
+      expect(privacy).toContain(topic);
+    }
+    const terms = legalTemplate('terms', '  ');
+    expect(terms).toContain('# 利用規約');
+    expect(terms).toContain('このサイト');
   });
 });
