@@ -218,16 +218,16 @@ export const ogpCacheKey = (kind: 'post' | 'blog', id: Id, version: string): str
 
 /**
  * The version an image may be served at right now, from one cheap lookup: the published revision
- * of a post that is still public, or the blog's existence (its version is checked on a miss).
+ * of a post that is still public, or true for an existing blog (its version is checked on a miss).
  * null: the post / blog is not public (any cached copy must not be served).
  */
 async function currentVersion(
   services: Services,
   kind: 'post' | 'blog',
   id: Id,
-): Promise<string | 'any' | null> {
+): Promise<string | true | null> {
   const { repo } = services.context;
-  if (kind === 'blog') return (await repo.getBlog(id)) ? 'any' : null;
+  if (kind === 'blog') return (await repo.getBlog(id)) ? true : null;
   const post = await repo.getPost(id);
   return post && !post.deletedAt && post.publishedRevisionId ? post.publishedRevisionId : null;
 }
@@ -245,7 +245,7 @@ async function serveImage(c: Context<AppEnv>, kind: 'post' | 'blog'): Promise<Re
 
   const cache = edgeCache();
   const cacheKey = new Request(ogpCacheKey(kind, id, version), { method: 'GET' });
-  if (current === 'any' || current === version) {
+  if (current === true || current === version) {
     const cached = await cache?.match(cacheKey);
     if (cached) return cached;
   }
