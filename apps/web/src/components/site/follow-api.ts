@@ -7,6 +7,16 @@ const REASONS: Record<string, string> = {
   local_actor: 'このインスタンスのブログです。ハンドルだけで指定してください。',
   origin_required: 'インスタンスの公開 URL が設定されていません。',
   unauthorized: 'ログインしてください。',
+  blocked: 'ブロック中のアカウントまたはサーバーです。先にブロックを解除してください。',
+  instance_blocked: 'このサーバーはインスタンスの管理者がブロックしています。',
+  local_target: 'このインスタンスのアカウントはここではブロックできません。',
+  invalid_block_target:
+    '@user@host、アカウントの URL、またはホスト名 (example.com) を入力してください。',
+  too_many_blocks: 'ブロックできる数の上限に達しました。不要なブロックを解除してください。',
+  report_limit: '短時間に多くの通報が送られました。しばらく時間をおいてから試してください。',
+  own_content: '自分の記事は通報できません。',
+  comment_required: '「その他」を選んだときは、内容を書いてください。',
+  cross_site: 'ほかのサイトからの操作は受け付けません。ページを開き直してください。',
 };
 
 /** JSON request for the follow screens; known failure reasons become readable messages. */

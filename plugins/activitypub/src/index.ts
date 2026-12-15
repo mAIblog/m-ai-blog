@@ -118,6 +118,7 @@ export const activityPub = definePlugin({
         const counts = await new ApStore(ctx.db).countReactions(postId);
         return { likes: counts.like, announces: counts.announce };
       },
+      removeBlockedFollowers: async (input) => (await port()).removeBlockedFollowers(input),
     };
     return { federation };
   },

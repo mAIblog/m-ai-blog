@@ -2,6 +2,7 @@ import type { AccountRepository } from '@m-ai-blog/core';
 import { and, count, eq, inArray, isNotNull, isNull, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { AnyDatabase } from './repository.ts';
+import { ACCOUNT_DELETED_NOTE } from './moderation-repository.ts';
 import * as schema from './schema/index.ts';
 
 const {
@@ -12,7 +13,9 @@ const {
   orgMembers,
   posts,
   reauthAttempts,
+  reports,
   revisions,
+  userBlocks,
   users,
 } = schema;
 
@@ -103,6 +106,24 @@ export function createAccountRepository(db: AnyDatabase): AccountRepository {
       ];
       for (const { actorId, blogId } of purge) {
         if (blogId) {
+          // Reports about the blog stay for the admins without the deleted content (§7.6).
+          statements.push(
+            db
+              .update(reports)
+              .set({
+                status: 'resolved',
+                resolutionAction: 'none',
+                resolutionNote: ACCOUNT_DELETED_NOTE,
+                resolvedAt: at,
+              })
+              .where(and(eq(reports.blogId, blogId), eq(reports.status, 'open'), guard)),
+          );
+          statements.push(
+            db
+              .update(reports)
+              .set({ snapshot: null })
+              .where(and(eq(reports.blogId, blogId), guard)),
+          );
           // Would otherwise stay behind with blog_id set to null (ON DELETE SET NULL).
           statements.push(db.delete(auditLog).where(and(eq(auditLog.blogId, blogId), guard)));
           statements.push(
@@ -111,6 +132,14 @@ export function createAccountRepository(db: AnyDatabase): AccountRepository {
         }
         statements.push(db.delete(actors).where(and(eq(actors.id, actorId), guard)));
       }
+      // The user's blocks go, and the reports they filed lose their free text (§7.6).
+      statements.push(db.delete(userBlocks).where(and(eq(userBlocks.userId, userId), guard)));
+      statements.push(
+        db
+          .update(reports)
+          .set({ comment: null })
+          .where(and(eq(reports.reporterUserId, userId), guard)),
+      );
       const last = db
         .delete(users)
         .where(and(eq(users.id, userId), guard))

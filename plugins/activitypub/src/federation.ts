@@ -38,7 +38,13 @@ import {
   buildCreate,
   loadPublishedPost,
 } from './objects.ts';
-import { isBlocked, saveRemoteActor } from './remote.ts';
+import {
+  instanceBlocker,
+  isBlocked,
+  isInstanceBlocked,
+  localBlocker,
+  saveRemoteActor,
+} from './remote.ts';
 import {
   handleOffer,
   handleOfferDecision,
@@ -236,8 +242,18 @@ export function registerFederation(federation: Federatable<ApData>): void {
   federation
     .setFollowersDispatcher('/users/{identifier}/followers', async (c, identifier) => {
       const followers = await c.data.store.listFollowers(identifier, { status: 'accepted' });
+      // Deliveries to 'followers' expand through here: blocked followers never get anything,
+      // even if one slipped past the removal when the block was set (design §7.6).
+      const [instance, local] = await Promise.all([
+        instanceBlocker(c.data),
+        localBlocker(c.data, identifier),
+      ]);
+      const allowed = followers.filter((f) => {
+        const uri = new URL(f.uri);
+        return !instance(uri) && !local(uri);
+      });
       return {
-        items: followers.map((f) => ({
+        items: allowed.map((f) => ({
           id: new URL(f.uri),
           inboxId: f.inboxUrl ? new URL(f.inboxUrl) : null,
           endpoints: f.sharedInboxUrl ? { sharedInbox: new URL(f.sharedInboxUrl) } : null,
@@ -291,6 +307,8 @@ export function registerFederation(federation: Federatable<ApData>): void {
     .setInboxListeners('/users/{identifier}/inbox', '/inbox')
     .on(Follow, async (c, follow) => {
       if (!follow.id || !follow.actorId || !follow.objectId) return;
+      // A suspended server gets no answer at all (and its actor is not even fetched).
+      if (await isInstanceBlocked(c.data, follow.actorId)) return;
       const target = c.parseUri(follow.objectId);
       if (target?.type !== 'actor') return;
       const repo = repoOf(c.data);
@@ -300,6 +318,8 @@ export function registerFederation(federation: Federatable<ApData>): void {
       if (!sender || !isActor(sender) || !sender.id) return;
       const localUri = c.getActorUri(local.id);
       if (await isBlocked(c.data, sender.id, local.id)) {
+        if (await isInstanceBlocked(c.data, sender.id)) return;
+        // Blocked by the blog or its owner: told no, like a rejected request.
         await c.sendActivity(
           { identifier: local.id },
           sender,
@@ -326,7 +346,7 @@ export function registerFederation(federation: Federatable<ApData>): void {
       if (created) await notifyFollow(c.data, local.id, remote, follower.status === 'pending');
     })
     .on(Undo, async (c, undo) => {
-      if (!undo.actorId) return;
+      if (!undo.actorId || (await isInstanceBlocked(c.data, undo.actorId))) return;
       const object = await undo.getObject(c);
       const repo = repoOf(c.data);
       if (object instanceof Follow) {
@@ -353,6 +373,7 @@ export function registerFederation(federation: Federatable<ApData>): void {
       }
     })
     .on(Accept, async (c, accept) => {
+      if (!accept.actorId || (await isInstanceBlocked(c.data, accept.actorId))) return;
       // An org accepted an article offered from here (design §7.1).
       if (await handleOfferDecision(c, accept)) return;
       // A remote actor accepted a Follow sent from here.
@@ -366,6 +387,7 @@ export function registerFederation(federation: Federatable<ApData>): void {
       await repo.updateFollow(follow.id, { status: 'accepted' });
     })
     .on(Reject, async (c, reject) => {
+      if (!reject.actorId || (await isInstanceBlocked(c.data, reject.actorId))) return;
       if (await handleOfferDecision(c, reject)) return;
       const followId = followIdFromUri(c, reject.objectId);
       if (!followId || !reject.actorId) return;
@@ -377,6 +399,7 @@ export function registerFederation(federation: Federatable<ApData>): void {
       await repo.deleteFollow(follow.id);
     })
     .on(Offer, async (c, offer) => {
+      if (!offer.actorId || (await isBlocked(c.data, offer.actorId))) return;
       await handleOffer(c, offer);
     })
     .on(Create, async (c, create) => {
@@ -403,6 +426,7 @@ export function registerFederation(federation: Federatable<ApData>): void {
     .on(Delete, async (c, del) => {
       const objectId = del.objectId;
       if (!del.actorId || !objectId) return;
+      if (await isInstanceBlocked(c.data, del.actorId)) return;
       const repo = repoOf(c.data);
       if (objectId.href === del.actorId.href) {
         // The account is gone: it no longer follows anyone here.

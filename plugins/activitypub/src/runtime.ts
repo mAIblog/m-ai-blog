@@ -6,11 +6,13 @@ import {
   type Federation,
   type Message,
 } from '@fedify/fedify';
-import { Follow, isActor, Undo, type Actor } from '@fedify/vocab';
+import { Follow, isActor, Reject, Undo, type Actor, type Recipient } from '@fedify/vocab';
 import {
   DomainError,
   MAIBLOG_VERSION,
+  matchesBlockRules,
   type ActorRecord,
+  type BlockRule,
   type FederationPort,
   type PostRecord,
   type RemoteActorRecord,
@@ -24,7 +26,13 @@ import {
   buildUpdate,
   loadPublishedPost,
 } from './objects.ts';
-import { isBlocked, recipientOf, saveRemoteActor } from './remote.ts';
+import {
+  instanceBlocker,
+  isBlocked,
+  isInstanceBlocked,
+  recipientOf,
+  saveRemoteActor,
+} from './remote.ts';
 import type { ApSettings } from './settings.ts';
 import { ApStore, type FollowerWithActor } from './store.ts';
 import { SyndicationService } from './syndication-service.ts';
@@ -123,7 +131,76 @@ export class ApRuntime {
         { reason: 'origin_required' },
       );
     }
-    return this.federation.createContext(new URL(this.plugin.origin), this.data);
+    return withoutBlockedRecipients(
+      this.federation.createContext(new URL(this.plugin.origin), this.data),
+      this.data,
+    );
+  }
+
+  /**
+   * Removes followers that fall under a block (design §7.6). A user's / blog's block tells the
+   * removed follower with a Reject of its Follow; a suspended server is told nothing.
+   */
+  async removeFollowersMatching(
+    localActorId: string | null,
+    matches: (uri: URL) => boolean,
+    options: { notify: boolean; hostHint?: string },
+  ): Promise<number> {
+    const rows = localActorId
+      ? await this.store.listFollowers(localActorId)
+      : await this.store.listFollowersOnHost(options.hostHint ?? '');
+    const removed = rows.filter((row) => {
+      try {
+        return matches(new URL(row.uri));
+      } catch {
+        return false;
+      }
+    });
+    for (const row of removed) {
+      await this.store.deleteFollower(row.id);
+      if (!options.notify) continue;
+      try {
+        const c = this.context();
+        const local = c.getActorUri(row.actorId);
+        await c.sendActivity(
+          { identifier: row.actorId },
+          recipientOf(row),
+          new Reject({
+            id: new URL(`/ap/rejects/${crypto.randomUUID()}`, c.canonicalOrigin),
+            actor: local,
+            object: new Follow({
+              id: row.followUri ? new URL(row.followUri) : null,
+              actor: new URL(row.uri),
+              object: local,
+            }),
+            to: new URL(row.uri),
+          }),
+        );
+      } catch (error) {
+        console.warn('reject of a blocked follower failed', row.uri, error);
+      }
+    }
+    return removed.length;
+  }
+
+  /** FederationPort.removeBlockedFollowers: a user's block, or a server the instance suspended. */
+  async removeBlockedFollowers(input: {
+    localActorId: string | null;
+    rule: BlockRule;
+  }): Promise<number> {
+    const { localActorId, rule } = input;
+    let hostHint = rule.value;
+    if (rule.kind === 'actor') {
+      try {
+        hostHint = new URL(rule.value).hostname;
+      } catch {
+        return 0;
+      }
+    }
+    return this.removeFollowersMatching(localActorId, (uri) => matchesBlockRules(uri, [rule]), {
+      notify: localActorId !== null,
+      hostHint,
+    });
   }
 
   // ---- outgoing: posts ----
@@ -234,6 +311,11 @@ export class ApRuntime {
     const follower = await this.store.getFollower(followerId);
     if (!follower) throw new DomainError('not_found', 'follower not found');
     if (follower.status === 'accepted') return;
+    if (await isBlocked(this.data, new URL(follower.uri), follower.actorId)) {
+      throw new DomainError('forbidden', 'this account or server is blocked', {
+        reason: 'blocked',
+      });
+    }
     await this.store.setFollowerStatus(follower.id, 'accepted');
     const c = this.context();
     const local = c.getActorUri(follower.actorId);
@@ -289,6 +371,13 @@ export class ApRuntime {
     return {
       resolveActor: async (query) => {
         const c = this.context();
+        // A suspended server is not even asked (WebFinger / actor fetch).
+        const host = queryHost(query);
+        if (host && (await isInstanceBlocked(this.data, new URL(`https://${host}/`)))) {
+          throw new DomainError('forbidden', 'this host is blocked by the instance', {
+            reason: 'instance_blocked',
+          });
+        }
         const actor = await this.#lookupActor(c, query);
         if (!actor?.id || !actor.inboxId) {
           throw new DomainError('not_found', 'could not find that account', {
@@ -301,7 +390,9 @@ export class ApRuntime {
           });
         }
         if (await isBlocked(this.data, actor.id)) {
-          throw new DomainError('forbidden', 'this host is blocked by the instance');
+          throw new DomainError('forbidden', 'this host is blocked by the instance', {
+            reason: 'instance_blocked',
+          });
         }
         return saveRemoteActor(c, actor);
       },
@@ -355,6 +446,7 @@ export class ApRuntime {
         const counts = await this.store.countReactions(postId);
         return { likes: counts.like, announces: counts.announce };
       },
+      removeBlockedFollowers: (input) => this.removeBlockedFollowers(input),
     };
   }
 
@@ -381,6 +473,55 @@ export class ApRuntime {
       }
     }
   }
+}
+
+/** Host of `@user@host` or of a URL; null when the query names neither. */
+function queryHost(query: string): string | null {
+  const value = query.trim();
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      return new URL(value).host;
+    } catch {
+      return null;
+    }
+  }
+  const match = /^@?[^@\s]+@([^@\s/]+)$/.exec(value);
+  return match?.[1] ?? null;
+}
+
+const recipientUri = (recipient: Recipient): URL | null => recipient.id;
+
+/**
+ * Every delivery made outside an inbox listener goes through here: recipients on a suspended
+ * server are dropped (design §7.6). 'followers' expands through the followers dispatcher, which
+ * filters the same way.
+ */
+function withoutBlockedRecipients(c: Context<ApData>, data: ApData): Context<ApData> {
+  const send = c.sendActivity.bind(c);
+  const sendActivity = (async (
+    sender: Parameters<typeof send>[0],
+    recipients: Recipient | Recipient[] | 'followers',
+    activity: Parameters<typeof send>[2],
+    options?: Parameters<typeof send>[3],
+  ) => {
+    if (recipients === 'followers') return send(sender, recipients, activity, options as never);
+    const blocked = await instanceBlocker(data);
+    const list = (Array.isArray(recipients) ? recipients : [recipients]).filter((r) => {
+      const uri = recipientUri(r);
+      return !uri || !blocked(uri);
+    });
+    if (list.length === 0) return;
+    return send(sender, list, activity, options as never);
+  }) as Context<ApData>['sendActivity'];
+  return new Proxy(c, {
+    get(target, prop) {
+      if (prop === 'sendActivity') return sendActivity;
+      const value: unknown = Reflect.get(target, prop, target);
+      return typeof value === 'function'
+        ? (value as (...a: unknown[]) => unknown).bind(target)
+        : value;
+    },
+  });
 }
 
 const runtimes = new WeakMap<object, Promise<ApRuntime>>();

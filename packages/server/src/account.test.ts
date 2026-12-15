@@ -306,6 +306,41 @@ describe('AccountService.deleteAccount', () => {
     expect(count('SELECT count(*) AS n FROM blogs WHERE id = ?', own.blog.id)).toBe(1);
   });
 
+  it('closes reports about deleted blogs and forgets the blocks and report texts of the user', async () => {
+    const own = await ownBlog(alice, 'alice');
+    const post = await publishAndDeliver(alice, own.blog.id, 'hello');
+    const about = await h.services.moderation.report(bob, {
+      target: { type: 'post', postId: post.id },
+      reason: 'abuse',
+      comment: 'see this',
+    });
+    const bobs = await ownBlog(bob, 'bob');
+    const bobsPost = await publishAndDeliver(bob, bobs.blog.id, 'mine');
+    const filed = await h.services.moderation.report(alice, {
+      target: { type: 'post', postId: bobsPost.id },
+      reason: 'spam',
+      comment: 'written by alice',
+    });
+    await h.services.moderation.block(
+      alice,
+      { target: 'bad.example' },
+      { origin: 'https://blog.example' },
+    );
+
+    await h.services.accounts.deleteAccount(alice, { confirmation: 'alice' });
+    const row = (id: string) =>
+      h.database.sqlite
+        .prepare('SELECT status, snapshot, comment FROM reports WHERE id = ?')
+        .get(id) as { status: string; snapshot: string | null; comment: string | null };
+    expect(row(about.id)).toMatchObject({
+      status: 'resolved',
+      snapshot: null,
+      comment: 'see this',
+    });
+    expect(row(filed.id).comment).toBeNull();
+    expect(count('SELECT count(*) AS n FROM user_blocks WHERE user_id = ?', 'alice')).toBe(0);
+  });
+
   it('reports clean-up that failed after the account was deleted, and runs the rest', async () => {
     const own = await ownBlog(alice, 'alice');
     await h.services.assets.uploadDirect(alice, {

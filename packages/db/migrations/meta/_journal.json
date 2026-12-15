@@ -103,14 +103,21 @@
     {
       "idx": 14,
       "version": "6",
-      "when": 1797340332181,
+      "when": 1797340187879,
       "tag": "0014_account_deletion",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1797340308722,
+      "tag": "0015_moderation",
       "breakpoints": true
     },
     {
       "idx": 16,
       "version": "6",
-      "when": 1797340187879,
+      "when": 1797340332181,
       "tag": "0016_legal_pages",
       "breakpoints": true
     }

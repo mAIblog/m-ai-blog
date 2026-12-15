@@ -65,6 +65,7 @@ plugins/
 - `follows`(`follower_user_id` → `local_blog_id` | `remote_actor_id`)、`remote_actors`、`inbox_items`(マイページのタイムライン)
 - `audit_log`(actor、操作、リビジョンのハッシュ)
 - `agent_policies`(ブログごとの自動公開ポリシー)
+- `user_blocks` / `domain_blocks` / `reports`(ブロックと通報。§7.6)
 
 ## 4. 投稿の状態遷移
 
@@ -306,7 +307,7 @@ AI エージェントによる大量投稿を防ぐため、MCP 経由の操作�
 
 - **ブログごとの扱い** (`AccountService.plan`): 個人ブログと、メンバーが自分だけの Org は削除。Org でほかにオーナーがいる、または自分がオーナーでなければメンバーから外れる (`org.leave`、reason: account_deleted)。オーナーが自分だけでほかのメンバーがいる Org は `sole_owner` で拒否し、先にオーナーを移してもらう (勝手に昇格させない)。有効な管理者が自分だけなら `last_admin` で拒否。
 - **本人確認** (Web セッションのみ。エージェントは 403): パスワード (Better Auth の `verifyPassword`)、確認メールのワンタイムトークン (KV に SHA-256 で保存、30 分、本人だけが 1 回使える)、または 5 分以内にログインしたセッション (パスキーで再ログインした直後)。加えてハンドル (ブログが無ければメールアドレス) の入力。パスワードとトークンの試行は検証の前に D1 の `reauth_attempts` で数え (`INSERT ... ON CONFLICT DO UPDATE ... RETURNING` の 1 文なので同時のリクエストでも数え漏れない)、15 分の窓で 6 回目以降は検証せずに 429。成功したら数え直す。直前のログインによる確認は秘密を当てる操作ではないので数えない。非 GET は Origin が一致し JSON のときだけ受ける (CSRF)。本人確認は確認文字列とブロッカーの検査のあとに行うので、打ち間違いでトークンを使い切らない。
-- **削除の順序**: プランと確認文字列の検査 → 本人確認 (ここまで何も変えない) → 後で要るもの (配信済み記事の ID、R2 のキー、フォロー先) を読む → D1 の batch (1 つのトランザクション) で、予約公開の承認を無効化 (記事は承認待ちへ)、消すブログの監査ログと inbox_items、actor (cascade で blog・記事・リビジョン・画像の行)、users (cascade でセッション・ログイン方法・パスキー・メンバーシップ・フォロー・通知) を削除 → 監査ログに `org.leave` と `account.delete` → R2 の画像 → `blog:afterDelete` フック → Undo(Follow) (プラグインは削除済みの Actor も保存済みの鍵で署名する) → OAuth の許可を取り消し (トークンも消える)、認証 Cookie を失効させる。batch のあとの手順は失敗しても残りを続け、失敗した手順を `incomplete` で返す (ログにも出す)。アカウントはもう無いので止めない。D1 は外部キーが常に有効なので、`approvals.approved_by` は `ON DELETE SET NULL` にした (migration 0014、テーブル再作成は `PRAGMA defer_foreign_keys`)。
+- **削除の順序**: プランと確認文字列の検査 → 本人確認 (ここまで何も変えない) → 後で要るもの (配信済み記事の ID、R2 のキー、フォロー先) を読む → D1 の batch (1 つのトランザクション) で、予約公開の承認を無効化 (記事は承認待ちへ)、消すブログの監査ログと inbox_items、そのブログへの通報を閉じてスナップショットを消す (§7.6)、actor (cascade で blog・記事・リビジョン・画像の行)、ブロックと本人が出した通報の自由記述 (§7.6)、users (cascade でセッション・ログイン方法・パスキー・メンバーシップ・フォロー・通知) を削除 → 監査ログに `org.leave` と `account.delete` → R2 の画像 → `blog:afterDelete` フック → Undo(Follow) (プラグインは削除済みの Actor も保存済みの鍵で署名する) → OAuth の許可を取り消し (トークンも消える)、認証 Cookie を失効させる。batch のあとの手順は失敗しても残りを続け、失敗した手順を `incomplete` で返す (ログにも出す)。アカウントはもう無いので止めない。D1 は外部キーが常に有効なので、`approvals.approved_by` は `ON DELETE SET NULL` にした (migration 0014、テーブル再作成は `PRAGMA defer_foreign_keys`)。
 - **同時実行 (TOCTOU)**: `plan` の判定は読んだ時点のものなので、batch のすべての文に同じ条件を付ける。ユーザーがまだいて、最後の有効な管理者でなく、ほかのメンバーがいる Org の唯一のオーナーでなく、消す Org にほかの人が入っていないこと。条件はトランザクションの中で数え直され、自分の行を消しても偽から真にも真から偽にも変わらないので、batch 全体が実行されるか何も変わらないかのどちらか。2 人の管理者や同じ Org の 2 人のオーナーが同時に退会しても片方は何も変わらずに `last_admin` / `sole_owner` (理由が見つからなければ `account_changed`) で拒否され、R2・ActivityPub の Delete・トークン失効はその場合は走らない。手動のロールバックは無い。管理者の降格・停止 (`AdminService.updateUser`) と Org のオーナーの降格・脱退 (`OrgService.changeRole` / `removeMember`) は、ほかの有効な管理者・ほかのオーナーを数え直す 1 文の条件付き UPDATE / DELETE。
 - **監査ログの方針**: 削除したブログの行は消す。ほかの行は残し、操作者 (`actor_user_id`) が NULL になる。`account.delete` 自体は blog / actor / target を NULL にし、件数 (削除したブログ・外れた Org・記事) だけを持つ。メールアドレス・ハンドル・ユーザー ID は残さない。ほかの行の metadata にハンドルなどが含まれる場合 (招待など) は残るが、操作者と結びつかない。
 - **ActivityPub**: フックで消えるブログの配信済み記事 ID を `ap_retractions` に、Actor を `ap_deleted_actors` に記録してジョブ (`retract-actor`) を積む。ジョブは 20 件ずつ `Delete(Tombstone)` を送って再投入し、残りが無くなったら Actor の `Delete` (to Public、cc followers、共有 inbox 優先) を送ってから鍵・フォロワーなどプラグインの行を消す。送信中は保存済みの鍵で署名し (新しい鍵は作らない)、Actor の URL は Tombstone (410) を返す。Fedify のキューのメッセージは鍵を含むので、送信を積んだあとに鍵を消してよい。
@@ -326,6 +327,47 @@ AI エージェントによる大量投稿を防ぐため、MCP 経由の操作�
 - **canonical**: 同じく `PostMetaPort.canonicalUrlOf` (https のみ採用)。公開ページの `<link rel="canonical">` を元記事の URL にし、本文の上に元の掲載先を表示する。`PublicPost` に `canonicalUrl` / `emoji` / `articleType` を追加。
 - **MCP**: `import_zenn` (requiredScope `drafts:write`、ハンドラで `assets:write` も要求)。preview / status / run のみで、承認・配信の操作はない。ユーザー名方式は `confirm_own_articles: true` が必須。
 - **監査ログ**: `zenn_import.preview` (ユーザー名方式では `confirmedOwnArticles`)、`zenn_import.run`、`zenn_import.done`、`zenn_import.approve`、配信を止めたとき `post.withhold_delivery` (reason: zenn_import)。
+
+## 7.6 モデレーション (2026-12-15 追加)
+
+ブロックと通報、管理者によるサーバーのブロック。コアに 3 つの表 (migration `0015_moderation`) を置き、ActivityPub プラグインが連合の入口と出口で強制する。
+
+**表**
+- `user_blocks(user_id, kind, value)`: `kind` = `domain` (正規化したホスト名。サブドメインも含む) / `actor` (正規化した Actor URI)。`(user_id, kind, value)` で一意。
+- `domain_blocks(domain, severity, reason)`: インスタンス管理者のブロック。`severity` は今は `suspend` だけ (受信も送信もしない)。`reason` は管理者だけが見るメモ。
+- `reports`: `target_type` (`post` / `remote_actor` / `remote_object`) と `target_key` (記事 ID / Actor URI / オブジェクト URI。同じものへの通報はこれで束ねる)、通報者、理由 (`spam` / `abuse` / `illegal` / `sensitive` / `impersonation` / `other`)、自由記述 (1000 字まで、`other` では必須)、対象のスナップショット (タイトル、URL、ハンドル)、状態 (`open` / `resolved` / `dismissed`) と対応内容。
+
+**照合** (`packages/core/src/moderation/match.ts`): ホスト名は URL パーサーの正規化 (小文字、punycode、末尾のドット、ポート) をかけてから比べるので、表記の揺れでブロックをすり抜けられない。ドメインはサブドメインも一致、Actor はホスト + パス + クエリで一致 (スキームとポートは区別しない)。IP アドレスと 1 ラベルのホスト名はドメインとして受け付けない。
+
+**ユーザーのブロック** (`ModerationService.block`、Web セッションのみ)
+- 入力はリモートアクター ID (UI のボタン)、`@user@host` / アカウントの URL (連合があれば `resolveActor` で Actor URI に直す)、ホスト名。このインスタンスのホストは拒否 (`local_target`)。1 人 1000 件まで。
+- 設定した時点で: 一致するリモートのフォローをやめ (`Undo{Follow}` を送る)、タイムラインの該当行を消し、`FederationPort.removeBlockedFollowers` で自分の個人ブログの一致するフォロワーを外す (`Reject{Follow}` を送る)。
+- 以降: `Follow` の受信で本人の個人ブログへのフォローを `Reject`、`FollowService.followRemote` は `blocked` で拒否、タイムラインは読み出し時にも `user_blocks` と `domain_blocks` で除外 (作者 URI、届けたアクター、オブジェクト URI のどれかが一致したら出さない)。フォロワーコレクションのディスパッチャーも除外するので、`followers` 宛ての配信にも乗らない。
+- Org のブログは従来のブログごとのブロックリスト (`ap_blog_settings.blocked`)。保存時に一致する今のフォロワーも `Reject` して外すようにした。
+
+**通報** (`ModerationService.report`、Web セッションのみ。エージェントは不可)
+- 対象: 公開中の記事 (下書き・削除済みは `not_found`、自分の記事は `own_content`)、リモートのアクター、自分のタイムラインの行 (他人の行の ID は `not_found`。IDOR 対策)。
+- 連打対策: 1 文の `INSERT ... SELECT ... WHERE` で「通報者の直近 1 時間が 5 件未満、24 時間が 20 件未満」と「同じ対象への未対応の通報が無い」を確かめて入れる。部分一意索引 `reports_open_unique (reporter, target_type, target_key) WHERE status = 'open'` でも二重登録を防ぐ。同じ対象の再通報は既存の通報を返す (`created: false`)。上限超過は `rate_limited` (`report_limit`、429)。
+- 管理者全員に通知 `report_created`。監査ログ `report.create`。
+
+**管理者の対応** (`/admin/moderation`、`/api/admin/moderation/*`)
+- `resolve` / `dismiss` / `unpublish_post` (`PostService.unpublishAsAdmin`: ブログの非公開化と同じ処理で、配信済みなら `Delete` を送る。ブログの承認者に通知 `post_unpublished_by_admin`、監査 `admin.unpublish_post`) / `suspend_user` (`AdminService.updateUser`。自分と最後の管理者は停止できない) / `block_domain`。
+- 対応すると同じ対象への未対応の通報をまとめて閉じる。監査ログ `admin.resolve_report`。
+
+**サーバーのブロック (suspend)**
+- `ModerationService.blockDomain`: 正規化して登録 (自インスタンスとその親ドメインは `own_domain`)。そのサーバーのアクターへのローカルのフォローとタイムラインの行を消し、`removeBlockedFollowers({ localActorId: null })` で全ブログのフォロワーを外す。suspend なので `Undo` も `Reject` も送らない。監査 `admin.block_domain`。
+- プラグインの設定「ブロックするホスト」(`blockedHosts`) も同じ suspend として扱う (以前は `Follow` に `Reject` を返していたが、何も返さないように変えた)。
+- **受信**: プラグインのルートの先頭のミドルウェアで、署名ヘッダー (`Signature` の `keyId`、RFC 9421 の `Signature-Input` の `keyid`) と本文の `actor` がブロック済みのサーバーなら、Fedify に渡す前に 403 を返す。Fedify の署名検証は相手の鍵を取りに行くので、その前に断れば、ブロック済みのサーバーへの通信もキューへの投入も起きない (4xx は相手のサーバーが再送しない)。検証を通ったあとの inbox リスナーでも各アクティビティのアクターを確かめる (署名の主張と本当の送り手がずれた場合の二重の守り)。
+- **送信**: プラグインの `ApRuntime.context()` が返すコンテキストの `sendActivity` を包み、宛先からブロック済みのサーバーを除く (フックやジョブからの配信、委任、掲載はすべてここを通る)。`followers` 宛てはフォロワーのディスパッチャーで除く。`resolveActor` はブロック済みのホストに WebFinger もしない (`instance_blocked`)。
+- 解除してもフォロー関係は戻らない (相手から改めてフォローしてもらう)。
+
+**退会との関係** (§7.4.1)
+- 退会するユーザーの `user_blocks` は消す (退会の batch の中で。users の削除の cascade でも消える)。本人が出した通報は、理由・対象・日時を管理者のために残し、自由記述を消す。通報者は users の削除で NULL になる (`ON DELETE SET NULL`)。
+- 消えるブログへの通報 (`reports.blog_id` が一致) は、退会の batch の中で actor を消す前にスナップショット (タイトル・URL・ハンドル) を消し、未対応のものを `resolved` (`none`、メモ付き) で閉じる。通報者と理由は残すので、同じ相手の再登録などを管理者があとから追える。残る Org のブログの記事への通報は、記事が残るのでそのまま (対象ユーザーだけ NULL)。
+- 退会の `Delete` (記事の Tombstone と Actor) も `context()` を通るので、ブロック済みのサーバーには送らない (`followers` 宛てはディスパッチャーで、掲載先の Org 宛てはコンテキストの包みで除く)。
+- 「ユーザーを停止」(`suspend_user`) はアカウント・ブログ・記事を残したままログインと操作を止めるだけで、管理者が戻せる。公開中の記事は残るので、必要なら「記事を非公開にする」を併用する。退会は本人だけができ、取り消せない。
+
+**CSRF**: 新しい書き込み API (`/api/moderation/*`、`/api/admin/moderation/*`) は Web セッション (SameSite=Lax の cookie) に加えて `requireSameOrigin` で `Sec-Fetch-Site: cross-site` と別オリジンの `Origin` を 403 にする。
 
 ## 8. ロードマップ
 

@@ -16,6 +16,8 @@ import type { getConfig as File_HandleRemoteId_getConfig } from './pages/@[handl
 // prettier-ignore
 import type { getConfig as File_Account_getConfig } from './pages/account';
 // prettier-ignore
+import type { getConfig as File_AdminModeration_getConfig } from './pages/admin/moderation';
+// prettier-ignore
 import type { getConfig as File_AdminPlugins_getConfig } from './pages/admin/plugins';
 // prettier-ignore
 import type { getConfig as File_AdminSite_getConfig } from './pages/admin/site';
@@ -76,6 +78,7 @@ type Page =
 | ({ path: '/@[handle]' } & GetConfigResponse<typeof File_HandleIndex_getConfig>)
 | ({ path: '/@[handle]/remote/[id]' } & GetConfigResponse<typeof File_HandleRemoteId_getConfig>)
 | ({ path: '/account' } & GetConfigResponse<typeof File_Account_getConfig>)
+| ({ path: '/admin/moderation' } & GetConfigResponse<typeof File_AdminModeration_getConfig>)
 | ({ path: '/admin/plugins' } & GetConfigResponse<typeof File_AdminPlugins_getConfig>)
 | ({ path: '/admin/site' } & GetConfigResponse<typeof File_AdminSite_getConfig>)
 | ({ path: '/admin/users' } & GetConfigResponse<typeof File_AdminUsers_getConfig>)
