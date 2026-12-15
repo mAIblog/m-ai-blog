@@ -84,6 +84,7 @@
         "consumers": [{ "queue": "m-ai-blog-jobs" }, { "queue": "m-ai-blog-federation" }],
       },
       "send_email": [{ "name": "EMAIL" }],
+      "services": [{ "binding": "OGP", "service": "m-ai-blog-ogp" }],
       "vars": {
         "BETTER_AUTH_URL": "https://blog.maiblog.dev",
         "MAIL_FROM": "mAIblog <noreply@maiblog.dev>",
