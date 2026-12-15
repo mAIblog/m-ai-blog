@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_ae6c7cfa-ebeb-4567-be01-981422a676b4",
+  "agent_id": "a2d4276ebb175d03f",
+  "subagent_type": "general-purpose",
+  "task_description": "Wider content and site copy",
+  "token_usage": {
+    "input_tokens": 56,
+    "cache_creation_tokens": 123039,
+    "cache_read_tokens": 2341334,
+    "output_tokens": 19110,
+    "api_call_count": 85
+  },
+  "started_at": "2026-12-15T14:22:38.250377+09:00",
+  "completed_at": "2026-12-15T14:27:55.719744+09:00"
+}

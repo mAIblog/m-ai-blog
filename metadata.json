@@ -1,0 +1,64 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9W2TAYP7QZQ1ZZ31HEVRCF0",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "CHANGELOG.md",
+    "docs/design.md",
+    "packages/core/src/agent/tools.ts",
+    "packages/core/src/repository.ts",
+    "packages/core/src/services/agent-quota-service.ts",
+    "packages/core/src/services/asset-service.ts",
+    "packages/core/src/services/post-service.ts",
+    "packages/db/src/repository.ts",
+    "packages/server/src/admin.test.ts",
+    "packages/server/src/mcp/rate-limit.ts",
+    "packages/server/src/mcp/tools.ts",
+    "packages/server/src/oauth/provider.ts",
+    "packages/server/src/rate-limit.test.ts",
+    "plugins/i18n/src/i18n.test.ts",
+    "plugins/i18n/src/mcp.ts",
+    "plugins/zenn-import/src/mcp.ts",
+    "plugins/zenn-import/src/service.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 2,
+    "cache_creation_tokens": 2570,
+    "cache_read_tokens": 122324,
+    "output_tokens": 69,
+    "api_call_count": 1,
+    "subagent_tokens": {
+      "input_tokens": 28,
+      "cache_creation_tokens": 24025,
+      "cache_read_tokens": 2046341,
+      "output_tokens": 11033,
+      "api_call_count": 14
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 635,
+    "layers": {
+      "betterleaks": 6,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 34,
+      "credentialed_uri": 0,
+      "entropy": 616,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
