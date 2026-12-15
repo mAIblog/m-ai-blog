@@ -14,6 +14,11 @@ export interface ServerEnv {
   PREVIEW_SECRET?: string;
   BETTER_AUTH_SECRET?: string;
   BETTER_AUTH_URL?: string;
+  /**
+   * Secret that the first sign-up (the instance admin) must present. Required when BETTER_AUTH_URL
+   * is not a local origin: without it a public instance refuses every sign-up.
+   */
+  BOOTSTRAP_TOKEN?: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
   /** 'immediate' also skips the delivery grace period after approval (local dev only). */

@@ -4,6 +4,10 @@ BETTER_AUTH_SECRET=change-me-to-a-random-32-char-string
 # RSS right away, skipping the delivery grace period and any publishAt (agent publishes always
 # keep the grace period). Leave it unset to see the 配信待ち state locally. Production leaves this unset.
 PUBLISH_MODE=immediate
+# Optional locally: when set, only a sign-up that presents this token (/signup?bootstrap=<token>)
+# becomes the first admin. Unset on a localhost BETTER_AUTH_URL keeps "first sign-up is the admin".
+# Required in production (any non-local BETTER_AUTH_URL): see README "本番デプロイ".
+# BOOTSTRAP_TOKEN=
 # Optional: HMAC key for signed preview URLs (/preview/:token). Defaults to BETTER_AUTH_SECRET.
 # PREVIEW_SECRET=
 # Development only: lets the ActivityPub plugin talk to localhost / private addresses over http

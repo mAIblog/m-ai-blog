@@ -27,6 +27,13 @@ export interface ServiceConfig {
   /** HMAC key for signed preview URLs; previews are disabled without it. */
   previewSecret: string | null;
   previewTtlSeconds: number;
+  /** BOOTSTRAP_TOKEN: when set, only a sign-up presenting it can become the first admin. */
+  bootstrapToken: string | null;
+  /**
+   * Refuse token-less bootstrap even when no token is configured (public deployments): the
+   * instance then stays closed until BOOTSTRAP_TOKEN is set.
+   */
+  requireBootstrapToken: boolean;
 }
 
 export const defaultServiceConfig: ServiceConfig = {
@@ -36,6 +43,8 @@ export const defaultServiceConfig: ServiceConfig = {
   allowedUploadMimes: DEFAULT_UPLOAD_MIMES,
   previewSecret: null,
   previewTtlSeconds: 24 * 60 * 60,
+  bootstrapToken: null,
+  requireBootstrapToken: false,
 };
 
 export interface ServiceContext {

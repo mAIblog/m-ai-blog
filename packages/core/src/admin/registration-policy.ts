@@ -3,7 +3,11 @@ import type { InviteSource, UserStatus } from './repository.ts';
 
 export type RegistrationDecision =
   | { allow: true; role: InstanceRole; status: UserStatus }
-  | { allow: false; reason: 'registration_closed' | 'invite_required' | 'invite_invalid' };
+  | {
+      allow: false;
+      /** bootstrap_required: the instance has no admin yet and this sign-up lacks the bootstrap token. */
+      reason: 'registration_closed' | 'invite_required' | 'invite_invalid' | 'bootstrap_required';
+    };
 
 /**
  * Decides whether a new account may be created and in what state.

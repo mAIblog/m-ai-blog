@@ -5,6 +5,7 @@ import type { Principal } from '../principal.ts';
 import { audit } from '../services/audit.ts';
 import type { ServiceContext } from '../services/context.ts';
 import { requireInstanceAdmin, requireSessionPrincipal } from '../services/permissions.ts';
+import { bootstrapTokenMatches, type BootstrapState } from './bootstrap-token.ts';
 import { hashInviteToken, isWellFormedInviteToken, newInviteToken } from './invite-token.ts';
 import { decideRegistration, type RegistrationDecision } from './registration-policy.ts';
 import type { InstanceInviteRecord, InviteSource, UserDetail, UserStatus } from './repository.ts';
@@ -89,6 +90,19 @@ export class RegistrationService {
     return (await this.#ctx.repo.getInstanceSettings()).registrationMode;
   }
 
+  /** How the first admin can be created (see BootstrapState); 'done' once the instance has one. */
+  async getBootstrapState(): Promise<BootstrapState> {
+    if (await this.#ctx.repo.isBootstrapped()) return 'done';
+    const { bootstrapToken, requireBootstrapToken } = this.#ctx.config;
+    if (bootstrapToken) return 'token';
+    return requireBootstrapToken ? 'locked' : 'open';
+  }
+
+  /** Whether a presented bootstrap token is the configured one (constant-time). */
+  async checkBootstrapToken(token: string | null | undefined): Promise<boolean> {
+    return bootstrapTokenMatches(token, this.#ctx.config.bootstrapToken);
+  }
+
   async inspectInvite(token: string): Promise<InviteInspection> {
     const invite = await this.#findByToken(token);
     if (!invite)
@@ -105,13 +119,25 @@ export class RegistrationService {
 
   /**
    * Decides a sign-up. Side effects are atomic single statements: claiming the bootstrap flag
-   * (first account becomes admin) and consuming one use of the presented invite.
+   * (first account becomes admin; only with the bootstrap token when one is configured or
+   * required) and consuming one use of the presented invite.
    */
-  async admit(input: { email: string; inviteToken?: string | null }): Promise<AdmissionResult> {
-    const { repo, clock } = this.#ctx;
+  async admit(input: {
+    email: string;
+    inviteToken?: string | null;
+    bootstrapToken?: string | null;
+  }): Promise<AdmissionResult> {
+    const { repo, clock, config } = this.#ctx;
     const settings = await repo.getInstanceSettings();
-    if (await repo.claimBootstrap()) {
-      return decideRegistration({ mode: settings.registrationMode, bootstrap: true });
+    // With a bootstrap token configured (or required), only its holder may claim the empty
+    // instance, and nobody else gets in, whatever the mode, until that has happened.
+    const guarded = config.bootstrapToken !== null || config.requireBootstrapToken;
+    if (!guarded || (await this.checkBootstrapToken(input.bootstrapToken))) {
+      if (await repo.claimBootstrap()) {
+        return decideRegistration({ mode: settings.registrationMode, bootstrap: true });
+      }
+    } else if (!(await repo.isBootstrapped())) {
+      return { allow: false, reason: 'bootstrap_required' };
     }
     let consumed: InstanceInviteRecord | null = null;
     let inviteRejected = false;

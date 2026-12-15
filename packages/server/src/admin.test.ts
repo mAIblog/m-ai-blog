@@ -337,6 +337,115 @@ describe('/api/admin and sign-up endpoints', () => {
       body: JSON.stringify({ mode: 'approval' }),
     });
     expect(await mode.json()).toEqual({ mode: 'approval' });
-    expect(await (await api.request('/api/registration')).json()).toEqual({ mode: 'approval' });
+    expect(await (await api.request('/api/registration')).json()).toEqual({
+      mode: 'approval',
+      bootstrap: 'done',
+    });
+  });
+});
+
+describe('bootstrap token', () => {
+  const TOKEN = 'b'.repeat(40);
+  /** Replaces the default harness with one built from this config. */
+  const configure = (config: Parameters<typeof createHarness>[0]) => {
+    h.database.close();
+    h = createHarness(config);
+  };
+
+  it('lets only the token holder become the first admin, even in open mode', async () => {
+    configure({ bootstrapToken: TOKEN });
+    await setMode('open');
+    expect(await h.services.registration.getBootstrapState()).toBe('token');
+    expect(await h.services.registration.admit({ email: 'a@x.test' })).toEqual({
+      allow: false,
+      reason: 'bootstrap_required',
+    });
+    expect(
+      await h.services.registration.admit({ email: 'a@x.test', bootstrapToken: 'wrong' }),
+    ).toEqual({ allow: false, reason: 'bootstrap_required' });
+    // A valid invite does not get around it either (there is no admin to have issued one).
+    expect(
+      await h.services.registration.admit({ email: 'a@x.test', inviteToken: 'f'.repeat(48) }),
+    ).toEqual({ allow: false, reason: 'bootstrap_required' });
+
+    expect(
+      await h.services.registration.admit({ email: 'root@x.test', bootstrapToken: TOKEN }),
+    ).toEqual({ allow: true, role: 'admin', status: 'active' });
+    h.addUser('root', 'admin');
+    expect(await h.services.registration.getBootstrapState()).toBe('done');
+
+    // Afterwards the token is irrelevant: the registration mode decides, and it never grants admin.
+    expect(await h.services.registration.admit({ email: 'b@x.test' })).toEqual({
+      allow: true,
+      role: 'member',
+      status: 'active',
+    });
+    expect(
+      await h.services.registration.admit({ email: 'c@x.test', bootstrapToken: TOKEN }),
+    ).toMatchObject({ allow: true, role: 'member' });
+  });
+
+  it('makes exactly one of two concurrent token holders the admin', async () => {
+    configure({ bootstrapToken: TOKEN });
+    await setMode('invite');
+    const results = await Promise.all([
+      h.services.registration.admit({ email: 'a@x.test', bootstrapToken: TOKEN }),
+      h.services.registration.admit({ email: 'b@x.test', bootstrapToken: TOKEN }),
+    ]);
+    expect(results.filter((r) => r.allow && r.role === 'admin')).toHaveLength(1);
+  });
+
+  it('keeps a public deployment without a token closed', async () => {
+    configure({ requireBootstrapToken: true });
+    await setMode('open');
+    expect(await h.services.registration.getBootstrapState()).toBe('locked');
+    expect(await h.services.registration.admit({ email: 'a@x.test', bootstrapToken: 'x' })).toEqual(
+      { allow: false, reason: 'bootstrap_required' },
+    );
+  });
+
+  it('keeps the old first-sign-up behaviour without a token locally', async () => {
+    expect(await h.services.registration.getBootstrapState()).toBe('open');
+    expect(await h.services.registration.admit({ email: 'a@x.test' })).toMatchObject({
+      role: 'admin',
+    });
+  });
+
+  it('checks the token at /api/bootstrap/claim and hands it to the auth cookie', async () => {
+    configure({ bootstrapToken: TOKEN });
+    const api = createTestApp(h);
+    expect(await (await api.request('/api/registration')).json()).toEqual({
+      mode: 'invite',
+      bootstrap: 'token',
+    });
+    const claim = (token: unknown) =>
+      api.request('/api/bootstrap/claim', { method: 'POST', body: JSON.stringify({ token }) });
+
+    const wrong = await claim('nope');
+    expect(wrong.status).toBe(403);
+    expect(wrong.headers.get('set-cookie')).toBeNull();
+    expect((await claim(undefined)).status).toBe(403);
+
+    const ok = await claim(TOKEN);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('set-cookie')).toMatch(
+      new RegExp(`mab_bootstrap=${TOKEN}; Max-Age=3600; Path=/api/auth; HttpOnly; SameSite=Lax`),
+    );
+
+    await bootstrapped();
+    expect((await claim(TOKEN)).status).toBe(410);
+    expect(await (await api.request('/api/registration')).json()).toMatchObject({
+      bootstrap: 'done',
+    });
+  });
+
+  it('refuses every claim on a locked public deployment', async () => {
+    configure({ requireBootstrapToken: true });
+    const api = createTestApp(h);
+    const res = await api.request('/api/bootstrap/claim', {
+      method: 'POST',
+      body: JSON.stringify({ token: 'anything' }),
+    });
+    expect(res.status).toBe(403);
   });
 });

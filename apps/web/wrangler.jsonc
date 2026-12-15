@@ -49,4 +49,8 @@
     "BETTER_AUTH_URL": "http://localhost:3000",
     // PUBLISH_MODE is local-only: set it in .dev.vars (see .dev.vars.example), never here.
   },
+  // Secrets (wrangler secret put, never here): BETTER_AUTH_SECRET and BOOTSTRAP_TOKEN are required
+  // in production. With a non-local BETTER_AUTH_URL and no BOOTSTRAP_TOKEN, the instance refuses
+  // every sign-up, so nobody but the holder of the token can become the first admin.
+  // (secrets.required is not used: it would hide the optional .dev.vars keys from wrangler dev.)
 }

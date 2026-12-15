@@ -74,6 +74,8 @@ export interface UserListQuery {
 export interface MembershipRepository {
   /** Atomically marks the instance as bootstrapped; true only for the one caller that did it. */
   claimBootstrap(): Promise<boolean>;
+  /** Whether the instance already has its first admin (flag set, or any account exists). */
+  isBootstrapped(): Promise<boolean>;
 
   getUserDetail(id: Id): Promise<UserDetail | null>;
   listUsers(query: UserListQuery): Promise<UserDetail[]>;

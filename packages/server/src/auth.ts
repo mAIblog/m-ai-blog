@@ -3,7 +3,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError } from 'better-auth/api';
 import { createDb, schema } from '@m-ai-blog/db';
 import type { ServerEnv } from './env.ts';
-import { readInviteToken } from './registration.ts';
+import { readBootstrapToken, readInviteToken } from './registration.ts';
 import { buildServices } from './services.ts';
 import type { Services } from '@m-ai-blog/core';
 
@@ -38,19 +38,25 @@ const buildAuth = (env: ServerEnv) => {
           // Every sign-up path (email and OAuth) goes through the registration mode and invites.
           before: async (user, context) => {
             const request = context?.request ?? null;
-            const inviteToken = readInviteToken({
+            const source = {
               headers: context?.headers ?? request?.headers ?? null,
               url: request?.url ?? null,
+            };
+            const decision = await svc().registration.admit({
+              email: user.email,
+              inviteToken: readInviteToken(source),
+              bootstrapToken: readBootstrapToken(source),
             });
-            const decision = await svc().registration.admit({ email: user.email, inviteToken });
             if (!decision.allow) {
               throw new APIError('FORBIDDEN', {
                 message:
-                  decision.reason === 'invite_invalid'
-                    ? 'The invitation is invalid, expired or already used.'
-                    : decision.reason === 'invite_required'
-                      ? 'Registration on this instance requires an invitation.'
-                      : 'Registration is closed on this instance.',
+                  decision.reason === 'bootstrap_required'
+                    ? 'No administrator has been created yet. The first account needs the bootstrap token.'
+                    : decision.reason === 'invite_invalid'
+                      ? 'The invitation is invalid, expired or already used.'
+                      : decision.reason === 'invite_required'
+                        ? 'Registration on this instance requires an invitation.'
+                        : 'Registration is closed on this instance.',
                 code: decision.reason.toUpperCase(),
               });
             }

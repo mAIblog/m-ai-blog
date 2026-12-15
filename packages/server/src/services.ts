@@ -54,6 +54,26 @@ const canonicalOrigin = (env: ServerEnv): string | null => {
   }
 };
 
+const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]', '0.0.0.0']);
+
+/**
+ * Whether the configured public URL is a real deployment (anything but a loopback / *.localhost
+ * origin). Such instances must not let an arbitrary first sign-up become the admin.
+ */
+export function isPublicDeployment(url: string | undefined): boolean {
+  if (!url) return false;
+  try {
+    const { hostname } = new URL(url);
+    return !(
+      LOCAL_HOSTNAMES.has(hostname) ||
+      hostname.endsWith('.localhost') ||
+      hostname.startsWith('127.')
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Connects plugins to already built services (buildServices does this; tests call it directly). */
 export function attachPlugins(
   services: Services,
@@ -92,6 +112,8 @@ export function buildServices(env: ServerEnv, options: ServiceOptions = {}): Ser
     config: {
       ...(env.PUBLISH_MODE === 'immediate' && { publishMode: 'immediate' as const }),
       previewSecret: env.PREVIEW_SECRET ?? env.BETTER_AUTH_SECRET ?? null,
+      bootstrapToken: env.BOOTSTRAP_TOKEN?.trim() || null,
+      requireBootstrapToken: isPublicDeployment(env.BETTER_AUTH_URL),
       ...options.config,
     },
   });

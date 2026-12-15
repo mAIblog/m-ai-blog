@@ -59,6 +59,16 @@ export function createMembershipRepository(db: AnyDatabase): MembershipRepositor
       return rows.length === 1;
     },
 
+    async isBootstrapped() {
+      const rows = await db
+        .select({ id: instanceSettings.id })
+        .from(instanceSettings)
+        .where(and(eq(instanceSettings.id, 1), eq(instanceSettings.bootstrapped, true)))
+        .limit(1);
+      if (rows.length > 0) return true;
+      return (await db.select({ id: users.id }).from(users).limit(1)).length > 0;
+    },
+
     async getUserDetail(id) {
       return first(await db.select(userColumns).from(users).where(eq(users.id, id)).limit(1));
     },

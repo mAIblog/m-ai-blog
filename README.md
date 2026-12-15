@@ -70,7 +70,7 @@ pnpm db:migrate:local                               # ローカル D1 にマイ�
 ```
 
 GitHub ログインを使うときは `apps/web/.dev.vars` に `GITHUB_CLIENT_ID` と `GITHUB_CLIENT_SECRET` を設定します (両方あるときだけ有効)。
-最初にサインアップしたユーザーがインスタンス管理者になります。
+ローカル (`BETTER_AUTH_URL` が localhost) では、最初にサインアップしたユーザーがインスタンス管理者になります。`.dev.vars` に `BOOTSTRAP_TOKEN` を設定すると本番と同じく、トークンを持つ登録だけが管理者になります。
 
 ### コマンド
 
@@ -129,12 +129,16 @@ pnpm db:migrate:local   # wrangler d1 migrations apply DB --local
 
    ```sh
    pnpm exec wrangler secret put BETTER_AUTH_SECRET     # 32 文字以上のランダムな文字列
+   pnpm exec wrangler secret put BOOTSTRAP_TOKEN        # 必須。初期管理者トークン (例: openssl rand -hex 32 の出力)
    pnpm exec wrangler secret put PREVIEW_SECRET         # 任意 (未設定なら BETTER_AUTH_SECRET)
    pnpm exec wrangler secret put GITHUB_CLIENT_ID       # 任意 (GitHub ログイン)
    pnpm exec wrangler secret put GITHUB_CLIENT_SECRET   # 任意
    ```
 
    `FEDERATION_ALLOW_PRIVATE_ADDRESS` は開発専用です。本番では設定しないでください。
+
+   `BOOTSTRAP_TOKEN` は、公開直後に第三者が先にサインアップして管理者を奪うのを防ぎます。管理者がまだいない間は、このトークンを示した登録だけが管理者になり、それ以外の登録は (登録方式が「公開」でも) 「まだ管理者が作成されていません」で拒否されます。
+   `BETTER_AUTH_URL` が localhost 以外なのに `BOOTSTRAP_TOKEN` が未設定のときは、すべての登録を拒否します。管理者ができたあとはトークンは使われません (残しておいても、削除しても構いません)。
 
 4. リモートの D1 にマイグレーションを適用する (本番のスキーマを変更します):
 
@@ -149,7 +153,7 @@ pnpm db:migrate:local   # wrangler d1 migrations apply DB --local
    pnpm exec wrangler deploy
    ```
 
-6. 公開 URL でサインアップし (最初のユーザーが管理者)、`/admin/site` でサイト名などを、`/admin/plugins` でプラグインを設定します。
+6. `https://<公開 URL>/signup?bootstrap=<BOOTSTRAP_TOKEN>` を開いてサインアップします (トークンは入力欄に自動で入り、アドレスバーからは消えます。入力欄に直接貼ってもかまいません)。このアカウントがインスタンス管理者になります。続けて `/admin/site` でサイト名などを、`/admin/plugins` でプラグインを設定します。
 
 ## AI エージェント (MCP) をつなぐ
 
