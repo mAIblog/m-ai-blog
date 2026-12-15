@@ -8,7 +8,8 @@ export const settingsSchema = z.object({
   }),
   blockedHosts: z.array(z.string().trim().min(1).max(253)).max(1000).default([]).meta({
     title: 'ブロックするホスト',
-    description: 'ここに書いたホストからのフォローや投稿は受け付けません (1 行に 1 つ)。',
+    description:
+      'ここに書いたホストとは受信も送信もしません (1 行に 1 つ)。管理画面の「モデレーション」で登録したドメインブロックと同じ扱いです。',
   }),
   memberCacheSeconds: z.number().int().min(0).max(3600).default(300).meta({
     title: 'Org メンバー一覧のキャッシュ (秒)',

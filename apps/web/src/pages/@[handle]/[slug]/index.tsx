@@ -5,7 +5,8 @@ import { OgImageMeta } from '../../../components/site/og-image.tsx';
 import { accentStyle } from '../../../lib/blog-page.ts';
 import { formatDate, isoDate } from '../../../lib/format.ts';
 import { atLeast, languageLabel, loadPublicPost, wasUpdated } from '../../../lib/post-page.ts';
-import { requestUrl } from '../../../lib/site-server.ts';
+import { ReportButton } from '../../../components/site/moderation.tsx';
+import { getViewer, requestUrl } from '../../../lib/site-server.ts';
 import { visibleToc } from '../../../lib/toc.ts';
 
 export default async function PostPage({ handle, slug, query }: PageProps<'/@[handle]/[slug]'>) {
@@ -16,6 +17,7 @@ export default async function PostPage({ handle, slug, query }: PageProps<'/@[ha
     return null;
   }
   const { post, appearance, reactions, languages, ogImage } = loaded;
+  const viewer = await getViewer();
   const current = languages.find((l) => l.current);
   const xDefault = languages.find((l) => l.source);
   const reacted = reactions !== null && reactions.likes + reactions.announces > 0;
@@ -163,6 +165,15 @@ export default async function PostPage({ handle, slug, query }: PageProps<'/@[ha
           )}
         </footer>
       )}
+
+      <aside className="post-report small" aria-label="通報">
+        <ReportButton
+          target={{ type: 'post', postId: post.id }}
+          subject="この記事"
+          signedIn={viewer !== null}
+          returnTo={url.pathname}
+        />
+      </aside>
     </article>
   );
 }

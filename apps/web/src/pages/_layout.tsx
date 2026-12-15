@@ -104,6 +104,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                   <a href="/account">アカウント</a>
                   {viewer.isAdmin && <a href="/admin/site">サイト設定</a>}
                   {viewer.isAdmin && <a href="/admin/plugins">プラグイン</a>}
+                  {viewer.isAdmin && <a href="/admin/moderation">モデレーション</a>}
                 </>
               ) : (
                 <>

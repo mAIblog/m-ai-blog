@@ -214,6 +214,8 @@ export class AccountService {
           await this.#ctx.blobs.delete(asset.r2Key);
         }
       }
+      // Reports about the blog stay for the admins without the deleted content (design §7.6).
+      await repo.closeReportsOfDeletedBlog(blog.id, clock.now());
       await repo.purgeActor(actor.id, blog.id);
       deletedPosts += entry.postCount;
       result.deletedBlogs.push({ handle: entry.handle, kind: entry.kind });
@@ -243,6 +245,7 @@ export class AccountService {
     });
     // Sessions, sign-in methods (password, GitHub, passkeys), notifications, follows and org
     // memberships go with the user row (ON DELETE CASCADE).
+    await repo.forgetModerationUser(userId);
     await repo.deleteUser(userId);
     return result;
   }

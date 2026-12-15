@@ -418,10 +418,19 @@ describe('inbox', () => {
     expect(await store.countFollowers(actor.id)).toBe(1);
   });
 
-  it('rejects follows from blocked hosts', async () => {
+  it('ignores follows from hosts the instance blocks (no answer is sent there)', async () => {
     const { federation, store, receive } = mockFederation();
     const { actor } = await blogOf(alice, 'alice');
     await plugins.update('activitypub', { settings: { blockedHosts: ['remote.example'] } });
+    await receive(followOf(actor.id));
+    expect(await store.listFollowers(actor.id)).toEqual([]);
+    expect(federation.sentActivities).toEqual([]);
+  });
+
+  it('rejects follows that the blog blocks', async () => {
+    const { federation, store, receive } = mockFederation();
+    const { actor } = await blogOf(alice, 'alice');
+    await store.setBlogSettings(actor.id, { manuallyApprovesFollowers: false, blocked: [REMOTE] });
     await receive(followOf(actor.id));
     expect(await store.listFollowers(actor.id)).toEqual([]);
     expect(federation.sentActivities.map((s) => s.activity.constructor)).toEqual([Reject]);
@@ -1090,6 +1099,278 @@ describe('HTTP endpoints (real Fedify)', () => {
     expect(await saved.json()).toEqual({
       manuallyApprovesFollowers: true,
       blocked: ['spam.example'],
+      removedFollowers: 0,
+    });
+  });
+});
+
+describe('moderation (design §7.6)', () => {
+  const followOf = (actorId: string, id = 'https://remote.example/follows/1') =>
+    new Follow({ id: new URL(id), actor: carol(), object: new URL(`${ORIGIN}/users/${actorId}`) });
+
+  const carolRecord = () =>
+    h.services.context.repo.upsertRemoteActor({
+      uri: REMOTE,
+      handle: 'carol',
+      host: 'remote.example',
+      type: 'Person',
+      displayName: 'Carol',
+      url: null,
+      inboxUrl: `${REMOTE}/inbox`,
+      sharedInboxUrl: null,
+      softwareName: null,
+      fetchedAt: new Date(),
+    });
+
+  const remoteArticle = (n: number) =>
+    new Create({
+      id: new URL(`https://remote.example/ap/articles/${n}#create`),
+      actor: new URL(REMOTE),
+      object: new Article({
+        id: new URL(`https://remote.example/ap/articles/${n}`),
+        attribution: new URL(REMOTE),
+        name: `Remote ${n}`,
+        content: '<p>hi</p>',
+      }),
+    });
+
+  it('suspending a server removes its followers and follows and sends it nothing', async () => {
+    const { federation, store, receive } = mockFederation();
+    const admin = h.addUser('root', 'admin');
+    const { actor } = await blogOf(alice, 'alice');
+    await receive(followOf(actor.id));
+    expect(await store.countFollowers(actor.id)).toBe(1);
+    const remote = await carolRecord();
+    await h.services.context.repo.insertFollow({
+      followerUserId: 'bob',
+      localBlogId: null,
+      remoteActorId: remote.id,
+      status: 'accepted',
+    });
+    await receive(remoteArticle(1));
+    expect(await h.services.follows.timeline(bob)).toHaveLength(1);
+    federation.reset();
+
+    const result = await h.services.moderation.blockDomain(admin, { domain: 'REMOTE.example.' });
+    expect(result).toMatchObject({ removedFollows: 1, removedFollowers: 1 });
+    expect(result.block.domain).toBe('remote.example');
+    expect(await store.countFollowers(actor.id)).toBe(0);
+    expect(await h.services.follows.listFollowing(bob)).toEqual([]);
+    expect(await h.services.follows.timeline(bob)).toEqual([]);
+    // Suspended: not even an Undo or a Reject goes there.
+    expect(federation.sentActivities).toEqual([]);
+
+    // Nothing more is accepted from it: no follow, no posts.
+    await receive(followOf(actor.id, 'https://remote.example/follows/2'));
+    expect(await store.countFollowers(actor.id)).toBe(0);
+    await h.services.context.repo.insertFollow({
+      followerUserId: 'bob',
+      localBlogId: null,
+      remoteActorId: remote.id,
+      status: 'accepted',
+    });
+    await receive(remoteArticle(2));
+    expect(await h.services.follows.timeline(bob)).toEqual([]);
+    expect(federation.sentActivities).toEqual([]);
+  });
+
+  it('drops recipients on suspended servers from every delivery', async () => {
+    const { federation, runtime } = mockFederation();
+    const admin = h.addUser('root', 'admin');
+    const { actor } = await blogOf(alice, 'alice');
+    await h.services.moderation.blockDomain(admin, { domain: 'remote.example' });
+    const c = runtime.context();
+    const note = () =>
+      new Create({
+        id: new URL(`${ORIGIN}/ap/x/${crypto.randomUUID()}`),
+        actor: c.getActorUri(actor.id),
+      });
+    await c.sendActivity(
+      { identifier: actor.id },
+      {
+        id: new URL('https://sub.remote.example/users/x'),
+        inboxId: new URL('https://sub.remote.example/inbox'),
+      },
+      note(),
+    );
+    expect(federation.sentActivities).toEqual([]);
+    await c.sendActivity(
+      { identifier: actor.id },
+      [
+        { id: new URL(REMOTE), inboxId: new URL(`${REMOTE}/inbox`) },
+        { id: new URL('https://ok.example/users/y'), inboxId: new URL('https://ok.example/inbox') },
+      ],
+      note(),
+    );
+    expect(federation.sentActivities).toHaveLength(1);
+    // Looking up an account there is refused before any request goes out.
+    await expect(runtime.port().resolveActor('@carol@remote.example')).rejects.toMatchObject({
+      code: 'forbidden',
+      details: { reason: 'instance_blocked' },
+    });
+  });
+
+  it("a user's block removes the follower (with a Reject) and refuses it from then on", async () => {
+    const { federation, store, receive } = mockFederation();
+    const { actor } = await blogOf(alice, 'alice');
+    await receive(followOf(actor.id));
+    const remote = await carolRecord();
+    federation.reset();
+
+    const block = await h.services.moderation.block(alice, { remoteActorId: remote.id });
+    expect(block).toMatchObject({ kind: 'actor', value: REMOTE });
+    expect(await store.countFollowers(actor.id)).toBe(0);
+    expect(federation.sentActivities.map((s) => s.activity.constructor)).toEqual([Reject]);
+
+    federation.reset();
+    await receive(followOf(actor.id, 'https://remote.example/follows/2'));
+    expect(await store.countFollowers(actor.id)).toBe(0);
+    expect(federation.sentActivities.map((s) => s.activity.constructor)).toEqual([Reject]);
+
+    // Blocks are per user: bob's blog still takes carol's follow.
+    const { actor: bobActor } = await blogOf(bob, 'bob');
+    await receive(followOf(bobActor.id, 'https://remote.example/follows/3'));
+    expect(await store.countFollowers(bobActor.id)).toBe(1);
+
+    // Unblocked, carol can follow again.
+    await h.services.moderation.unblock(alice, block.id);
+    await receive(followOf(actor.id, 'https://remote.example/follows/4'));
+    expect(await store.countFollowers(actor.id)).toBe(1);
+  });
+
+  it("hides blocked accounts and servers from the user's timeline", async () => {
+    const { receive } = mockFederation();
+    const remote = await carolRecord();
+    await h.services.context.repo.insertFollow({
+      followerUserId: 'bob',
+      localBlogId: null,
+      remoteActorId: remote.id,
+      status: 'accepted',
+    });
+    await receive(remoteArticle(1));
+    expect(await h.services.follows.timeline(bob)).toHaveLength(1);
+    await h.services.moderation.block(bob, { target: 'remote.example' });
+    expect(await h.services.follows.timeline(bob)).toEqual([]);
+    // The block also ended the follow.
+    expect(await h.services.follows.listFollowing(bob)).toEqual([]);
+  });
+
+  it('removes existing followers that a new blog block list matches', async () => {
+    const { store, receive } = mockFederation();
+    const { blog, actor } = await blogOf(alice, 'alice');
+    await receive(followOf(actor.id));
+    const server = createApp({
+      plugins: [activityPub],
+      services: () => h.services,
+      resolvePrincipal: async (c) => {
+        const userId = c.req.header('x-test-user');
+        return userId ? { via: 'session', userId } : null;
+      },
+    });
+    const saved = await server.request(
+      `${ORIGIN}/api/plugins/activitypub/blogs/${blog.id}/settings`,
+      {
+        method: 'PUT',
+        headers: { 'x-test-user': 'alice', 'content-type': 'application/json' },
+        body: JSON.stringify({ manuallyApprovesFollowers: false, blocked: ['*.remote.example'] }),
+      },
+      {} as ServerEnv,
+    );
+    expect(await saved.json()).toMatchObject({ removedFollowers: 1 });
+    expect(await store.countFollowers(actor.id)).toBe(0);
+  });
+
+  describe('HTTP (real Fedify)', () => {
+    const env = {} as ServerEnv;
+    const app = () =>
+      createApp({
+        plugins: [activityPub],
+        services: () => h.services,
+        resolvePrincipal: async () => null,
+      });
+    const activity = (actor: string) =>
+      JSON.stringify({
+        '@context': 'https://www.w3.org/ns/activitystreams',
+        id: `${actor}/activities/1`,
+        type: 'Follow',
+        actor,
+        object: `${ORIGIN}/users/x`,
+      });
+
+    it('turns away inbox deliveries from suspended servers before verifying them', async () => {
+      const admin = h.addUser('root', 'admin');
+      await h.services.moderation.blockDomain(admin, { domain: 'evil.example' });
+      const server = app();
+      const post = (headers: Record<string, string>, body: string) =>
+        server.request(
+          `${ORIGIN}/inbox`,
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/activity+json', ...headers },
+            body,
+          },
+          env,
+        );
+      // Signed with a key of the suspended server.
+      const signed = await post(
+        {
+          signature:
+            'keyId="https://evil.example/users/m#main-key",algorithm="rsa-sha256",headers="(request-target) host date",signature="eA=="',
+        },
+        activity('https://ok.example/users/m'),
+      );
+      expect(signed.status).toBe(403);
+      // RFC 9421 form, subdomain.
+      const rfc = await post(
+        { 'signature-input': 'sig1=("@method");keyid="https://a.evil.example/key";alg="ed25519"' },
+        activity('https://ok.example/users/m'),
+      );
+      expect(rfc.status).toBe(403);
+      // The activity claims an actor there.
+      expect((await post({}, activity('https://evil.example/users/m'))).status).toBe(403);
+      // Others reach Fedify (which wants a signature).
+      expect((await post({}, activity('https://ok.example/users/m'))).status).not.toBe(403);
+    });
+
+    it('leaves blocked followers out of the followers collection', async () => {
+      const { actor } = await blogOf(alice, 'alice');
+      const store = new ApStore(ctx.db);
+      for (const [uri, host] of [
+        [REMOTE, 'remote.example'],
+        ['https://ok.example/users/dave', 'ok.example'],
+      ] as const) {
+        const remote = await h.services.context.repo.upsertRemoteActor({
+          uri,
+          handle: null,
+          host,
+          type: 'Person',
+          displayName: null,
+          url: null,
+          inboxUrl: `${uri}/inbox`,
+          sharedInboxUrl: null,
+          softwareName: null,
+          fetchedAt: new Date(),
+        });
+        await store.upsertFollower({
+          actorId: actor.id,
+          remoteActorId: remote.id,
+          followUri: null,
+          status: 'accepted',
+        });
+      }
+      // Set directly (as if the removal had missed it): delivery still skips it.
+      await h.services.context.repo.insertUserBlock({
+        userId: 'alice',
+        kind: 'domain',
+        value: 'remote.example',
+      });
+      const res = await app().request(
+        `${ORIGIN}/users/${actor.id}/followers`,
+        { headers: { accept: 'application/activity+json' } },
+        env,
+      );
+      const json = (await res.json()) as { orderedItems?: string[]; items?: string[] };
+      expect(json.orderedItems ?? json.items).toEqual(['https://ok.example/users/dave']);
     });
   });
 });

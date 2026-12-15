@@ -24,7 +24,8 @@ export default async function UserAdminPage() {
       <h1 className="page-title">ユーザー管理</h1>
       <p className="muted small">
         <a href="/admin/site">サイト設定</a> で登録方式 (招待制 / 承認制 / 公開)
-        を切り替えられます。
+        を切り替えられます。通報への対応は <a href="/admin/moderation">モデレーション</a>{' '}
+        で行います。
       </p>
       <UserAdmin viewerId={viewer.userId} />
     </section>

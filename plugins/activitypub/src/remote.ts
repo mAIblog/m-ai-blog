@@ -1,6 +1,6 @@
 import type { Context } from '@fedify/fedify';
 import { getActorTypeName, type Actor, type Recipient } from '@fedify/vocab';
-import type { RemoteActorRecord } from '@m-ai-blog/core';
+import { matchesBlockRules, type BlockRule, type RemoteActorRecord } from '@m-ai-blog/core';
 import { repoOf, type ApData } from './types.ts';
 
 const NODEINFO_TTL_MS = 24 * 60 * 60 * 1000;
@@ -40,17 +40,105 @@ export function matchesBlockList(actorUri: URL, list: readonly string[]): boolea
   });
 }
 
-/** Instance-wide block list plus, when given, the block list of the local actor. */
+/**
+ * Servers the instance suspended (design §7.6): the plugin's own list of hosts plus the domain
+ * blocks the admin set in /admin. Nothing is accepted from them and nothing is sent to them.
+ */
+export async function instanceBlocker(data: ApData): Promise<(uri: URL) => boolean> {
+  const [settings, domains] = await Promise.all([
+    data.plugin.settings(),
+    repoOf(data).listDomainBlocks(),
+  ]);
+  const rules: BlockRule[] = domains.map((d) => ({ kind: 'domain', value: d.domain }));
+  return (uri) => matchesBlockList(uri, settings.blockedHosts) || matchesBlockRules(uri, rules);
+}
+
+export async function isInstanceBlocked(data: ApData, uri: URL): Promise<boolean> {
+  return (await instanceBlocker(data))(uri);
+}
+
+/**
+ * What one local actor refuses: the blog's block list and, for a user's own blog, the blocks
+ * the user set (accounts and servers).
+ */
+export async function localBlocker(
+  data: ApData,
+  localActorId: string,
+): Promise<(uri: URL) => boolean> {
+  const repo = repoOf(data);
+  const [blog, actor] = await Promise.all([
+    data.store.getBlogSettings(localActorId),
+    repo.getActor(localActorId),
+  ]);
+  const own: BlockRule[] =
+    actor?.kind === 'user' && actor.userId
+      ? (await repo.listUserBlocks(actor.userId)).map((b) => ({ kind: b.kind, value: b.value }))
+      : [];
+  return (uri) => matchesBlockList(uri, blog.blocked) || matchesBlockRules(uri, own);
+}
+
+/** Instance-wide blocks plus, when given, the blocks of the local actor. */
 export async function isBlocked(
   data: ApData,
   actorUri: URL,
   localActorId?: string,
 ): Promise<boolean> {
-  const settings = await data.plugin.settings();
-  if (matchesBlockList(actorUri, settings.blockedHosts)) return true;
+  if (await isInstanceBlocked(data, actorUri)) return true;
   if (!localActorId) return false;
-  const blog = await data.store.getBlogSettings(localActorId);
-  return matchesBlockList(actorUri, blog.blocked);
+  return (await localBlocker(data, localActorId))(actorUri);
+}
+
+/** keyId / keyid of a draft-cavage `Signature` or an RFC 9421 `Signature-Input` header. */
+export function signatureKeyIds(headers: Headers): string[] {
+  const ids: string[] = [];
+  for (const name of ['signature', 'signature-input']) {
+    const value = headers.get(name);
+    if (!value) continue;
+    for (const match of value.matchAll(/keyid="([^"]*)"/gi)) if (match[1]) ids.push(match[1]);
+  }
+  return ids;
+}
+
+const MAX_PEEK_BYTES = 1024 * 1024;
+
+/** The `actor` an activity claims (string, object or first of a list), read before Fedify. */
+export async function claimedActor(request: Request): Promise<string | null> {
+  if (request.method !== 'POST') return null;
+  const length = Number(request.headers.get('content-length') ?? '0');
+  if (length > MAX_PEEK_BYTES) return null;
+  try {
+    const text = await request.clone().text();
+    if (text.length > MAX_PEEK_BYTES) return null;
+    const body = JSON.parse(text) as { actor?: unknown };
+    const actor = Array.isArray(body.actor) ? body.actor[0] : body.actor;
+    if (typeof actor === 'string') return actor;
+    if (actor && typeof actor === 'object' && typeof (actor as { id?: unknown }).id === 'string') {
+      return (actor as { id: string }).id;
+    }
+  } catch {
+    // not JSON: Fedify answers it
+  }
+  return null;
+}
+
+/**
+ * Early refusal (before Fedify verifies anything, so no key of a suspended server is fetched
+ * and nothing is queued): a request signed with a key of a suspended server, or an activity
+ * whose actor lives on one.
+ */
+export async function blockedRequest(data: ApData, request: Request): Promise<boolean> {
+  const keyIds = signatureKeyIds(request.headers);
+  const actor = await claimedActor(request);
+  const claimed = [...keyIds, ...(actor ? [actor] : [])];
+  if (claimed.length === 0) return false;
+  const blocked = await instanceBlocker(data);
+  return claimed.some((value) => {
+    try {
+      return blocked(new URL(value));
+    } catch {
+      return false;
+    }
+  });
 }
 
 export const recipientOf = (actor: {
