@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_800f5d5a-6027-454c-a3a5-d53ba97fef22",
+  "agent_id": "a5a683fbf2ef6bca6",
+  "subagent_type": "general-purpose",
+  "task_description": "Replace 版 wording in UI",
+  "token_usage": {
+    "input_tokens": 14,
+    "cache_creation_tokens": 57554,
+    "cache_read_tokens": 283068,
+    "output_tokens": 7739,
+    "api_call_count": 72
+  },
+  "started_at": "2026-12-15T08:47:59.265958+09:00",
+  "completed_at": "2026-12-15T08:50:11.055612+09:00"
+}
