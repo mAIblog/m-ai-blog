@@ -1,0 +1,96 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9VQWQ622VGBD35BQEZ3Y5N7",
+  "session_id": "af8fc394-474e-432c-884a-adf74ca07079",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-15T02:18:23.372063Z",
+  "branch": "main",
+  "checkpoints_count": 5,
+  "save_step_count": 5,
+  "files_touched": [
+    "apps/site/404.html",
+    "apps/site/en/guide/index.html",
+    "apps/site/en/index.html",
+    "apps/site/en/setup/index.html",
+    "apps/site/guide/index.html",
+    "apps/site/index.html",
+    "apps/site/package.json",
+    "apps/site/public/brand/apple-touch-icon.png",
+    "apps/site/public/brand/favicon-16.png",
+    "apps/site/public/brand/favicon-32.png",
+    "apps/site/public/brand/icon-512.png",
+    "apps/site/public/brand/mAIblog-logo-inverse.svg",
+    "apps/site/public/brand/mAIblog-logo.svg",
+    "apps/site/public/brand/mAIblog-mark.svg",
+    "apps/site/public/favicon.ico",
+    "apps/site/public/fonts/OFL-BarlowCondensed.txt",
+    "apps/site/public/fonts/barlow-condensed-latin-300.woff2",
+    "apps/site/public/fonts/barlow-condensed-latin-500.woff2",
+    "apps/site/public/fonts/barlow-condensed-latin-700.woff2",
+    "apps/site/public/ogp.png",
+    "apps/site/public/posters/intro.webp",
+    "apps/site/public/posters/setup.webp",
+    "apps/site/public/posters/usage.webp",
+    "apps/site/public/robots.txt",
+    "apps/site/public/sitemap.xml",
+    "apps/site/setup/index.html",
+    "apps/site/src/site.ts",
+    "apps/site/src/styles.css",
+    "apps/site/tsconfig.json",
+    "apps/site/vite.config.ts",
+    "apps/site/wrangler.jsonc",
+    "package.json",
+    "pnpm-lock.yaml"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "f62b81b9bee5",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 70,
+    "cache_creation_tokens": 52724,
+    "cache_read_tokens": 11135117,
+    "output_tokens": 19718,
+    "api_call_count": 35,
+    "subagent_tokens": {
+      "input_tokens": 196,
+      "cache_creation_tokens": 554184,
+      "cache_read_tokens": 14666528,
+      "output_tokens": 140530,
+      "api_call_count": 98
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 766,
+    "cache_creation_tokens": 762347,
+    "cache_read_tokens": 76218623,
+    "output_tokens": 247616,
+    "api_call_count": 360,
+    "subagent_tokens": {
+      "input_tokens": 2820,
+      "cache_creation_tokens": 7457814,
+      "cache_read_tokens": 256435676,
+      "output_tokens": 1950729,
+      "api_call_count": 1403
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 307,
+    "layers": {
+      "betterleaks": 6,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 28,
+      "credentialed_uri": 0,
+      "entropy": 294,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 35
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_8b5e1015-963c-40a0-84ad-0198e5494320",
+  "agent_id": "a7c2046eecd1fe66f",
+  "subagent_type": "general-purpose",
+  "task_description": "Article OGP sample images",
+  "token_usage": {
+    "input_tokens": 38,
+    "cache_creation_tokens": 93882,
+    "cache_read_tokens": 1230474,
+    "output_tokens": 21773,
+    "api_call_count": 83
+  },
+  "started_at": "2026-12-15T11:10:14.687379+09:00",
+  "completed_at": "2026-12-15T11:14:33.279571+09:00"
+}
