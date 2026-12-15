@@ -1244,7 +1244,9 @@ export class PostService {
     if (post.headRevisionId !== job.revisionId)
       return { status: 'skipped', reason: 'head_changed' };
     const approval = await repo.findActiveApproval(job.revisionId);
-    if (!approval) return { status: 'skipped', reason: 'approval_missing' };
+    // An approval whose approver deleted the account no longer counts (design §3.1).
+    const approvedBy = approval?.approvedBy;
+    if (!approval || !approvedBy) return { status: 'skipped', reason: 'approval_missing' };
     const now = clock.now();
     if (!options.ignoreSchedule && post.scheduledAt && post.scheduledAt.getTime() > now.getTime()) {
       return {
@@ -1285,10 +1287,10 @@ export class PostService {
 
     await audit(
       this.#ctx,
-      approval.agentClientId ? agentPrincipal(approval.approvedBy, approval.agentClientId) : null,
+      approval.agentClientId ? agentPrincipal(approvedBy, approval.agentClientId) : null,
       {
         blogId: post.blogId,
-        actorUserId: approval.approvedBy,
+        actorUserId: approvedBy,
         action: 'post.publish',
         targetType: 'post',
         targetId: post.id,
@@ -1300,7 +1302,7 @@ export class PostService {
     await this.#notifySafely(() =>
       this.#notifications
         .notify({
-          userIds: [post.authorUserId, approval.approvedBy].filter((id): id is Id => !!id),
+          userIds: [post.authorUserId, approvedBy].filter((id): id is Id => !!id),
           kind: 'post_published',
           blogId: post.blogId,
           subjectType: 'post',

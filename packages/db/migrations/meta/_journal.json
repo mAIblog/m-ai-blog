@@ -99,6 +99,13 @@
       "when": 1797311623192,
       "tag": "0013_agent_rate_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1797340332181,
+      "tag": "0014_account_deletion",
+      "breakpoints": true
     }
   ]
 }

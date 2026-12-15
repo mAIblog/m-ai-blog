@@ -128,9 +128,8 @@ export const approvals = sqliteTable(
     revisionId: text()
       .notNull()
       .references(() => revisions.id, { onDelete: 'cascade' }),
-    approvedBy: text()
-      .notNull()
-      .references(() => users.id),
+    // null once the approving account is deleted (the approval itself stays in the history)
+    approvedBy: text().references(() => users.id, { onDelete: 'set null' }),
     // set when an agent published under the blog's auto-publish policy
     agentClientId: text(),
     approvedAt: createdAt(),

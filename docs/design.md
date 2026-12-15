@@ -60,7 +60,7 @@ plugins/
 - `posts`(`blog_id`, `slug`, `status`, `head_revision_id`, `published_revision_id`)
 - `revisions`(追記のみ: `parent_id`, `author_kind`=human|agent, `agent_client_id`, `body_md`, `frontmatter_json`, `content_hash`, `html`)
 - `suggestions`(AI の提案: revision の範囲、置換テキスト、状態 open / accepted / rejected)
-- `approvals`(`revision_id`, `approved_by`, `approved_at`)← **承認はリビジョンに紐づける**
+- `approvals`(`revision_id`, `approved_by`, `approved_at`)← **承認はリビジョンに紐づける**。`approved_by` は承認したアカウントが削除されると NULL
 - `assets`(R2 のキー、MIME、サイズ、`blog_id`)
 - `follows`(`follower_user_id` → `local_blog_id` | `remote_actor_id`)、`remote_actors`、`inbox_items`(マイページのタイムライン)
 - `audit_log`(actor、操作、リビジョンのハッシュ)
@@ -290,6 +290,16 @@ AI エージェントによる大量投稿を防ぐため、MCP 経由の操作�
   - ログイン画面: `signIn.email` が `twoFactorRedirect` を返したら TOTP / バックアップコードの入力欄に切り替える。アカウント設定: パスワード再入力 → QR (otpauth URI) 表示 → コード確認で有効化、バックアップコードの再生成、無効化。
   - 管理者には有効化を促すバナーを出す (強制はしない)。パスワード再設定メールでは 2FA を外さない (外すのは管理者のリセット操作として別途)。
   - MCP / エージェントの OAuth 同意画面は Web セッション前提なので、2FA 済みセッションだけが同意できる形で自然に効く。
+
+## 7.4.1 アカウントの削除とエクスポート (2026-12-15 追加)
+
+- **ブログごとの扱い** (`AccountService.plan`): 個人ブログと、メンバーが自分だけの Org は削除。Org でほかにオーナーがいる、または自分がオーナーでなければメンバーから外れる (`org.leave`、reason: account_deleted)。オーナーが自分だけでほかのメンバーがいる Org は `sole_owner` で拒否し、先にオーナーを移してもらう (勝手に昇格させない)。有効な管理者が自分だけなら `last_admin` で拒否。
+- **本人確認** (Web セッションのみ。エージェントは 403): パスワード (Better Auth の `verifyPassword`)、確認メールのワンタイムトークン (KV に SHA-256 で保存、30 分、本人だけが 1 回使える)、または 5 分以内にログインしたセッション (パスキーで再ログインした直後)。加えてハンドル (ブログが無ければメールアドレス) の入力。失敗は KV で数え、15 分に 5 回で 429。非 GET は Origin が一致し JSON のときだけ受ける (CSRF)。本人確認は確認文字列とブロッカーの検査のあとに行うので、打ち間違いでトークンを使い切らない。
+- **削除の順序**: リモートのフォローに Undo(Follow) → 予約公開の承認を無効化 (記事は承認待ちへ) → 各ブログ: R2 の画像を先に消す (失敗したら何も消さずに止める) → 監査ログと inbox_items を消してから actor を削除 (cascade で blog・記事・リビジョン・画像の行) → `blog:afterDelete` フック → `account.delete` を記録 → users を削除 (cascade でセッション・ログイン方法・パスキー・メンバーシップ・通知)。最後に OAuth の許可を取り消し (トークンも消える)、認証 Cookie を失効させる。D1 は外部キーが常に有効なので、`approvals.approved_by` は `ON DELETE SET NULL` にした (migration 0014、テーブル再作成は `PRAGMA defer_foreign_keys`)。
+- **監査ログの方針**: 削除したブログの行は消す。ほかの行は残し、操作者 (`actor_user_id`) が NULL になる。`account.delete` 自体は blog / actor / target を NULL にし、件数 (削除したブログ・外れた Org・記事) だけを持つ。メールアドレス・ハンドル・ユーザー ID は残さない。ほかの行の metadata にハンドルなどが含まれる場合 (招待など) は残るが、操作者と結びつかない。
+- **ActivityPub**: フックで消えるブログの配信済み記事 ID を `ap_retractions` に、Actor を `ap_deleted_actors` に記録してジョブ (`retract-actor`) を積む。ジョブは 20 件ずつ `Delete(Tombstone)` を送って再投入し、残りが無くなったら Actor の `Delete` (to Public、cc followers、共有 inbox 優先) を送ってから鍵・フォロワーなどプラグインの行を消す。送信中は保存済みの鍵で署名し (新しい鍵は作らない)、Actor の URL は Tombstone (410) を返す。Fedify のキューのメッセージは鍵を含むので、送信を積んだあとに鍵を消してよい。
+- **エクスポート**: `GET /api/blogs/:id/export` (`manage` 権限、Web セッションのみ)。`posts/<slug>.md` (編集中の版。frontmatter が無ければ title を付ける)、公開中の版が違えば `posts/<slug>.published.md`、`media/<R2 のキー>` (合計 64 MiB まで。超えた分は `export.json` の `skippedMedia` に)、`export.json` (format: maiblog-blog-export, version 1)。インポートは未実装。
+- **制限**: 1 回のリクエストで消すので、記事や画像が非常に多いブログ (数千件) は Workers のサブリクエストや D1 の上限に当たりうる。その場合はジョブで分割する必要がある (未対応)。
 
 ## 7.5 Zenn からの取り込み (2026-12-15 追加、plugins/zenn-import)
 

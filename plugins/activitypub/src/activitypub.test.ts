@@ -24,7 +24,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 import { registerFederation } from './federation.ts';
 import { activityPub } from './index.ts';
 import { matchesBlockList } from './remote.ts';
-import { ApRuntime, setApRuntime, UPDATE_JOB } from './runtime.ts';
+import { ApRuntime, RETRACT_JOB, setApRuntime, UPDATE_JOB } from './runtime.ts';
 import type { ApSettings } from './settings.ts';
 import { ApStore } from './store.ts';
 import type { ApData } from './types.ts';
@@ -1091,5 +1091,88 @@ describe('HTTP endpoints (real Fedify)', () => {
       manuallyApprovesFollowers: true,
       blocked: ['spam.example'],
     });
+  });
+});
+
+describe('account deletion', () => {
+  /** Runs queued plugin jobs (and the ones they queue) until none is left. */
+  async function drainJobs() {
+    for (let done = 0; ;) {
+      const jobs = pluginJobs().slice(done);
+      if (jobs.length === 0) return;
+      for (const job of jobs) await plugins.runJob(job.job);
+      done += jobs.length;
+    }
+  }
+
+  it('retracts delivered posts, then the actor, and forgets its followers and keys', async () => {
+    const { federation, store, receive } = mockFederation();
+    const { blog, actor } = await blogOf(alice, 'alice');
+    const { post: first } = await publishPost(alice, blog.id, 'first', 'First');
+    const { post: second } = await publishPost(alice, blog.id, 'second', 'Second');
+    // Never delivered: nothing to retract.
+    await h.services.posts.createDraft(alice, {
+      blogId: blog.id,
+      slug: 'draft',
+      title: 'D',
+      bodyMd: 'd',
+    });
+    await receive(
+      new Follow({
+        id: new URL(`${REMOTE}#follow`),
+        actor: carol(),
+        object: new URL(`${ORIGIN}/users/${actor.id}`),
+      }),
+    );
+    expect(await store.countFollowers(actor.id)).toBe(1);
+    federation.reset();
+
+    await h.services.accounts.deleteAccount(alice, { confirmation: 'alice' });
+    expect(pluginJobs().map((j) => j.job.job)).toEqual([RETRACT_JOB]);
+    expect(await store.getDeletedActor(actor.id)).not.toBeNull();
+    await drainJobs();
+
+    const sent = federation.sentActivities.map((s) => s.activity as Delete);
+    expect(sent.every((a) => a instanceof Delete)).toBe(true);
+    expect(sent.map((a) => a.objectId?.href)).toEqual([
+      ...[first.id, second.id].toSorted().map((id) => `${ORIGIN}/ap/articles/${id}`),
+      `${ORIGIN}/users/${actor.id}`,
+    ]);
+    expect(sent.at(-1)?.actorId?.href).toBe(`${ORIGIN}/users/${actor.id}`);
+    expect(await store.countFollowers(actor.id)).toBe(0);
+    expect(await store.getKeys(actor.id)).toEqual([]);
+    expect(await store.listRetractions(actor.id, 10)).toEqual([]);
+  });
+
+  it('answers 410 Gone for the deleted actor and signs the retraction with its old keys', async () => {
+    const env = {} as ServerEnv;
+    const server = createApp({
+      plugins: [activityPub],
+      services: () => h.services,
+      resolvePrincipal: async () => null,
+    });
+    const { blog, actor } = await blogOf(alice, 'alice');
+    await publishPost(alice, blog.id, 'hello', 'Hello');
+    const AP = { accept: 'application/activity+json' };
+    expect((await server.request(`${ORIGIN}/users/${actor.id}`, { headers: AP }, env)).status).toBe(
+      200,
+    );
+    const store = new ApStore(ctx.db);
+    expect((await store.getKeys(actor.id)).length).toBeGreaterThan(0);
+
+    await h.services.accounts.deleteAccount(alice, { confirmation: 'alice' });
+    // Real Fedify: sending fails without keys, so this checks the deleted actor still has them.
+    await drainJobs();
+    expect(await store.getKeys(actor.id)).toEqual([]);
+
+    const gone = await server.request(`${ORIGIN}/users/${actor.id}`, { headers: AP }, env);
+    expect(gone.status).toBe(410);
+    expect(((await gone.json()) as { type: string }).type).toBe('Tombstone');
+    const finger = await server.request(
+      `${ORIGIN}/.well-known/webfinger?resource=acct:alice@blog.example`,
+      {},
+      env,
+    );
+    expect(finger.status).toBe(404);
   });
 });

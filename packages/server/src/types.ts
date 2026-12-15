@@ -1,4 +1,5 @@
 import type { EmailPort, Principal, Services } from '@m-ai-blog/core';
+import type { AccountAuth } from './account-auth.ts';
 import type { AuthSession } from './auth.ts';
 import type { ServerEnv } from './env.ts';
 
@@ -11,5 +12,7 @@ export interface AppEnv {
     services: Services;
     /** Transactional email (Cloudflare Email Sending or the console), rate limited per recipient. */
     mailer: EmailPort;
+    /** Overrides Better Auth for re-authentication before account deletion (tests). */
+    accountAuth: AccountAuth | undefined;
   };
 }
