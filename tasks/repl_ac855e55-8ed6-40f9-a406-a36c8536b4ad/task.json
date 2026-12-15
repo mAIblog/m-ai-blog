@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_ac855e55-8ed6-40f9-a406-a36c8536b4ad",
+  "agent_id": "a589034c2996ca3dd",
+  "subagent_type": "general-purpose",
+  "task_description": "MCP rate limiting",
+  "token_usage": {
+    "input_tokens": 128,
+    "cache_creation_tokens": 273563,
+    "cache_read_tokens": 12730907,
+    "output_tokens": 86209,
+    "api_call_count": 278
+  },
+  "started_at": "2026-12-15T14:07:07.063691+09:00",
+  "completed_at": "2026-12-15T14:20:38.620592+09:00"
+}
