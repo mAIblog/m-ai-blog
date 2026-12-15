@@ -20,6 +20,7 @@
   }
 
   .auth-form input {
+    min-height: 2.75rem;
     padding: 0.45rem 0.6rem;
     border: 1px solid var(--mb-color-border);
     border-radius: var(--mb-radius-sm);
@@ -28,19 +29,69 @@
     font: inherit;
   }
 
+  /* Login / sign-up buttons: full width, the same height as the inputs above them. */
+  .auth-button {
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 2.75rem;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+
+  .auth-button-icon {
+    flex: none;
+  }
+
+  .auth-submit {
+    margin-top: 0.5rem;
+  }
+
+  .auth-alternatives {
+    display: grid;
+    gap: 0.6rem;
+  }
+
+  /* 「または」 between the password form and passkey / GitHub */
+  .auth-divider {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0.25rem 0;
+    color: var(--mb-color-text-muted);
+    font-size: 0.8rem;
+  }
+
+  .auth-divider::before,
+  .auth-divider::after {
+    content: '';
+    flex: 1;
+    border-top: 1px solid var(--mb-color-border);
+  }
+
   .error {
     color: #b04a4a;
   }
 
-  /* /account: password, GitHub and passkeys inside the ログイン方法 panel */
+  /* /account */
+  .account-settings {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  .account-address {
+    margin: 0;
+  }
+
+  /* Sub-sections of a panel (address / change, password / GitHub / passkeys), ruled apart */
   .login-method {
     display: grid;
     gap: 0.5rem;
   }
 
   .login-method + .login-method {
-    margin-top: 1rem;
-    padding-top: 1rem;
+    margin-top: 1.25rem;
+    padding-top: 1.25rem;
     border-top: 1px solid var(--mb-color-border);
   }
 }

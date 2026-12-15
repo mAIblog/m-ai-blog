@@ -95,27 +95,34 @@ function EmailPanel({
   return (
     <section className="admin-panel">
       <h2 className="admin-panel-title">メールアドレス</h2>
-      <p>
-        {email}{' '}
-        {verified ? (
-          <span className="badge badge-active">確認済み</span>
-        ) : (
-          <span className="badge">未確認</span>
+      <div className="login-method">
+        <p className="account-address">
+          {email}{' '}
+          {verified ? (
+            <span className="badge badge-active">確認済み</span>
+          ) : (
+            <span className="badge">未確認</span>
+          )}
+        </p>
+        {!verified && (
+          <>
+            <p className="muted small">
+              確認が済むまでも記事を書いたりレビューを依頼したりできますが、記事の公開承認と招待の発行はできません。
+            </p>
+            <div className="actions">
+              <button
+                type="button"
+                className="button"
+                disabled={busy}
+                onClick={() => void resend()}
+              >
+                確認メールを送る
+              </button>
+            </div>
+          </>
         )}
-      </p>
-      {!verified && (
-        <>
-          <p className="muted small">
-            確認が済むまでも記事を書いたりレビューを依頼したりできますが、記事の公開承認と招待の発行はできません。
-          </p>
-          <div className="actions">
-            <button type="button" className="button" disabled={busy} onClick={() => void resend()}>
-              確認メールを送る
-            </button>
-          </div>
-        </>
-      )}
-      <form className="form" onSubmit={change}>
+      </div>
+      <form className="form login-method" onSubmit={change}>
         <label>
           新しいメールアドレス
           <input name="newEmail" type="email" required maxLength={320} autoComplete="email" />
