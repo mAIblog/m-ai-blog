@@ -1,3 +1,4 @@
+import { sessionPrincipal } from '@m-ai-blog/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 import { isServerPath } from './app.ts';
 import { createHarness, createTestApp, type Harness } from './testing.ts';
@@ -428,8 +429,116 @@ describe('REST API', () => {
   });
 });
 
+describe('sitemap.xml and robots.txt', () => {
+  const urls = (xml: string) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+
+  it('lists delivered posts and blog tops only, with cache headers', async () => {
+    const { blogId, postId, revisionId } = await setupPost();
+    // Published on the site but still in its grace period: not listed yet.
+    await api.request(`/api/posts/${postId}/review`, {
+      method: 'POST',
+      user: 'alice',
+      body: json({ revisionId }),
+    });
+    await api.request(`/api/posts/${postId}/approve`, {
+      method: 'POST',
+      user: 'alice',
+      body: json({ revisionId }),
+    });
+    let res = await api.request('http://blog.test/sitemap.xml');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Type')).toContain('application/xml');
+    expect(res.headers.get('Cache-Control')).toBe('public, max-age=3600');
+    expect(urls(await res.text())).toEqual(['http://blog.test/']);
+
+    h.clock.advanceMinutes(10);
+    await h.services.posts.executeFederate({ postId });
+    const alice = sessionPrincipal('alice');
+    const draft = await h.services.posts.createDraft(alice, {
+      blogId,
+      slug: 'draft',
+      title: 'Draft',
+      bodyMd: 'x',
+    });
+    res = await api.request('http://blog.test/sitemap.xml');
+    const xml = await res.text();
+    expect(urls(xml)).toEqual([
+      'http://blog.test/',
+      'http://blog.test/@alice',
+      'http://blog.test/@alice/first',
+    ]);
+    expect(xml).not.toContain(draft.post.slug);
+    expect(xml).toMatch(/<lastmod>\d{4}-\d{2}-\d{2}T/);
+
+    // Unpublished posts leave the sitemap.
+    await h.services.posts.unpublish(alice, postId);
+    expect(urls(await (await api.request('http://blog.test/sitemap.xml')).text())).toEqual([
+      'http://blog.test/',
+    ]);
+  });
+
+  it('leaves out posts whose delivery is withheld', async () => {
+    const { postId, revisionId } = await setupPost();
+    const alice = sessionPrincipal('alice');
+    await h.services.posts.requestReview(alice, postId, { revisionId });
+    await h.services.posts.approve(alice, postId, { revisionId });
+    await h.services.posts.withholdDelivery(alice, postId);
+    h.clock.advanceMinutes(10);
+    const xml = await (await api.request('http://blog.test/sitemap.xml')).text();
+    expect(xml).not.toContain('/@alice/first');
+  });
+
+  it('splits into a sitemap index beyond the per-file limit', async () => {
+    const { blogId, postId, revisionId } = await setupPost();
+    await publishViaApi(postId, revisionId);
+    const alice = sessionPrincipal('alice');
+    const second = await h.services.posts.createDraft(alice, {
+      blogId,
+      slug: 'second',
+      title: 'Second',
+      bodyMd: 'x',
+    });
+    await publishViaApi(second.post.id, second.revision.id);
+
+    const sitemap = h.services.sitemap;
+    const index = await sitemap.sitemap('https://x.test', undefined, 2);
+    expect(index).toContain('<sitemapindex');
+    expect(urls(index)).toEqual([
+      'https://x.test/sitemap.xml?page=1',
+      'https://x.test/sitemap.xml?page=2',
+    ]);
+    const pages = [
+      urls(await sitemap.sitemap('https://x.test', 1, 2)),
+      urls(await sitemap.sitemap('https://x.test', 2, 2)),
+    ];
+    expect(pages[0]).toEqual(['https://x.test/', 'https://x.test/@alice']);
+    expect(pages[1]?.toSorted()).toEqual([
+      'https://x.test/@alice/first',
+      'https://x.test/@alice/second',
+    ]);
+    await expect(sitemap.sitemap('https://x.test', 3, 2)).rejects.toMatchObject({
+      code: 'not_found',
+    });
+    expect((await api.request('http://blog.test/sitemap.xml?page=2')).status).toBe(404);
+    expect((await api.request('http://blog.test/sitemap.xml?page=x')).status).toBe(400);
+  });
+
+  it('serves robots.txt', async () => {
+    const res = await api.request('http://blog.test/robots.txt');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Type')).toContain('text/plain');
+    expect(res.headers.get('Cache-Control')).toBe('public, max-age=86400');
+    const text = await res.text();
+    expect(text).toContain('Disallow: /dashboard\n');
+    expect(text).toContain('Disallow: /preview\n');
+    expect(text).toContain('Sitemap: http://blog.test/sitemap.xml');
+  });
+});
+
 describe('isServerPath (feeds and media)', () => {
   it('routes feeds and media to the server app', () => {
+    expect(isServerPath('/sitemap.xml')).toBe(true);
+    expect(isServerPath('/robots.txt')).toBe(true);
     expect(isServerPath('/feed.xml')).toBe(true);
     expect(isServerPath('/@alice/feed.xml')).toBe(true);
     expect(isServerPath('/media/blogs/x/y.png')).toBe(true);

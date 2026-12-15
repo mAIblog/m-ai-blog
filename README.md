@@ -12,6 +12,7 @@ Cloudflare Workers (D1 / R2 / KV / Queues) の上で動きます。設計の詳�
 - **ユーザーと Org**: 招待制 / 承認制 / 公開の登録方式、インスタンス管理者、Org (owner / admin / editor / author)。
 - **テーマ**: デザイントークン + CSS のテーマ (`theme.json`、zip でインポート / エクスポート)、サイト名・ロゴ・ファビコン・OGP 画像の差し替え、ブログごとのアクセントカラー。
 - **フィード**: インスタンスとブログごとの RSS / Atom (配信済みの記事だけ。猶予時間中の記事は載りません)。
+- **検索エンジン向け**: `/sitemap.xml` (サイトのトップ、記事のあるブログのトップ、配信済みの記事。`lastmod` は公開リビジョンの日時、翻訳は `hreflang` の alternates。猶予時間中・配信を取り消した記事・プレビュー・正規 URL がほかのサイトにある取り込み記事は載せません。5 万件を超えると `/sitemap.xml?page=N` に分けた sitemap index になります。キャッシュ 1 時間) と `/robots.txt` (`/dashboard` `/admin` `/preview` `/api` `/mcp` `/oauth` を Disallow し、Sitemap の行を出します)。
 - **プラグイン (ネイティブ)**: フック、ゲート、ルート、独自テーブル、MCP ツール、Markdown 拡張、設定画面、ジョブ、ポート。
   - `activitypub` (既定で有効): ブログを ActivityPub の Actor として公開し、記事を `Article` で配信。リモートのブログのフォロー、マイページの新着、サーバーをまたいだ Org への掲載と編集の委任。
   - `i18n` (既定で有効): 記事の翻訳バージョン (言語ごとのバージョンを翻訳グループで束ねる)、公開ページの言語切り替えと `hreflang`、MCP ツール `translate_post`。

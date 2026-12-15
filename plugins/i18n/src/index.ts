@@ -38,7 +38,10 @@ export const i18n = definePlugin({
     app: async (ctx) => (await import('./routes.ts')).createRoutes(ctx, serviceOf(ctx)),
   },
   ports: (ctx) => ({
-    translations: { versionsOf: (postId) => serviceOf(ctx).versionsOf(postId) },
+    translations: {
+      versionsOf: (postId) => serviceOf(ctx).versionsOf(postId),
+      listGroups: () => serviceOf(ctx).listGroups(),
+    },
   }),
   messages: {
     ja: { 'i18n.languages': '言語', 'i18n.createTranslation': '翻訳バージョンを作成' },
