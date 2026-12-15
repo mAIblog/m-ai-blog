@@ -53,4 +53,37 @@
   // in production. With a non-local BETTER_AUTH_URL and no BOOTSTRAP_TOKEN, the instance refuses
   // every sign-up, so nobody but the holder of the token can become the first admin.
   // (secrets.required is not used: it would hide the optional .dev.vars keys from wrangler dev.)
+// Official instance (https://blog.maiblog.dev). Build and deploy with CLOUDFLARE_ENV=production.
+  // Bindings and vars are not inherited by environments, so they are repeated here.
+  "env": {
+    "production": {
+      "name": "maiblog",
+      "routes": [{ "pattern": "blog.maiblog.dev", "custom_domain": true }],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "m-ai-blog",
+          "database_id": "195ea4a6-e616-4330-8e7b-df9b601dac18",
+          "migrations_dir": "../../packages/db/migrations",
+        },
+      ],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "m-ai-blog-media" }],
+      "kv_namespaces": [
+        { "binding": "KV", "id": "46bb05de77324220b8d3dec1b8fc6e24" },
+        { "binding": "OAUTH_KV", "id": "7c3b79fe5b714da585c39752dbb9572d" },
+      ],
+      "queues": {
+        "producers": [
+          { "binding": "JOBS", "queue": "m-ai-blog-jobs" },
+          { "binding": "FEDERATION_QUEUE", "queue": "m-ai-blog-federation" },
+        ],
+        "consumers": [{ "queue": "m-ai-blog-jobs" }, { "queue": "m-ai-blog-federation" }],
+      },
+      "send_email": [{ "name": "EMAIL" }],
+      "vars": {
+        "BETTER_AUTH_URL": "https://blog.maiblog.dev",
+        "MAIL_FROM": "mAIblog <noreply@maiblog.dev>",
+      },
+    },
+  },
 }
