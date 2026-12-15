@@ -4,6 +4,8 @@ import { isReservedSlug } from '@m-ai-blog/core';
 export interface FrontmatterFields {
   emoji: string;
   topics: string[];
+  /** Table of contents on the article page; saved only as `toc: false` (absent = shown). */
+  toc: boolean;
 }
 
 export const MAX_TOPICS = 5;
@@ -23,10 +25,12 @@ export function readFrontmatter(
     }
   }
   const record = isRecord(value) ? value : {};
-  const { emoji, topics, ...rest } = record;
+  const { emoji, topics, toc, ...rest } = record;
   return {
     emoji: typeof emoji === 'string' ? emoji : '',
     topics: Array.isArray(topics) ? topics.filter((t): t is string => typeof t === 'string') : [],
+    // Same rule as the public page (core tocEnabled): only `false` hides it.
+    toc: toc !== false,
     rest,
   };
 }
@@ -48,6 +52,8 @@ export function buildFrontmatter(
   const result: Record<string, unknown> = { ...rest };
   if (fields.emoji.trim()) result.emoji = fields.emoji.trim();
   if (fields.topics.length > 0) result.topics = fields.topics;
+  // On is the default: write nothing rather than `toc: true`.
+  if (!fields.toc) result.toc = false;
   return result;
 }
 

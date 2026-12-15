@@ -392,6 +392,32 @@
   max-height: 80vh;
 }
 
+/* The toc the article page would show (no links: the preview is not the page). */
+.editor-preview-toc {
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--dash-border);
+  border-radius: var(--dash-radius);
+  background: var(--dash-surface);
+  font-size: 0.85rem;
+}
+
+.editor-preview-toc-title {
+  margin: 0 0 0.25rem;
+  color: var(--dash-muted);
+  font-weight: 600;
+}
+
+.editor-preview-toc ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.editor-preview-toc li[data-level='3'] {
+  margin-left: 1rem;
+  list-style: circle;
+}
+
 .editor-warnings {
   margin: 0 0 1rem;
   padding-left: 1.2rem;

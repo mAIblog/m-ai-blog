@@ -115,9 +115,30 @@ describe('frontmatter fields', () => {
     const read = readFrontmatter(
       JSON.stringify({ emoji: '🐙', topics: ['x', 1], published: true }),
     );
-    expect(read).toEqual({ emoji: '🐙', topics: ['x'], rest: { published: true } });
-    expect(buildFrontmatter({ emoji: ' ', topics: [] }, read.rest)).toEqual({ published: true });
-    expect(readFrontmatter(null)).toEqual({ emoji: '', topics: [], rest: {} });
+    expect(read).toEqual({ emoji: '🐙', topics: ['x'], toc: true, rest: { published: true } });
+    expect(buildFrontmatter({ emoji: ' ', topics: [], toc: true }, read.rest)).toEqual({
+      published: true,
+    });
+    expect(readFrontmatter(null)).toEqual({ emoji: '', topics: [], toc: true, rest: {} });
+  });
+
+  it('stores the toc switch only when it is off', () => {
+    const off = readFrontmatter({ emoji: '📝', toc: false, zenn: { slug: 'a' } });
+    expect(off.toc).toBe(false);
+    expect(off.rest).toEqual({ zenn: { slug: 'a' } });
+    expect(buildFrontmatter({ ...off, toc: false }, off.rest)).toEqual({
+      zenn: { slug: 'a' },
+      emoji: '📝',
+      toc: false,
+    });
+    // Turning it back on removes the key instead of writing `toc: true`.
+    expect(buildFrontmatter({ ...off, toc: true }, off.rest)).toEqual({
+      zenn: { slug: 'a' },
+      emoji: '📝',
+    });
+    // Only `false` hides it, like the public page; other values read as on.
+    expect(readFrontmatter({ toc: 'no' }).toc).toBe(true);
+    expect(readFrontmatter({ toc: true }).toc).toBe(true);
   });
 
   it('validates slugs like the server', () => {

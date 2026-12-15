@@ -52,6 +52,7 @@ interface Fields {
   title: string;
   emoji: string;
   topicsText: string;
+  toc: boolean;
   slug: string;
   body: string;
 }
@@ -62,6 +63,7 @@ const fieldsOf = (revision: PostWithRevisionJson['revision'], post: PostJson): F
     title: revision.title,
     emoji: fm.emoji,
     topicsText: fm.topics.join(', '),
+    toc: fm.toc,
     slug: post.slug,
     body: revision.bodyMd,
   };
@@ -105,7 +107,7 @@ function EditorForm({ initial }: { initial: PostData }) {
   const buildPayload = (): Record<string, unknown> => {
     const { fields: f, post: p } = latest.current;
     const frontmatter = buildFrontmatter(
-      { emoji: f.emoji, topics: parseTopics(f.topicsText) },
+      { emoji: f.emoji, topics: parseTopics(f.topicsText), toc: f.toc },
       restRef.current,
     );
     const payload: Record<string, unknown> = {
@@ -362,6 +364,17 @@ function EditorForm({ initial }: { initial: PostData }) {
         </label>
       </div>
       <ErrorText error={slugMessage} />
+      <label className="dash-check">
+        <input
+          type="checkbox"
+          checked={fields.toc}
+          onChange={(e) => update({ toc: e.target.checked })}
+        />
+        <span>
+          目次を表示する
+          <span className="dash-small dash-muted"> (見出しが 2 つ以上あるときに表示されます)</span>
+        </span>
+      </label>
 
       <div className="dash-row" style={{ justifyContent: 'space-between' }}>
         <span className="editor-status" data-status={save.status} aria-live="polite">
@@ -460,7 +473,7 @@ function EditorForm({ initial }: { initial: PostData }) {
           />
         </div>
         <div className="editor-preview" aria-label="プレビュー">
-          {view !== 'edit' && <MarkdownPreview source={fields.body} />}
+          {view !== 'edit' && <MarkdownPreview source={fields.body} toc={fields.toc} />}
         </div>
       </div>
 
