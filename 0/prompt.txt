@@ -2225,7 +2225,7 @@ mailhub 側の maiblog.dev の設定が終わりました。ユーザー本人�
 - sasagar/mailhub: deploy/k3s/mailhub.yaml の AGENTIC_INBOX_DOMAINS に maiblog.dev を足し、main に a1dfdcd として push しました。
   - 別の Mac にある 3a7e02a は同じ 1 行の変更なので、push せずに pull し、そのコミットは捨ててください（git reset --hard origin/main など）。
 - samurai-watch の k3s に kubectl apply しました。差分はこの 1 行だけです。pod の環境変数が love-rox.cc,kizami.dev,bktsk.app,maiblog.dev になっていることを確かめました。
-- エイリアス: [redacted]（Rox）に hello@maiblog.dev（差出人名 mAIblog）を足しました。
+- エイリアス: <email>（Rox）に hello@maiblog.dev（差出人名 mAIblog）を足しました。
 - mailhub-sync を rollout restart しました。新しい pod は Running で、起動後のログにエラーは出ていません。
 - Access は送信 API のパス（agentic-inbox.love-rox.cc/api/v1/send）を Service Token で守っていて、メールのドメインごとの制限はないので、変えていません。
 - 実際の送信テストはしていません。ユーザーの確認を待っています。
