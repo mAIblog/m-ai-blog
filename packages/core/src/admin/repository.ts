@@ -95,8 +95,6 @@ export interface MembershipRepository {
     patch: Partial<Pick<UserDetail, 'role' | 'status'>>,
   ): Promise<UserDetail | null>;
   deleteUser(id: Id): Promise<void>;
-  /** Deletes the user unless they are the last active admin (one conditional DELETE). */
-  deleteUserKeepingAdmin(id: Id): Promise<boolean>;
   deleteSessionsOfUser(id: Id): Promise<void>;
   countActiveAdmins(): Promise<number>;
 

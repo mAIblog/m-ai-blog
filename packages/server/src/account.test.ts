@@ -1,4 +1,5 @@
 import {
+  DomainError,
   sessionPrincipal,
   type EmailPort,
   type OutgoingEmail,
@@ -140,12 +141,12 @@ describe('AccountService.deleteAccount', () => {
       h.services.accounts.deleteAccount(
         root,
         { confirmation: 'root@example.test' },
-        { beforeDelete: async () => void started.push('root') },
+        { afterDelete: async () => void started.push('root') },
       ),
       h.services.accounts.deleteAccount(
         second,
         { confirmation: 'second@example.test' },
-        { beforeDelete: async () => void started.push('second') },
+        { afterDelete: async () => void started.push('second') },
       ),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
@@ -154,7 +155,7 @@ describe('AccountService.deleteAccount', () => {
       code: 'invalid_state',
       details: { reason: 'last_admin' },
     });
-    // The refused deletion stopped before anything left the instance.
+    // The refused deletion stopped before anything outside the database happened.
     expect(started).toHaveLength(1);
     expect(
       count("SELECT count(*) AS n FROM users WHERE role = 'admin' AND status = 'active'"),
@@ -171,12 +172,12 @@ describe('AccountService.deleteAccount', () => {
       h.services.accounts.deleteAccount(
         alice,
         { confirmation: 'alice@example.test' },
-        { beforeDelete: async () => void started.push('alice') },
+        { afterDelete: async () => void started.push('alice') },
       ),
       h.services.accounts.deleteAccount(
         bob,
         { confirmation: 'bob@example.test' },
-        { beforeDelete: async () => void started.push('bob') },
+        { afterDelete: async () => void started.push('bob') },
       ),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
@@ -195,46 +196,144 @@ describe('AccountService.deleteAccount', () => {
     ).toBe(1);
   });
 
-  it('gives the admin role back when a later check refuses the deletion', async () => {
+  it('changes nothing when the database refuses a deletion the plan allowed', async () => {
     const second = h.addUser('second', 'admin');
+    const own = await ownBlog(second, 'second');
+    const asset = await h.services.assets.uploadDirect(second, {
+      blogId: own.blog.id,
+      filename: 'a.png',
+      mime: 'image/png',
+      body: png(),
+    });
     const team = await orgBlog(second, 'team');
     await h.services.blogs.addOrgMember(second, team.blog.id, { userId: 'bob', role: 'editor' });
-    // A stale read: the plan believes another owner exists, the DELETE recounts and refuses.
+    const solo = await orgBlog(second, 'solo');
+    // A stale read: the plan believes another owner exists, the batch recounts and refuses.
     const repo = h.services.context.repo;
-    repo.countOrgOwners = async () => 2;
-    let started = false;
+    const countOrgOwners = repo.countOrgOwners.bind(repo);
+    // Only the first plan reads the stale count; the one that explains the refusal reads the truth.
+    repo.countOrgOwners = async (orgActorId) => {
+      repo.countOrgOwners = countOrgOwners;
+      return orgActorId === team.blog.actorId ? 2 : countOrgOwners(orgActorId);
+    };
+    let deleted = false;
+    h.hooks.on('blog:afterDelete', () => {
+      deleted = true;
+    });
+    let after = false;
     await expect(
       h.services.accounts.deleteAccount(
         second,
-        { confirmation: 'second@example.test' },
+        { confirmation: 'second' },
         {
-          beforeDelete: async () => {
-            started = true;
+          afterDelete: async () => {
+            after = true;
           },
         },
       ),
     ).rejects.toMatchObject({ code: 'invalid_state', details: { reason: 'sole_owner' } });
-    expect(started).toBe(false);
+    expect({ deleted, after }).toEqual({ deleted: false, after: false });
     expect(await repo.getUserDetail('second')).toMatchObject({ role: 'admin', status: 'active' });
     expect(await repo.getOrgRole(team.blog.actorId, 'second')).toBe('owner');
+    expect(await repo.getBlog(own.blog.id)).not.toBeNull();
+    expect(await repo.getBlog(solo.blog.id)).not.toBeNull();
+    expect(h.blobs.objects.has(asset.r2Key)).toBe(true);
   });
 
-  it('refuses a wrong confirmation and deletes nothing', async () => {
-    await ownBlog(alice, 'alice');
-    let ran = false;
+  it('refuses when someone joined an org that was going to be deleted', async () => {
+    const solo = await orgBlog(alice, 'solo');
+    // The member arrives between the plan and the deletion.
+    const repo = h.services.context.repo;
     await expect(
       h.services.accounts.deleteAccount(
         alice,
-        { confirmation: 'alicia' },
+        { confirmation: 'alice@example.test' },
         {
-          beforeDelete: async () => {
-            ran = true;
+          authorize: async () => {
+            await repo.addOrgMember({
+              orgActorId: solo.blog.actorId,
+              userId: 'bob',
+              role: 'owner',
+            });
           },
         },
       ),
-    ).rejects.toMatchObject({ code: 'validation', details: { reason: 'confirmation_mismatch' } });
-    expect(ran).toBe(false);
+    ).rejects.toMatchObject({ code: 'conflict', details: { reason: 'account_changed' } });
     expect(count('SELECT count(*) AS n FROM users WHERE id = ?', 'alice')).toBe(1);
+    expect(await repo.getBlog(solo.blog.id)).not.toBeNull();
+  });
+
+  it('changes nothing when re-authentication fails', async () => {
+    const root = sessionPrincipal('root');
+    h.addUser('second', 'admin');
+    const own = await ownBlog(root, 'root');
+    const shared = await orgBlog(bob, 'shared');
+    await h.services.blogs.addOrgMember(bob, shared.blog.id, { userId: 'root', role: 'owner' });
+    let after = false;
+    await expect(
+      h.services.accounts.deleteAccount(
+        root,
+        { confirmation: 'root' },
+        {
+          authorize: async () => {
+            throw new DomainError('forbidden', 'confirm it is you first', {
+              reason: 'invalid_password',
+            });
+          },
+          afterDelete: async () => {
+            after = true;
+          },
+        },
+      ),
+    ).rejects.toMatchObject({ code: 'forbidden', details: { reason: 'invalid_password' } });
+    const repo = h.services.context.repo;
+    expect(after).toBe(false);
+    expect(await repo.getUserDetail('root')).toMatchObject({ role: 'admin', status: 'active' });
+    expect(await repo.getOrgRole(shared.blog.actorId, 'root')).toBe('owner');
+    expect(await repo.getBlog(own.blog.id)).not.toBeNull();
+  });
+
+  it('rolls the database back as a whole when a statement of the batch fails', async () => {
+    const own = await ownBlog(alice, 'alice');
+    // Makes the last statement (the user row) fail inside the transaction.
+    h.database.sqlite.exec(
+      "CREATE TRIGGER fail_user_delete BEFORE DELETE ON users WHEN old.id = 'alice' BEGIN SELECT RAISE(ABORT, 'boom'); END",
+    );
+    await expect(
+      h.services.accounts.deleteAccount(alice, { confirmation: 'alice' }),
+    ).rejects.toThrow('boom');
+    expect(count('SELECT count(*) AS n FROM users WHERE id = ?', 'alice')).toBe(1);
+    expect(count('SELECT count(*) AS n FROM blogs WHERE id = ?', own.blog.id)).toBe(1);
+  });
+
+  it('reports clean-up that failed after the account was deleted, and runs the rest', async () => {
+    const own = await ownBlog(alice, 'alice');
+    await h.services.assets.uploadDirect(alice, {
+      blogId: own.blog.id,
+      filename: 'a.png',
+      mime: 'image/png',
+      body: png(),
+    });
+    h.blobs.delete = async () => {
+      throw new Error('r2 is down');
+    };
+    let emitted = false;
+    h.hooks.on('blog:afterDelete', () => {
+      emitted = true;
+    });
+    let after = false;
+    const result = await h.services.accounts.deleteAccount(
+      alice,
+      { confirmation: 'alice' },
+      {
+        afterDelete: async () => {
+          after = true;
+        },
+      },
+    );
+    expect(result.incomplete).toEqual(['images']);
+    expect({ emitted, after }).toEqual({ emitted: true, after: true });
+    expect(count('SELECT count(*) AS n FROM users WHERE id = ?', 'alice')).toBe(0);
   });
 
   it('removes the account, its blogs, posts, images and memberships; keeps shared orgs', async () => {
@@ -273,6 +372,7 @@ describe('AccountService.deleteAccount', () => {
     expect(result).toEqual({
       deletedBlogs: [{ handle: 'alice', kind: 'user' }],
       leftOrgs: [{ handle: 'shared' }],
+      incomplete: [],
     });
     expect(events).toEqual([
       { handle: 'alice', federatedPostIds: [delivered.id], reason: 'account_deleted' },

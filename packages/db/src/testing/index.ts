@@ -45,7 +45,18 @@ export function createTestDatabase(): TestDatabase {
   // drizzle-orm 0.45 only reads `casing` from the third argument, so pass a batch callback too.
   const db = drizzle(
     async (query, params, method) => execute(query, params, method),
-    async (queries) => queries.map((q) => execute(q.sql, q.params, q.method)),
+    // Like a D1 batch: one transaction, rolled back when a statement fails.
+    async (queries) => {
+      sqlite.exec('BEGIN');
+      try {
+        const results = queries.map((q) => execute(q.sql, q.params, q.method));
+        sqlite.exec('COMMIT');
+        return results;
+      } catch (error) {
+        sqlite.exec('ROLLBACK');
+        throw error;
+      }
+    },
     { schema, casing: 'snake_case' },
   );
   return { db, sqlite, close: () => sqlite.close() };

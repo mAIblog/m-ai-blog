@@ -1,6 +1,7 @@
 import type { Id, OrgRole } from '../domain.ts';
 import { DomainError, notFound } from '../errors.ts';
 import type { Principal } from '../principal.ts';
+import type { FollowRecord } from '../follow/repository.ts';
 import type { ActorRecord, BlogRecord } from '../repository.ts';
 import type { ServiceContext } from '../services/context.ts';
 import { requireSessionPrincipal, type BlogRole } from '../services/permissions.ts';
@@ -49,20 +50,31 @@ export interface AccountDeletionPlan {
 export interface AccountDeletionResult {
   deletedBlogs: Array<{ handle: string; kind: 'user' | 'org' }>;
   leftOrgs: Array<{ handle: string }>;
+  /**
+   * Clean-up after the account was deleted that failed (logged): 'audit', 'images',
+   * 'federation', 'unfollow', 'agent_connections'. Empty when everything went through.
+   */
+  incomplete: AccountCleanupStep[];
 }
+
+export type AccountCleanupStep =
+  | 'audit'
+  | 'images'
+  | 'federation'
+  | 'unfollow'
+  | 'agent_connections';
 
 export interface DeleteAccountOptions {
   /**
-   * Runs once every check passed, before anything is deleted (the server revokes agent
-   * connections here). A failure stops the deletion.
+   * Re-authentication. Runs once the plan and the confirmation passed and before anything
+   * changes; a failure stops the deletion with nothing changed.
    */
-  beforeDelete?: () => Promise<void>;
-}
-
-/** What #claim gave up, to put back when the deletion stops. */
-interface DeletionClaim {
-  demoted: boolean;
-  left: AccountDeletionBlog[];
+  authorize?: () => Promise<void>;
+  /**
+   * Runs after the account is gone (the server revokes agent connections here). A failure is
+   * reported in `incomplete`, the deletion itself stands.
+   */
+  afterDelete?: () => Promise<void>;
 }
 
 const blocked = (blockers: AccountDeletionBlocker[]) =>
@@ -70,6 +82,15 @@ const blocked = (blockers: AccountDeletionBlocker[]) =>
     reason: blockers[0]!.reason,
     blockers,
   });
+
+/** A blog that goes with the account, with what the clean-up after the deletion needs. */
+interface PurgedBlog {
+  entry: AccountDeletionBlog;
+  blog: BlogRecord;
+  actor: ActorRecord;
+  federatedPostIds: Id[];
+  assetKeys: string[];
+}
 
 const normalizeConfirmation = (value: string): string =>
   value.trim().replace(/^@/, '').toLowerCase();
@@ -186,146 +207,140 @@ export class AccountService {
         reason: 'confirmation_mismatch',
       });
     }
+    // Nothing changes before the user proved it is them.
+    await options.authorize?.();
 
-    const { repo, clock, hooks } = this.#ctx;
+    const { repo, clock, federation } = this.#ctx;
     const userId = principal.userId;
-    // The plan was read earlier: another admin or co-owner may be leaving at the same moment.
-    // The admin role and the org memberships are given up first, each by one conditional
-    // statement that recounts the others, and only then does anything leave the instance.
-    const claim = await this.#claim(userId, plan);
-    try {
-      await options.beforeDelete?.();
-      await this.#retractFollows(userId);
-      // Scheduled posts the user approved wait for another approver instead.
-      await repo.withdrawApprovalsOf(userId, clock.now());
-
-      const result: AccountDeletionResult = { deletedBlogs: [], leftOrgs: [] };
-      for (const entry of claim.left) {
-        await repo.insertAudit({
-          blogId: entry.blogId,
-          actorUserId: userId,
-          agentClientId: null,
-          action: 'org.leave',
-          targetType: 'user',
-          targetId: null,
-          metadata: { role: entry.role, reason: 'account_deleted' },
-        });
-        result.leftOrgs.push({ handle: entry.handle });
-      }
-
-      let deletedPosts = 0;
-      for (const entry of plan.blogs) {
-        if (entry.outcome !== 'delete') continue;
-        const blog = await repo.getBlog(entry.blogId);
-        const actor = await repo.getActor(entry.actorId);
-        if (!blog || !actor) continue;
-        const federatedPostIds = await repo.listFederatedPostIds(blog.id);
-        // Images first: when R2 fails nothing else is gone yet, and a retry starts over.
-        if (this.#ctx.blobs) {
-          for (const asset of await repo.listAssets(blog.id)) {
-            await this.#ctx.blobs.delete(asset.r2Key);
-          }
-        }
-        await repo.purgeActor(actor.id, blog.id);
-        deletedPosts += entry.postCount;
-        result.deletedBlogs.push({ handle: entry.handle, kind: entry.kind });
-        // Federation plugins retract the delivered posts and the actor itself (Delete).
-        await hooks.emit('blog:afterDelete', {
-          blog,
-          actor,
-          federatedPostIds,
-          reason: 'account_deleted',
-        });
-      }
-
-      // Kept without anything that identifies the person (design §3.1): the user's other audit
-      // rows lose their actor through the foreign key, this one never had it.
-      await repo.insertAudit({
-        blogId: null,
-        actorUserId: null,
-        agentClientId: null,
-        action: 'account.delete',
-        targetType: 'account',
-        targetId: null,
-        metadata: {
-          deletedBlogs: result.deletedBlogs.length,
-          leftOrgs: result.leftOrgs.length,
-          deletedPosts,
-        },
+    // What the steps after the deletion need, read while the rows still exist.
+    const follower = federation ? await repo.findActorByUserId(userId) : null;
+    const follows = follower ? await repo.listFollowsByUser(userId) : [];
+    const purged: PurgedBlog[] = [];
+    for (const entry of plan.blogs) {
+      if (entry.outcome !== 'delete') continue;
+      const blog = await repo.getBlog(entry.blogId);
+      const actor = await repo.getActor(entry.actorId);
+      if (!blog || !actor) continue;
+      purged.push({
+        entry,
+        blog,
+        actor,
+        federatedPostIds: await repo.listFederatedPostIds(blog.id),
+        assetKeys: (await repo.listAssets(blog.id)).map((asset) => asset.r2Key),
       });
-      // Sessions, sign-in methods (password, GitHub, passkeys), notifications, follows and org
-      // memberships go with the user row (ON DELETE CASCADE). Conditional as well, in case the
-      // user was made an admin again meanwhile.
-      if (!(await repo.deleteUserKeepingAdmin(userId))) throw blocked([{ reason: 'last_admin' }]);
-      return result;
-    } catch (error) {
-      await this.#release(userId, claim);
-      throw error;
     }
+
+    // The plan was read earlier: another admin or co-owner may be leaving at the same moment.
+    // One batch (one transaction) deletes everything in the database, and each of its
+    // statements recounts the admins and the owners itself (design §7.4.1). When that check
+    // fails nothing changed, and nothing outside the database has happened yet.
+    const deleted = await repo.deleteAccountGuarded({
+      userId,
+      purge: purged.map(({ blog, actor }) => ({
+        actorId: actor.id,
+        blogId: blog.id,
+        org: actor.kind === 'org',
+      })),
+      at: clock.now(),
+    });
+    if (!deleted) {
+      const now = await this.plan(principal);
+      if (now.blockers.length > 0) throw blocked(now.blockers);
+      throw new DomainError('conflict', 'the account changed while it was being deleted', {
+        reason: 'account_changed',
+      });
+    }
+
+    // The account is gone. What follows reaches outside the database; a failing step is
+    // logged and reported, and the others still run.
+    const result: AccountDeletionResult = {
+      deletedBlogs: purged.map(({ entry }) => ({ handle: entry.handle, kind: entry.kind })),
+      leftOrgs: plan.blogs.filter((b) => b.outcome === 'leave').map((b) => ({ handle: b.handle })),
+      incomplete: [],
+    };
+    const step = async (name: AccountCleanupStep, run: () => Promise<void>) => {
+      try {
+        await run();
+      } catch (error) {
+        console.error(`account deletion: ${name} failed`, error);
+        if (!result.incomplete.includes(name)) result.incomplete.push(name);
+      }
+    };
+    await step('audit', () => this.#auditDeletion(plan, purged));
+    for (const blog of purged) {
+      const { blobs, hooks } = this.#ctx;
+      if (blobs) {
+        await step('images', async () => {
+          for (const key of blog.assetKeys) await blobs.delete(key);
+        });
+      }
+      // Federation plugins retract the delivered posts and the actor itself (Delete).
+      await step('federation', () =>
+        hooks.emit('blog:afterDelete', {
+          blog: blog.blog,
+          actor: blog.actor,
+          federatedPostIds: blog.federatedPostIds,
+          reason: 'account_deleted',
+        }),
+      );
+    }
+    // After blog:afterDelete: the plugin signs for a deleted actor with the keys it kept.
+    if (follower) {
+      await step('unfollow', () => this.#retractFollows(follower, follows));
+    }
+    if (options.afterDelete) await step('agent_connections', options.afterDelete);
+    return result;
   }
 
   /**
-   * Gives up the admin role and leaves the orgs the plan leaves, each by one conditional UPDATE
-   * or DELETE (design §7.4.1). When one is refused, what was already given up is restored and
-   * the deletion stops with the blocker, before anything else happened.
+   * Leaving an org is recorded in that org's log; the deletion itself is kept without anything
+   * that identifies the person (design §3.1). The user row is gone, so neither has an actor.
    */
-  async #claim(userId: Id, plan: AccountDeletionPlan): Promise<DeletionClaim> {
+  async #auditDeletion(plan: AccountDeletionPlan, purged: PurgedBlog[]): Promise<void> {
     const { repo } = this.#ctx;
-    const claim: DeletionClaim = { demoted: false, left: [] };
-    try {
-      const user = await repo.getUserDetail(userId);
-      if (!user) throw notFound('user');
-      if (user.role === 'admin') {
-        if (!(await repo.updateUserKeepingAdmin(userId, { role: 'member' }))) {
-          throw blocked([{ reason: 'last_admin' }]);
-        }
-        claim.demoted = true;
-      }
-      for (const entry of plan.blogs) {
-        if (entry.outcome !== 'leave') continue;
-        if (await repo.removeOrgMemberKeepingOwner(entry.actorId, userId)) {
-          claim.left.push(entry);
-        } else if (await repo.getOrgRole(entry.actorId, userId)) {
-          throw blocked([{ reason: 'sole_owner', blogId: entry.blogId, handle: entry.handle }]);
-        }
-        // Otherwise the membership was already gone (removed meanwhile).
-      }
-    } catch (error) {
-      await this.#release(userId, claim);
-      throw error;
+    for (const entry of plan.blogs) {
+      if (entry.outcome !== 'leave') continue;
+      await repo.insertAudit({
+        blogId: entry.blogId,
+        actorUserId: null,
+        agentClientId: null,
+        action: 'org.leave',
+        targetType: 'user',
+        targetId: null,
+        metadata: { role: entry.role, reason: 'account_deleted' },
+      });
     }
-    return claim;
+    await repo.insertAudit({
+      blogId: null,
+      actorUserId: null,
+      agentClientId: null,
+      action: 'account.delete',
+      targetType: 'account',
+      targetId: null,
+      metadata: {
+        deletedBlogs: purged.length,
+        leftOrgs: plan.blogs.filter((b) => b.outcome === 'leave').length,
+        deletedPosts: purged.reduce((n, p) => n + p.entry.postCount, 0),
+      },
+    });
   }
 
-  /** Puts back what #claim gave up; only ever adds an admin or an owner, so it is safe to race. */
-  async #release(userId: Id, claim: DeletionClaim): Promise<void> {
-    const { repo } = this.#ctx;
-    try {
-      for (const entry of claim.left) {
-        await repo.addOrgMember({ orgActorId: entry.actorId, userId, role: entry.role });
-      }
-      if (claim.demoted) await repo.updateUser(userId, { role: 'admin' });
-    } catch (error) {
-      console.error('restoring the account after a failed deletion failed', error);
-    }
-  }
-
-  /** Remote actors the user follows hear an Undo(Follow) while the actor and its keys exist. */
-  async #retractFollows(userId: Id): Promise<void> {
+  /** Remote actors the user followed hear an Undo(Follow). */
+  async #retractFollows(follower: ActorRecord, follows: FollowRecord[]): Promise<void> {
     const { repo, federation } = this.#ctx;
     if (!federation) return;
-    const follower = await repo.findActorByUserId(userId);
-    if (!follower) return;
-    for (const follow of await repo.listFollowsByUser(userId)) {
+    let failed: unknown = null;
+    for (const follow of follows) {
       if (!follow.remoteActorId) continue;
       const target = await repo.getRemoteActor(follow.remoteActorId);
       if (!target) continue;
       try {
         await federation.sendUnfollow({ follower, target, activityUri: follow.activityUri });
       } catch (error) {
-        console.error('undo follow delivery failed', error);
+        failed = error;
       }
     }
+    if (failed) throw failed;
   }
 
   async #orgOutcome(role: OrgRole, orgActorId: Id): Promise<AccountBlogOutcome> {

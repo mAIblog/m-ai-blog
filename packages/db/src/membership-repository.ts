@@ -130,15 +130,6 @@ export function createMembershipRepository(db: AnyDatabase): MembershipRepositor
     async deleteUser(id) {
       await db.delete(users).where(eq(users.id, id));
     },
-
-    async deleteUserKeepingAdmin(id) {
-      const rows = await db
-        .delete(users)
-        .where(and(eq(users.id, id), keepsAnAdmin(id)))
-        .returning({ id: users.id });
-      return rows.length === 1;
-    },
-
     async deleteSessionsOfUser(id) {
       await db.delete(sessions).where(eq(sessions.userId, id));
     },
