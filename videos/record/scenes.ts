@@ -343,7 +343,7 @@ export const SCENES: Scene[] = [
   },
   {
     video: 'usage',
-    name: 'schedule',
+    name: 'site-publish',
     user: 'sora',
     status: 'ready',
     async run(ctx) {
@@ -351,75 +351,82 @@ export const SCENES: Scene[] = [
       await open(ctx, `/dashboard/posts/${ctx.seed.posts.r2.id}/review`);
       ctx.mark('review');
       await human.click(page.getByRole('button', { name: '承認する' }));
-      const cancel = page.getByRole('button', { name: '予約を取り消す' });
-      await cancel.waitFor({ timeout: 15_000 });
-      ctx.mark('scheduled');
-      await ctx.box('countdown', page.getByText(/あと/).first());
-      await ctx.box('cancel', cancel);
-      await human.hover(page.getByRole('heading', { name: '公開予約' }), 1500);
-      await human.hover(cancel, 1500);
-      await human.click(cancel);
-      ctx.mark('cancelled');
-      await human.pause(2500);
+      const notice = page.getByText(/承認し、サイトに公開しました/);
+      await notice.waitFor({ timeout: 15_000 });
+      ctx.mark('approved');
+      await ctx.box('notice', notice);
+      await human.hover(notice, 1200);
+      // The site has it right away: open the public page.
+      await human.click(page.getByRole('link', { name: '公開ページを開く' }).first());
+      await settle(page);
+      ctx.mark('public-page');
+      await human.pause(1800);
+      await open(ctx, `/dashboard/blogs/${ctx.seed.blogs.sora}`);
+      await human.click(page.getByRole('tab', { name: /^公開/ }));
+      const row = page.locator('.dash-list li').filter({ hasText: 'R2 で画像を配信する' });
+      const badge = row.getByText(/配信待ち/);
+      await badge.waitFor({ timeout: 10_000 });
+      ctx.mark('published-tab');
+      await ctx.box('row', row);
+      await ctx.box('badge', badge);
+      await human.hover(badge, 3500);
     },
   },
   {
     video: 'usage',
-    name: 'publish-now',
+    name: 'deliver-now',
     user: 'sora',
     status: 'ready',
     async run(ctx) {
       const { page, human } = ctx;
-      const sora = await ctx.as('sora');
-      const title = '年末年始の更新予定';
-      const created = await sora.post<{ post: { id: string }; revision: { id: string } }>(
-        '/api/posts',
-        {
-          blogId: ctx.seed.blogs.sora,
-          slug: 'year-end-schedule',
-          title,
-          bodyMd: '年末年始は 12 月 28 日から 1 月 4 日まで更新をお休みします。',
-          frontmatter: { emoji: '🎍', topics: [] },
-        },
+      await open(ctx, `/dashboard/posts/${ctx.seed.posts.r2.id}/review`);
+      const section = page
+        .locator('section.dash-panel')
+        .filter({ has: page.getByRole('heading', { name: /^配信/ }) });
+      const deliver = section.getByRole('button', { name: '今すぐ配信' });
+      const withhold = section.getByRole('button', { name: '配信を取り消す' });
+      const unpublish = section.getByRole('button', { name: '非公開に戻す' });
+      await deliver.waitFor({ timeout: 10_000 });
+      await ctx.box('delivery', section);
+      ctx.mark('delivery');
+      await ctx.box('buttons', deliver, withhold, unpublish);
+      await human.hover(section.getByRole('heading', { name: /^配信/ }), 1800);
+      ctx.mark('withhold');
+      await ctx.box('withhold', withhold);
+      await human.hover(withhold, 1600);
+      ctx.mark('unpublish');
+      await ctx.box('unpublish', unpublish);
+      await human.hover(unpublish, 1600);
+      ctx.mark('deliver');
+      await ctx.box('deliver', deliver);
+      await human.hover(deliver, 1400);
+      const ok = await showConfirm(
+        ctx,
+        '猶予時間を待たずに、ほかのサーバーと RSS に今すぐ配信しますか? 配信は取り消せません。',
       );
-      const note = { revisionId: created.revision.id, changeNote: '初版', changeKind: 'major' };
-      await sora.post(`/api/posts/${created.post.id}/review`, note);
-      await sora.post(`/api/posts/${created.post.id}/approve`, note);
-
-      await open(ctx, `/dashboard/blogs/${ctx.seed.blogs.sora}`);
-      await human.click(page.getByRole('tab', { name: /^予約/ }));
-      ctx.mark('scheduled-tab');
-      const row = page.locator('.dash-list li').filter({ hasText: title });
-      const button = row.getByRole('button', { name: '今すぐ公開' });
-      await button.waitFor({ timeout: 10_000 });
-      await ctx.box('row', row);
-      await ctx.box('publish-now', button);
-      await human.hover(row.getByText(title).first(), 2200);
-      ctx.mark('button');
-      await human.hover(button, 2500);
-      const message = `「${title}」を取り消し猶予を待たずに今すぐ公開しますか? 公開後の配信は取り消せません。`;
-      const ok = await showConfirm(ctx, message);
       ctx.mark('confirm');
       await ctx.box('confirm', page.locator('#demo-confirm-box'));
-      await human.pause(1600);
+      await human.pause(1400);
       await human.click(ok);
       await page.evaluate(() => document.getElementById('demo-confirm')?.remove());
       page.once('dialog', (dialog) => {
         ctx.log(`confirm: ${dialog.message()}`);
         void dialog.accept();
       });
-      await button.click();
-      await until('the post to leave the 予約 tab', async () =>
-        (await row.count()) === 0 ? true : undefined,
-      );
-      ctx.mark('published');
-      await human.pause(800);
+      await deliver.click();
+      const done = page.getByText('配信しました。');
+      await done.waitFor({ timeout: 15_000 });
+      ctx.mark('delivered');
+      await ctx.box('done', done);
+      await human.hover(done, 1200);
+      await open(ctx, `/dashboard/blogs/${ctx.seed.blogs.sora}`);
       await human.click(page.getByRole('tab', { name: /^公開/ }));
-      const published = page.locator('.dash-list li').filter({ hasText: title });
-      await published.waitFor({ timeout: 10_000 });
+      const row = page.locator('.dash-list li').filter({ hasText: 'R2 で画像を配信する' });
+      await row.waitFor({ timeout: 10_000 });
       ctx.mark('published-tab');
-      await ctx.box('published', published);
-      await human.hover(published.getByText(title).first(), 3000);
+      await ctx.box('row', row);
+      ctx.log(`badge after delivery: ${await row.getByText(/配信待ち/).count()}`);
+      await human.hover(row.getByText('R2 で画像を配信する').first(), 2500);
     },
   },
   {
@@ -470,6 +477,14 @@ export const SCENES: Scene[] = [
         ctx.mark('publish-scope');
         await human.hover(publish, 4000);
       }
+      const expedite = page
+        .locator('.consent-scope')
+        .filter({ has: page.locator('input[value="posts:expedite"]') });
+      if (await expedite.count()) {
+        await ctx.box('expedite', expedite);
+        ctx.mark('expedite-scope');
+        await human.hover(expedite, 2500);
+      }
       ctx.mark('blogs');
       const blog = page
         .locator('.consent-scope')
@@ -484,6 +499,35 @@ export const SCENES: Scene[] = [
       await open(ctx, '/dashboard/agents');
       ctx.mark('connected');
       await human.pause(2500);
+    },
+  },
+  {
+    video: 'usage',
+    name: 'agent-policy',
+    user: 'sora',
+    status: 'ready',
+    async run(ctx) {
+      const { page, human } = ctx;
+      await open(ctx, `/dashboard/blogs/${ctx.seed.blogs.sora}`);
+      const card = panel(page, 'エージェント公開ポリシー');
+      await card.scrollIntoViewIfNeeded();
+      await human.pause(600);
+      ctx.mark('policy');
+      await ctx.box('card', card);
+      const auto = card.locator('label').filter({ hasText: '承認なしで公開' });
+      await ctx.box('auto', auto);
+      await human.hover(auto, 2600);
+      ctx.mark('rules');
+      const fields = card.locator('label.dash-field');
+      const timing = card.locator('fieldset fieldset');
+      await ctx.box('rules', fields.first(), fields.nth(2), timing);
+      await ctx.box('timing', timing);
+      for (const field of await fields.all()) await human.hover(field.locator('input'), 1000);
+      await human.hover(timing.locator('label').nth(1), 1500);
+      ctx.mark('expedite');
+      const expedite = card.locator('label').filter({ hasText: '配信の前倒し' });
+      await ctx.box('expedite', expedite, card.getByText(/インスタンスの設定で許可されていない/));
+      await human.hover(expedite, 6500);
     },
   },
   {
@@ -899,7 +943,7 @@ export const SCENES: Scene[] = [
       ctx.mark('registration');
       await ctx.box('registration', registration);
       await human.hover(registration.locator('label.check').first(), 1000);
-      const grace = general.locator('label').filter({ hasText: '公開までの猶予' });
+      const grace = general.locator('label').filter({ hasText: /までの猶予/ });
       ctx.mark('grace');
       await ctx.box('grace', grace, grace.locator('xpath=following-sibling::p[1]'));
       const input = grace.locator('input');
@@ -907,7 +951,7 @@ export const SCENES: Scene[] = [
       // Shows what zero means without saving it (the other scenes rely on the 10 minute grace).
       await human.type(input, '0', { clear: true });
       ctx.mark('zero');
-      await human.pause(3000);
+      await human.pause(4500);
     },
   },
   {

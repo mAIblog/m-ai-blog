@@ -84,7 +84,7 @@ pnpm check           # oxfmt --check + oxlint + tsc + node --test (pnpm fmt で�
 4. API でデモデータを投入 (`record/seed.ts`: 管理者、そら・かい・りく、ブログ、各状態の記事、Org、招待、リビジョン表示の上限、猶予 10 分)
 5. 各 scene を録画して `recordings/<video>/<scene>.webm` と `.marks.json` に保存。失敗した scene は `<scene>.error.png` を残します
 
-`window.confirm` などブラウザのダイアログはページの録画に映りません。`usage/publish-now` の「今すぐ公開」の確認は、アプリと同じ文言で Chrome 風の見た目をページ上に描いて (`showConfirm`) カーソルで OK を押し、そのあと本物のダイアログを承認しています。
+`window.confirm` などブラウザのダイアログはページの録画に映りません。`usage/deliver-now` の「今すぐ配信」の確認は、アプリと同じ文言で Chrome 風の見た目をページ上に描いて (`showConfirm`) カーソルで OK を押し、そのあと本物のダイアログを承認しています。
 
 ```sh
 pnpm record                                   # 全部 (毎回まっさらな状態から)

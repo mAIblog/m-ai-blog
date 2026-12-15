@@ -152,52 +152,78 @@
     },
     {
       "id": "usage-14",
-      "scene": "schedule",
+      "scene": "site-publish",
       "type": "recording",
       "offsetMark": "review",
-      "highlights": [
-        {
-          "fromSec": 2.5,
-          "toSec": 6,
-          "box": "countdown",
-          "label": "猶予時間"
-        },
-        {
-          "fromSec": 6,
-          "toSec": 9,
-          "box": "cancel"
-        }
-      ]
-    },
-    {
-      "id": "usage-15",
-      "scene": "publish-now",
-      "type": "recording",
-      "offsetMark": "scheduled-tab",
       "offsetSec": -0.3,
+      "playbackRate": 1.4,
       "highlights": [
         {
-          "mark": "button",
+          "mark": "approved",
           "fromSec": 0.1,
-          "toSec": 3.1,
-          "box": "publish-now",
-          "label": "人だけが押せる"
-        },
-        {
-          "mark": "confirm",
-          "fromSec": 0.1,
-          "toSec": 3.2,
-          "box": "confirm",
-          "label": "確認してから公開"
+          "toSec": 2.3,
+          "box": "notice",
+          "label": "サイトに公開"
         },
         {
           "mark": "published-tab",
           "fromSec": 0.2,
           "toSec": 3.2,
-          "box": "published",
-          "label": "公開されました"
+          "box": "badge",
+          "label": "配信待ち"
         }
       ]
+    },
+    {
+      "id": "usage-15",
+      "scene": "deliver-now",
+      "type": "recording",
+      "offsetMark": "delivery",
+      "offsetSec": -0.3,
+      "highlights": [
+        {
+          "mark": "delivery",
+          "fromSec": 0.2,
+          "toSec": 1.8,
+          "box": "delivery",
+          "label": "配信 (猶予の残り時間)"
+        },
+        {
+          "mark": "withhold",
+          "fromSec": 0.2,
+          "toSec": 2,
+          "box": "withhold",
+          "label": "配信を取り消す"
+        },
+        {
+          "mark": "unpublish",
+          "fromSec": 0.2,
+          "toSec": 1.7,
+          "box": "unpublish",
+          "label": "非公開に戻す"
+        },
+        {
+          "mark": "deliver",
+          "fromSec": 0.2,
+          "toSec": 1.6,
+          "box": "deliver",
+          "label": "今すぐ配信"
+        },
+        {
+          "mark": "confirm",
+          "fromSec": 0.1,
+          "toSec": 2.9,
+          "box": "confirm",
+          "label": "確認してから配信"
+        },
+        {
+          "mark": "delivered",
+          "fromSec": 0.1,
+          "toSec": 1.6,
+          "box": "done"
+        }
+      ],
+      "playbackRate": 1.15
     },
     {
       "id": "usage-16",
@@ -256,16 +282,31 @@
     },
     {
       "id": "usage-19",
-      "scene": "mcp-consent",
+      "scene": "agent-policy",
       "type": "recording",
-      "offsetMark": "publish-scope",
-      "offsetSec": -0.5,
+      "offsetMark": "policy",
+      "offsetSec": -0.3,
       "highlights": [
         {
-          "fromSec": 0.5,
-          "toSec": 6,
-          "box": "publish",
+          "mark": "policy",
+          "fromSec": 0.3,
+          "toSec": 2.9,
+          "box": "auto",
           "label": "既定ではオフ"
+        },
+        {
+          "mark": "rules",
+          "fromSec": 0.3,
+          "toSec": 5.2,
+          "box": "rules",
+          "label": "自動公開ルール"
+        },
+        {
+          "mark": "expedite",
+          "fromSec": 1.2,
+          "toSec": 8.5,
+          "box": "expedite",
+          "label": "配信の前倒しは別の許可"
         }
       ]
     },

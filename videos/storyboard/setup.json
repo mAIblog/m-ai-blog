@@ -307,7 +307,7 @@
       "highlights": [
         {
           "mark": "name",
-          "fromSec": 0.2,
+          "fromSec": 0.3,
           "toSec": 1,
           "box": "name",
           "label": "サイト名"
@@ -315,16 +315,16 @@
         {
           "mark": "registration",
           "fromSec": 0.8,
-          "toSec": 2.4,
+          "toSec": 2.3,
           "box": "registration",
           "label": "登録方式"
         },
         {
           "mark": "grace",
           "fromSec": 0.8,
-          "toSec": 5.6,
+          "toSec": 7,
           "box": "grace",
-          "label": "公開までの猶予"
+          "label": "配信までの猶予"
         }
       ]
     },
