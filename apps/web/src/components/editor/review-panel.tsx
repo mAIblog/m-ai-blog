@@ -266,8 +266,8 @@ function ReviewBody({
               </label>
               <p className="dash-small dash-muted">
                 承認はこのリビジョン (r{head.number})
-                に対して行われます。承認後に本文が更新されると承認は無効になります。 Approve
-                はログイン中の Web セッションからのみ行えます (MCP /
+                に対して行われます。承認後に本文が更新されると承認は無効になります。
+                承認はログイン中の Web セッションからのみ行えます (MCP /
                 エージェントのトークンでは不可)。
               </p>
               <div className="dash-row">
@@ -278,7 +278,7 @@ function ReviewBody({
                   onClick={() => void approve()}
                   title={canApprove ? undefined : '承認できるのはオーナー・管理者・編集者です'}
                 >
-                  Approve
+                  承認する
                 </button>
                 <button type="button" disabled={pending} onClick={() => void withdraw()}>
                   依頼を取り下げる
