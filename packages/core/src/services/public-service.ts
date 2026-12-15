@@ -44,6 +44,8 @@ export interface PublicPost {
   /** Zenn-style frontmatter of the published revision, for themes (eye-catch emoji, tech/idea). */
   emoji: string | null;
   articleType: 'tech' | 'idea' | null;
+  /** False when the frontmatter says `toc: false`: the page shows no table of contents. */
+  toc: boolean;
   author: PublicActor;
   /** The member who wrote an org post, when the org shows authors. */
   writer: { name: string; handle: string | null } | null;
@@ -268,18 +270,34 @@ function toItem(baseUrl: string, entry: PublishedEntry): FeedItem {
 const entryTime = (e: PublishedEntry): number =>
   (e.revision.publishedAt ?? e.post.publishedAt ?? e.revision.createdAt).getTime();
 
-/** Eye-catch emoji and article type from Zenn-style frontmatter (absent or malformed: null). */
-function articleMeta(frontmatter: unknown): Pick<PublicPost, 'emoji' | 'articleType'> {
-  const record =
-    typeof frontmatter === 'object' && frontmatter !== null && !Array.isArray(frontmatter)
-      ? (frontmatter as Record<string, unknown>)
-      : {};
+function frontmatterRecord(frontmatter: unknown): Record<string, unknown> {
+  let value = frontmatter;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      value = null;
+    }
+  }
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+/** Whether a revision's frontmatter allows a table of contents (only `toc: false` turns it off). */
+export function tocEnabled(frontmatter: unknown): boolean {
+  return frontmatterRecord(frontmatter).toc !== false;
+}
+
+/** Eye-catch emoji, article type and toc switch from Zenn-style frontmatter (absent or malformed: null). */
+function articleMeta(frontmatter: unknown): Pick<PublicPost, 'emoji' | 'articleType' | 'toc'> {
+  const record = frontmatterRecord(frontmatter);
   const emoji =
     typeof record.emoji === 'string' && record.emoji.trim() !== '' && record.emoji.length <= 32
       ? record.emoji.trim()
       : null;
   const articleType = record.type === 'tech' || record.type === 'idea' ? record.type : null;
-  return { emoji, articleType };
+  return { emoji, articleType, toc: record.toc !== false };
 }
 
 function latest(entries: PublishedEntry[]): Date {

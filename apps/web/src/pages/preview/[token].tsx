@@ -1,7 +1,9 @@
-import { isDomainError } from '@m-ai-blog/core';
+import { isDomainError, tocEnabled } from '@m-ai-blog/core';
 import { requestNotFound } from 'waku/router/server';
+import { ArticleToc } from '../../components/site/article-toc.tsx';
 import { formatDate } from '../../lib/format.ts';
 import { getServices } from '../../lib/site-server.ts';
+import { visibleToc } from '../../lib/toc.ts';
 
 async function load(token: string) {
   try {
@@ -33,8 +35,9 @@ export default async function PreviewPage({ token }: { token: string }) {
     );
   }
   const { revision, actor, blog, html, expiresAt } = preview;
+  const toc = visibleToc(html, tocEnabled(revision.frontmatterJson));
   return (
-    <article className="post">
+    <article className={toc.length > 0 ? 'post has-toc' : 'post'}>
       <meta name="robots" content="noindex, nofollow" />
       <title>{`[プレビュー] ${revision.title}`}</title>
       <p className="preview-banner" role="note">
@@ -51,7 +54,8 @@ export default async function PreviewPage({ token }: { token: string }) {
           )}
         </p>
       </header>
-      <div className="post-layout">
+      <div className={toc.length > 0 ? 'post-layout has-toc' : 'post-layout'}>
+        {toc.length > 0 && <ArticleToc items={toc} />}
         <div className="md-body" dangerouslySetInnerHTML={{ __html: html }} />
       </div>
     </article>

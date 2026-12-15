@@ -21,6 +21,13 @@ describe('parseFrontmatter', () => {
     expect(r.warnings).toEqual([]);
   });
 
+  it('reads the toc switch and warns on a non-boolean value', () => {
+    expect(parseFrontmatter('---\ntoc: false\n---\n').frontmatter.toc).toBe(false);
+    const bad = parseFrontmatter('---\ntoc: "no"\n---\n');
+    expect(bad.frontmatter.toc).toBeUndefined();
+    expect(bad.warnings.map((w) => w.code)).toEqual(['frontmatter-field']);
+  });
+
   it('returns the whole input as body without frontmatter', () => {
     const r = parseFrontmatter('# Title\n---\n');
     expect(r.hasFrontmatter).toBe(false);

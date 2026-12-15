@@ -1,11 +1,12 @@
 import type { PageProps } from 'waku/router';
 import { requestNotFound } from 'waku/router/server';
+import { ArticleToc } from '../../../components/site/article-toc.tsx';
 import { OgImageMeta } from '../../../components/site/og-image.tsx';
 import { accentStyle } from '../../../lib/blog-page.ts';
 import { formatDate, isoDate } from '../../../lib/format.ts';
 import { atLeast, languageLabel, loadPublicPost, wasUpdated } from '../../../lib/post-page.ts';
 import { requestUrl } from '../../../lib/site-server.ts';
-import { extractToc } from '../../../lib/toc.ts';
+import { visibleToc } from '../../../lib/toc.ts';
 
 export default async function PostPage({ handle, slug, query }: PageProps<'/@[handle]/[slug]'>) {
   const lang = new URLSearchParams(query).get('lang');
@@ -23,12 +24,16 @@ export default async function PostPage({ handle, slug, query }: PageProps<'/@[ha
   const pageUrl = new URL(current?.path ?? base, url.origin).toString();
   // An imported article can name its original (e.g. on Zenn) as the canonical copy.
   const canonical = post.canonicalUrl ?? pageUrl;
-  const toc = extractToc(post.html);
+  const toc = visibleToc(post.html, post.toc);
   const versions = post.revisionDisplay.history?.length ?? 0;
   const updated = atLeast(post, 'updated') && wasUpdated(post);
 
   return (
-    <article className="post" style={accentStyle(appearance)} lang={current?.locale}>
+    <article
+      className={toc.length > 0 ? 'post has-toc' : 'post'}
+      style={accentStyle(appearance)}
+      lang={current?.locale}
+    >
       <title>{post.title}</title>
       <meta property="og:title" content={post.title} />
       <meta property="og:type" content="article" />
@@ -133,19 +138,8 @@ export default async function PostPage({ handle, slug, query }: PageProps<'/@[ha
         )}
       </header>
 
-      <div className={toc.length >= 2 ? 'post-layout has-toc' : 'post-layout'}>
-        {toc.length >= 2 && (
-          <nav className="toc" aria-label="目次">
-            <p className="toc-title">目次</p>
-            <ol>
-              {toc.map((item) => (
-                <li key={item.id} className={`toc-l${item.level}`}>
-                  <a href={`#${item.id}`}>{item.text}</a>
-                </li>
-              ))}
-            </ol>
-          </nav>
-        )}
+      <div className={toc.length > 0 ? 'post-layout has-toc' : 'post-layout'}>
+        {toc.length > 0 && <ArticleToc items={toc} />}
         <div className="md-body" dangerouslySetInnerHTML={{ __html: post.html }} />
       </div>
 

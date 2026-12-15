@@ -9,6 +9,8 @@ export interface Frontmatter {
   published?: boolean;
   /** Raw `published_at` value, e.g. "2026-12-15 09:00". */
   publishedAt?: string;
+  /** mAIblog extension: `false` hides the table of contents on the article page. */
+  toc?: boolean;
 }
 
 export interface FrontmatterResult {
@@ -117,6 +119,10 @@ export function parseFrontmatter(markdown: string): FrontmatterResult {
   if (data.published_at !== undefined) {
     if (typeof data.published_at === 'string') fm.publishedAt = data.published_at;
     else fieldWarning('published_at', '"YYYY-MM-DD hh:mm" 形式の文字列で指定してください');
+  }
+  if (data.toc !== undefined) {
+    if (typeof data.toc === 'boolean') fm.toc = data.toc;
+    else fieldWarning('toc', 'true か false を指定してください');
   }
   return result;
 }

@@ -471,54 +471,119 @@
     font-weight: 600;
   }
 
+  /* ---- table of contents (components/site/article-toc.tsx) ---- */
+
+  .post.has-toc {
+    --mb-toc-width: 14rem;
+    --mb-toc-gap: 2.5rem;
+  }
+
   .post-layout.has-toc {
     display: grid;
-    gap: 2rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
   }
 
   .toc {
-    font-size: 0.85rem;
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+
+  .toc-details {
     border: 1px solid var(--mb-color-border);
     border-radius: var(--mb-radius-md);
-    padding: 0.9rem 1.1rem;
     background: var(--mb-color-surface);
   }
 
   .toc-title {
-    margin: 0 0 0.4rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.7rem 1rem;
+    color: var(--mb-color-heading);
     font-family: var(--mb-font-heading);
     font-weight: 700;
     letter-spacing: 0.04em;
-    color: var(--mb-color-heading);
+    cursor: pointer;
+    list-style: none;
   }
 
-  .toc ol {
+  .toc-title::-webkit-details-marker {
+    display: none;
+  }
+
+  /* Chevron: points right when closed, down when open. */
+  .toc-title::before {
+    content: '';
+    width: 0.4rem;
+    height: 0.4rem;
+    border-right: 1.5px solid var(--mb-color-text-muted);
+    border-bottom: 1.5px solid var(--mb-color-text-muted);
+    transform: rotate(-45deg);
+    transition: transform 0.15s;
+  }
+
+  .toc-details[open] > .toc-title::before {
+    transform: rotate(45deg);
+  }
+
+  .toc-list {
     list-style: none;
     margin: 0;
-    padding: 0;
+    padding: 0 1rem 0.8rem;
   }
 
-  .toc li {
-    margin: 0.2rem 0;
+  .toc-list li {
+    margin: 0;
   }
 
-  .toc .toc-l3 {
-    padding-left: 1rem;
-  }
-
-  .toc a {
-    color: var(--mb-color-text);
+  .toc-list a {
+    display: block;
+    padding: 0.25rem 0 0.25rem 0.75rem;
+    border-left: 2px solid var(--mb-color-border);
+    color: var(--mb-color-text-muted);
     text-decoration: none;
   }
 
-  .toc a:hover {
-    text-decoration: underline;
+  .toc-list .toc-l3 a {
+    padding-left: 1.6rem;
+    font-size: 0.95em;
   }
 
-  @media (min-width: 72rem) {
+  .toc-list a:hover {
+    color: var(--mb-color-link-hover);
+  }
+
+  .toc-list a[aria-current] {
+    border-left-color: var(--mb-color-accent);
+    color: var(--mb-color-heading);
+    font-weight: 600;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .toc-title::before {
+      transition: none;
+    }
+  }
+
+  /* Wide screens: a sticky sidebar to the right of the body. The article grows into the free
+     space on both sides (never past a 1.25rem gutter); header and footer keep the body width. */
+  @media (min-width: 68.75rem) {
+    .post.has-toc {
+      --mb-toc-shift: min(
+        calc((var(--mb-toc-width) + var(--mb-toc-gap)) / 2),
+        calc((100vw - 100%) / 2 - 2rem)
+      );
+      margin-inline: calc(-1 * var(--mb-toc-shift));
+    }
+
+    .post.has-toc > :not(.post-layout) {
+      max-width: calc(100% - var(--mb-toc-width) - var(--mb-toc-gap));
+    }
+
     .post-layout.has-toc {
-      grid-template-columns: minmax(0, 1fr) 14rem;
-      margin-right: -16rem;
+      grid-template-columns: minmax(0, 1fr) var(--mb-toc-width);
+      gap: var(--mb-toc-gap);
     }
 
     .post-layout.has-toc .toc {
@@ -527,11 +592,40 @@
       position: sticky;
       top: 1.5rem;
       align-self: start;
+      max-height: calc(100vh - 3rem);
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
 
     .post-layout.has-toc .md-body {
       grid-column: 1;
       grid-row: 1;
+    }
+
+    .toc-details {
+      border: 0;
+      background: none;
+    }
+
+    .toc-title {
+      padding: 0 0 0.6rem;
+      cursor: default;
+      pointer-events: none;
+      font-size: 0.8rem;
+      color: var(--mb-color-text-muted);
+    }
+
+    .toc-title::before {
+      display: none;
+    }
+
+    .toc-list {
+      padding: 0;
+    }
+
+    /* Shown even before hydration (or without JavaScript), when the <details> is still closed. */
+    .toc-details::details-content {
+      content-visibility: visible;
     }
   }
 
