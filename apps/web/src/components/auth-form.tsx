@@ -79,7 +79,49 @@ function GithubMark() {
   );
 }
 
-export function AuthForm({ mode }: { mode: Mode }) {
+/** Which legal pages the admin has published (PublicSite.legal). */
+export interface LegalLinks {
+  terms: boolean;
+  privacy: boolean;
+}
+
+/** Button labels on the sign-up form: ask for consent only when both documents exist. */
+export function signupLabels(legal: LegalLinks | undefined): { submit: string; github: string } {
+  return legal?.terms && legal.privacy
+    ? {
+        submit: '利用規約とプライバシーポリシーに同意して登録',
+        github: '利用規約とプライバシーポリシーに同意して GitHub で登録',
+      }
+    : { submit: '登録する', github: 'GitHub で登録' };
+}
+
+function LegalNotice({ legal }: { legal: LegalLinks | undefined }) {
+  if (!legal?.terms && !legal?.privacy) return null;
+  const terms = legal.terms && (
+    <a href="/terms" target="_blank" rel="noopener">
+      利用規約
+    </a>
+  );
+  const privacy = legal.privacy && (
+    <a href="/privacy" target="_blank" rel="noopener">
+      プライバシーポリシー
+    </a>
+  );
+  return (
+    <p className="muted small legal-notice">
+      {terms && privacy ? (
+        <>
+          登録の前に{terms}と{privacy}をお読みください。登録すると、両方に同意したものとします。
+        </>
+      ) : (
+        <>登録の前に{terms || privacy}をお読みください。</>
+      )}
+    </p>
+  );
+}
+
+export function AuthForm({ mode, legal }: { mode: Mode; legal?: LegalLinks }) {
+  const labels = signupLabels(legal);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -263,8 +305,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </label>
         {error && <p className="error">{error}</p>}
         {notice && <p className="notice">{notice}</p>}
+        {mode === 'signup' && <LegalNotice legal={legal} />}
         <button type="submit" className="button primary auth-button auth-submit" disabled={pending}>
-          {mode === 'signup' ? '登録する' : 'ログイン'}
+          {mode === 'signup' ? labels.submit : 'ログイン'}
         </button>
         {mode === 'login' && (
           <p className="small">
@@ -331,7 +374,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
               }
             >
               <GithubMark />
-              {mode === 'signup' ? 'GitHub で登録' : 'GitHub でログイン'}
+              {mode === 'signup' ? labels.github : 'GitHub でログイン'}
             </button>
           )}
         </div>

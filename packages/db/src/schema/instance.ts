@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { check, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { boolean } from './_boolean.ts';
-import { revisionDisplayLevel, updatedAt } from './_columns.ts';
+import { revisionDisplayLevel, timestampMs, updatedAt } from './_columns.ts';
 
 // Single-row table (id = 1).
 export const instanceSettings = sqliteTable(
@@ -33,6 +33,11 @@ export const instanceSettings = sqliteTable(
     ogpAssetId: text(),
     activeThemeId: text().notNull().default('default'),
     allowBlogAppearanceOverride: boolean().notNull().default(true),
+    // terms of service and privacy policy (Markdown); null hides /terms and /privacy
+    termsMarkdown: text(),
+    termsUpdatedAt: timestampMs(),
+    privacyMarkdown: text(),
+    privacyUpdatedAt: timestampMs(),
     // flipped atomically by the first sign-up, which becomes the admin
     bootstrapped: boolean().notNull().default(false),
     updatedAt: updatedAt(),

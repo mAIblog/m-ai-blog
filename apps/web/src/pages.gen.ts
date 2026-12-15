@@ -56,9 +56,13 @@ import type { getConfig as File_Me_getConfig } from './pages/me';
 // prettier-ignore
 import type { getConfig as File_PreviewToken_getConfig } from './pages/preview/[token]';
 // prettier-ignore
+import type { getConfig as File_Privacy_getConfig } from './pages/privacy';
+// prettier-ignore
 import type { getConfig as File_ResetPassword_getConfig } from './pages/reset-password';
 // prettier-ignore
 import type { getConfig as File_Signup_getConfig } from './pages/signup';
+// prettier-ignore
+import type { getConfig as File_Terms_getConfig } from './pages/terms';
 // prettier-ignore
 import type { getConfig as File_Layout_getConfig } from './pages/_layout';
 // prettier-ignore
@@ -92,8 +96,10 @@ type Page =
 | ({ path: '/login' } & GetConfigResponse<typeof File_Login_getConfig>)
 | ({ path: '/me' } & GetConfigResponse<typeof File_Me_getConfig>)
 | ({ path: '/preview/[token]' } & GetConfigResponse<typeof File_PreviewToken_getConfig>)
+| ({ path: '/privacy' } & GetConfigResponse<typeof File_Privacy_getConfig>)
 | ({ path: '/reset-password' } & GetConfigResponse<typeof File_ResetPassword_getConfig>)
-| ({ path: '/signup' } & GetConfigResponse<typeof File_Signup_getConfig>);
+| ({ path: '/signup' } & GetConfigResponse<typeof File_Signup_getConfig>)
+| ({ path: '/terms' } & GetConfigResponse<typeof File_Terms_getConfig>);
 
 // prettier-ignore
 type Layout =
