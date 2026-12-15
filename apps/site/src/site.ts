@@ -3,7 +3,7 @@ type Section = 'home' | 'guide' | 'setup' | null;
 
 export const ORIGIN = 'https://maiblog.dev';
 export const INSTANCE_URL = 'https://blog.maiblog.dev';
-export const REPO_URL = 'https://github.com/sasagar/m-ai-blog';
+export const REPO_URL = 'https://github.com/mAIblog/m-ai-blog';
 export const DEFAULT_MEDIA_BASE = 'https://media.maiblog.dev';
 
 interface PageMeta {
