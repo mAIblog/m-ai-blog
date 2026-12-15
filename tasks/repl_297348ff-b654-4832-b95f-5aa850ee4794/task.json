@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_297348ff-b654-4832-b95f-5aa850ee4794",
+  "agent_id": "aec15aea03e5c4d47",
+  "subagent_type": "general-purpose",
+  "task_description": "Security review contact form",
+  "token_usage": {
+    "input_tokens": 24,
+    "cache_creation_tokens": 110209,
+    "cache_read_tokens": 955757,
+    "output_tokens": 16269,
+    "api_call_count": 49
+  },
+  "started_at": "2026-12-16T02:00:52.101676+09:00",
+  "completed_at": "2026-12-16T02:03:43.744957+09:00"
+}
