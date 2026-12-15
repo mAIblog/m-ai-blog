@@ -2,10 +2,12 @@ import {
   DEFAULT_AGENT_DAILY_LIMITS,
   DomainError,
   RateLimitError,
+  type AgentToolContext,
   type Principal,
 } from '@m-ai-blog/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createBurstLimiter, MCP_BURST_LIMITS } from './mcp/rate-limit.ts';
+import { agentTools } from './mcp/server.ts';
 import { createHarness, createTestApp, type Harness } from './testing.ts';
 
 // Daily agent quotas (design §5.1) at the service level; the MCP / HTTP layer is covered in
@@ -168,6 +170,102 @@ describe('daily agent quotas', () => {
     expect(error.rateLimit).toMatchObject({ kind: 'imports', max: 5, retry_after: null });
   });
 
+  it('cannot be exceeded by concurrent operations (atomic reservation)', async () => {
+    await h.services.settings.updateInstanceGeneral(admin, {
+      agentDailyLimits: { drafts: 2, uploads: 3 },
+    });
+    const drafts = await Promise.allSettled(
+      Array.from({ length: 8 }, (_, i) =>
+        h.services.posts.createDraft(agent(i % 2 ? 'claude' : 'cursor'), {
+          blogId,
+          title: `T${i}`,
+          bodyMd: 'x',
+        }),
+      ),
+    );
+    expect(drafts.filter((d) => d.status === 'fulfilled')).toHaveLength(2);
+    for (const d of drafts.filter((d) => d.status === 'rejected')) {
+      expect((d as PromiseRejectedResult).reason).toBeInstanceOf(RateLimitError);
+    }
+    const uploads = await Promise.allSettled(
+      Array.from({ length: 6 }, (_, i) =>
+        h.services.assets.requestUpload(agent(), {
+          blogId,
+          filename: `${i}.png`,
+          mime: 'image/png',
+          size: 10,
+        }),
+      ),
+    );
+    expect(uploads.filter((u) => u.status === 'fulfilled')).toHaveLength(3);
+    const usage = await h.services.agentQuotas.usage(alice);
+    expect(usage.used).toMatchObject({ drafts: 2, uploads: 3 });
+  });
+
+  it('gives the slot back when the operation fails, keeping the row as an audit trail', async () => {
+    await h.services.settings.updateInstanceGeneral(admin, { agentDailyLimits: { drafts: 2 } });
+    await h.services.posts.createDraft(agent(), { blogId, slug: 'same', title: 'T', bodyMd: 'x' });
+    const failed = await h.services.posts
+      .createDraft(agent(), { blogId, slug: 'same', title: 'T', bodyMd: 'x' })
+      .then(
+        () => null,
+        (e: unknown) => e,
+      );
+    expect(failed).not.toBeNull();
+    expect(failed).not.toBeInstanceOf(RateLimitError);
+    expect((await h.services.agentQuotas.usage(alice)).used.drafts).toBe(1);
+    const actions = h.database.sqlite
+      .prepare(
+        `SELECT action FROM audit_log WHERE action LIKE 'post.create_draft%' ORDER BY action`,
+      )
+      .all() as Array<{ action: string }>;
+    expect(actions.map((r) => r.action)).toEqual([
+      'post.create_draft',
+      'post.create_draft.aborted',
+    ]);
+    // The released slot is usable again.
+    await h.services.posts.createDraft(agent(), { blogId, title: 'T', bodyMd: 'x' });
+    await rejection(h.services.posts.createDraft(agent(), { blogId, title: 'T', bodyMd: 'x' }));
+  });
+
+  it('is enforced by the services, so a tool without its own check is counted too', async () => {
+    await h.services.settings.updateInstanceGeneral(admin, {
+      agentDailyLimits: { drafts: 1, reviews: 1 },
+    });
+    const principal = agent();
+    // No checkQuota in the context: the services alone must refuse.
+    const ctx = {
+      principal,
+      grant: { blogIds: [blogId], scopes: [] },
+      services: h.services,
+      origin: 'http://localhost:3000',
+      assertBlog() {},
+    } as unknown as AgentToolContext;
+    const tool = (name: string) => {
+      const found = agentTools(h.services).find((t) => t.name === name);
+      if (!found) throw new Error(`no tool ${name}`);
+      return found;
+    };
+    const created = (await tool('create_draft').handler(
+      { blog_id: blogId, title: 'T', body_md: 'x' },
+      ctx,
+    )) as { post: { id: string }; revision: { id: string } };
+    await rejection(
+      tool('create_draft').handler({ blog_id: blogId, title: 'T', body_md: 'x' }, ctx),
+    );
+    await tool('request_review').handler({ revision_id: created.revision.id }, ctx);
+    const second = await h.services.posts.createDraft(alice, { blogId, title: 'H', bodyMd: 'x' });
+    await rejection(
+      h.services.posts.requestReview(principal, second.post.id, {
+        revisionId: second.revision.id,
+      }),
+    );
+    expect((await h.services.agentQuotas.usage(alice)).used).toMatchObject({
+      drafts: 1,
+      reviews: 1,
+    });
+  });
+
   it('does not count work a background batch does for the agent', async () => {
     await h.services.settings.updateInstanceGeneral(admin, { agentDailyLimits: { drafts: 1 } });
     const batch = h.agent('alice', 'claude');
@@ -274,8 +372,29 @@ describe('burst limiter', () => {
     expect([...h.kv.entries.keys()].some((k) => k.startsWith('mcp-rate:calls'))).toBe(false);
   });
 
-  it('limits nothing without a binding or KV', async () => {
-    const limiter = createBurstLimiter({}, { kv: null, clock: h.clock });
-    for (let i = 0; i < 100; i++) expect((await limiter.take('writes', connection)).ok).toBe(true);
+  it('limits nothing without a binding or KV, and warns on a public deployment', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const local = createBurstLimiter({}, { kv: null, clock: h.clock });
+      expect(warn).not.toHaveBeenCalled();
+      for (let i = 0; i < 100; i++) expect((await local.take('writes', connection)).ok).toBe(true);
+      createBurstLimiter({}, { kv: null, clock: h.clock, publicDeployment: true });
+      createBurstLimiter({}, { kv: null, clock: h.clock, publicDeployment: true });
+      // Once per isolate, not once per request.
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).toMatch(/MCP_WRITE_LIMITER/);
+    } finally {
+      warn.mockRestore();
+    }
+
+    // The daily quotas still hold without any burst limiter.
+    await h.services.settings.updateInstanceGeneral(admin, { agentDailyLimits: { drafts: 3 } });
+    for (let i = 0; i < 3; i++) {
+      await h.services.posts.createDraft(agent(), { blogId, title: 'T', bodyMd: 'x' });
+    }
+    const error = await rejection(
+      h.services.posts.createDraft(agent(), { blogId, title: 'T', bodyMd: 'x' }),
+    );
+    expect(error.rateLimit).toMatchObject({ kind: 'drafts', max: 3, used: 3 });
   });
 });

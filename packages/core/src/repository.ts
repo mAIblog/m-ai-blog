@@ -390,17 +390,34 @@ export interface Repository
 
   insertAudit(entry: AuditEntry): Promise<void>;
   /**
-   * Inserts the audit row only while fewer than `limit` rows with the same blog and action exist
-   * since `since` (one INSERT ... SELECT, so concurrent callers cannot overshoot). Returns the
-   * new row id, or null when the quota is used up.
+   * Daily agent quota reservation (design §5.1): inserts the audit row of an agent operation
+   * only while the counted rows since `since` leave room for `amount` more, for the user and
+   * (when given) for the blog. Counted rows are agent rows (not of a background batch) with one
+   * of `actions`, each weighing metadata.quotaAmount (1 when absent). One INSERT ... SELECT, so
+   * concurrent callers cannot overshoot. Returns the new row id, or null when a limit is reached.
    */
-  reserveAuditQuota(input: {
-    entry: AuditEntry & { blogId: Id };
+  reserveAgentQuota(input: {
+    entry: AuditEntry & { blogId: Id; actorUserId: Id; agentClientId: string };
+    actions: readonly string[];
     since: Date;
-    limit: number;
-    /** Actions that share the quota (default: the entry's action). Only agent rows count then. */
-    countActions?: string[];
+    amount: number;
+    userMax: number;
+    blogMax: number | null;
   }): Promise<Id | null>;
+  /** Fills in what a reserved audit row could not know yet (e.g. the id of what was created). */
+  completeAuditReservation(
+    id: Id,
+    patch: Pick<
+      AuditEntry,
+      | 'actorUri'
+      | 'grantId'
+      | 'targetType'
+      | 'targetId'
+      | 'revisionId'
+      | 'revisionHash'
+      | 'metadata'
+    >,
+  ): Promise<void>;
   /** Renames a reserved audit row's action so it no longer counts against the quota. */
   releaseAuditQuota(id: Id, action: string): Promise<void>;
   /** `action` may list several; `agentOnly` counts rows written by an agent only. */

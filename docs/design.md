@@ -148,7 +148,7 @@ draft ──request_review──▶ awaiting_approval ──approve(rev)──�
 - 人間用の「今すぐ配信」「配信を取り消す」と approve は MCP に出さない。`deliver_now` は配信の前倒しだけで、サイト公開前の予約には使えない(`not_published`)。人間が配信を取り消した記事も前倒しできない(`withheld`)。
 - `deliver_now` の条件: スコープ `posts:expedite`(同意画面で既定オフ)、インスタンス設定 `allowAgentExpedite` とブログ設定 `allowAgentExpedite`(どちらも既定 false。インスタンスが false ならブログの設定欄は無効表示)、エージェント公開ポリシーが有効(許可クライアントも見る)、トークンのユーザーが approve 権限を持つこと。
 - 二段階: 1 回目は配信せず、タイトル・公開リビジョン番号・配信先(フォロワーのサーバー数)と `confirm_token` を返す。トークンは KV に SHA-256 のハッシュで保存し、記事・公開リビジョン・クライアント・ユーザーに束縛したワンタイム。2 回目は 1 回目から 30 秒以上 10 分以内だけ有効で、外れたら `too_soon` / `expired`(不明・他クライアントのトークンも `expired`)/ `revision_changed` / `used` で拒否する。
-- 成功時は即配信し、日次上限はエージェント公開と共通(`reserveAuditQuota` の 1 文の INSERT ... SELECT で `post.agent_publish` と `post.deliver_now` のエージェントの行を数える。TOCTOU なし)。監査ログ `post.deliver_now`、ブログの owner / admin / editor に通知 `post_delivered_by_agent`。KV は結果整合なのでワンタイム性は「使用済みの記録 + D1 の `pending → delivered` の条件付き更新」で二重配信を防ぐ。
+- 成功時は即配信し、日次上限はエージェント公開と共通(`AgentQuotaService.reserve` → `reserveAgentQuota` の 1 文の INSERT ... SELECT で `post.agent_publish` と `post.deliver_now` のエージェントの行を数える。TOCTOU なし)。監査ログ `post.deliver_now`、ブログの owner / admin / editor に通知 `post_delivered_by_agent`。KV は結果整合なのでワンタイム性は「使用済みの記録 + D1 の `pending → delivered` の条件付き更新」で二重配信を防ぐ。
 
 ## 5.1 エージェントのレート制限 (2026-12-15 追加)
 
@@ -163,6 +163,7 @@ AI エージェントによる大量投稿を防ぐため、MCP 経由の操作�
 
 - Workers の Rate Limiting バインディング (wrangler `ratelimits`、`MCP_CALL_LIMITER` / `MCP_WRITE_LIMITER`) があればそれを使う。キーはユーザー ID + クライアント ID の SHA-256。バインディングはリセット時刻を返さないので `retry_after` は 1 周期 (60 秒)。
 - バインディングが無い (ローカルなど) ときは KV (`KV`) の固定窓 (1 分) で数える。KV も無ければ制限しない。どちらも結果整合なので厳密な回数ではなくブレーキ。
+- 公開デプロイ (`isPublicDeployment(BETTER_AUTH_URL)`) でバインディングも KV も無いときは、isolate ごとに 1 回警告をログに出して動き続ける (fail-open)。書き込みを全部止めるとエージェント連携ごと使えなくなるため。そのときも下の日次上限は D1 で厳密に効く。
 - 上限値はデプロイの設定 (`ratelimits` の `simple.limit` / `period`) で決まり、`MCP_BURST_LIMITS` (packages/server/src/mcp/rate-limit.ts) と揃える。インスタンスの画面からは変えない。
 
 **1 日あたりの量 (ユーザーごと、全エージェント合算)**: 直近 24 時間 (ローリング)。D1 の `audit_log` から数える (エージェントの行 = `agent_client_id` あり、`actor_user_id` で絞る。索引 `audit_log_actor_created_idx`)。
@@ -177,7 +178,10 @@ AI エージェントによる大量投稿を防ぐため、MCP 経由の操作�
 
 - 上限はインスタンス管理者がサイト設定 (`instance_settings.agent_daily_*`) で決める。0 はその操作をエージェントに禁止する。
 - ブログの管理者はエージェントポリシーで、そのブログ内の値をより厳しくできる (`agent_policies.daily_{draft,review,upload,import}_limit`、null はインスタンスの値)。インスタンスの値を超える指定は `validation` (`exceeds_instance_limit`) で拒否し、あとからインスタンスの値を下げたときは実行時に小さいほうを使う。ブログ側はそのブログでの全ユーザーのエージェントの合計を数える。公開のブログ側上限は従来の `dailyLimit` (公開と配信の前倒しの合計) で、これもインスタンスの `publishes` で頭打ちにする。
-- 判定は MCP ツールが操作の前に `ctx.checkQuota(kind, blogId, amount)` を呼んで行う (プラグインのツールも同じ)。ユーザーとブログの両方に収まる操作だけ通る。数えてから実行するので同時の呼び出しは両方通りうる (書き込みのバースト制限で上限を超える幅は小さい)。公開そのものの日次上限は従来どおり `reserveAuditQuota` で厳密。
+- 判定はサービス層が行う: 数える操作 (`PostService.createDraft` / `requestReview` / `agentPublish` / `agentDeliverNow`、`AssetService.uploadDirect` / `requestUpload`、Zenn 取り込みの `run`) は実行前に `AgentQuotaService.reserve()` で枠を取る。組み込みのツール・プラグインのツール (`translate_post` など)・HTTP API のどこから呼ばれても 1 回だけ数えられる。
+- 予約は操作自身の監査行を `reserveAgentQuota` の 1 文の `INSERT ... SELECT ... WHERE (ユーザーの使用量) + amount <= 上限 AND (ブログの使用量) + amount <= 上限` で入れる (D1 は 1 文ずつ直列に実行するので、同時の呼び出しでも上限を超えない)。操作の後で対象 ID などを `completeAuditReservation` で埋める。
+- 操作が失敗したら予約を戻す: 行は消さず action を `<action>.aborted` に変えて監査の記録として残し、数えない (公開の `post.agent_publish.aborted` と同じ)。戻すのに失敗したときは窓を出るまで使用済みのまま (上限を超える方向には外れない)。
+- `ctx.checkQuota(kind, blogId, amount)` は数えない読み取りだけの事前確認として残す (重い処理の前に断りたいプラグイン向け)。組み込みのツールはもう呼ばない。
 - Zenn 取り込みがバックグラウンドで作る下書き・レビュー依頼・画像は、principal の `batch: 'zenn_import'` を監査の `metadata.batch` に残し、日次の数から外す (取り込みは `imports` として 1 記事 1 件で数える)。
 
 **超過時**: MCP ツールは `isError` の構造化エラーを返す。

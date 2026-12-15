@@ -158,6 +158,42 @@ describe('i18n plugin', () => {
     expect((await setLocale(translation.post.id, 'en')).status).toBe(409);
   });
 
+  it('counts translate_post against the daily quota of new drafts', async () => {
+    const admin = h.addUser('admin', 'admin');
+    h.clock.current = new Date();
+    await h.services.settings.updateInstanceGeneral(admin, { agentDailyLimits: { drafts: 1 } });
+    const { post } = await source();
+    const tool = h.services.agentTools.get('translate_post');
+    const ctx = {
+      principal: agentPrincipal('alice', 'agent-1'),
+      grant: { blogIds: [blogId] },
+      services: h.services,
+      origin: 'http://localhost:3000',
+      assertBlog() {},
+    } as unknown as AgentToolContext;
+    const first = (await tool!.handler({ post_id: post.id, locale: 'en' }, ctx)) as {
+      created: boolean;
+    };
+    expect(first.created).toBe(true);
+    // Returning the existing translation creates nothing and counts nothing.
+    expect(await tool!.handler({ post_id: post.id, locale: 'en' }, ctx)).toMatchObject({
+      created: false,
+    });
+    const other = await h.services.posts.createDraft(alice, {
+      blogId,
+      slug: 'other',
+      title: '別の記事',
+      bodyMd: '本文\n',
+    });
+    await expect(
+      tool!.handler({ post_id: other.post.id, locale: 'en' }, ctx),
+    ).rejects.toMatchObject({
+      code: 'rate_limited',
+      rateLimit: { kind: 'drafts', scope: 'user', max: 1, used: 1 },
+    });
+    expect((await h.services.agentQuotas.usage(alice)).used.drafts).toBe(1);
+  });
+
   it('exposes the group through the translations port and forgets deleted posts', async () => {
     const { post, revision } = await source();
     const port = h.services.context.translations;

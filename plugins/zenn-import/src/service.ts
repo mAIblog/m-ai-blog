@@ -580,41 +580,50 @@ export class ZennImportService {
     const options: JobOptions = { publishedAs: input.publishedAs ?? 'review' };
     // The background run acts as whoever started it (this session, or this agent client).
     const agentClientId = principal.via === 'agent' ? principal.agentClientId : null;
-    if (
-      !(await this.store.setStatus(job.id, 'running', ['preview'], now, {
-        total: chosen.length,
-        options,
-        agentClientId,
-      }))
-    ) {
-      throw conflict('this import changed concurrently', 'concurrent_change');
-    }
-    for (const { item, slug, canonical } of chosen) {
-      await this.store.updateItem(job.id, item.index, {
-        status: 'selected',
-        targetSlug: slug,
-        canonical,
-      });
-    }
-    for (const item of items) {
-      if (item.kind === 'article' && item.status === 'ready' && !seen.has(item.index)) {
-        await this.store.updateItem(job.id, item.index, { status: 'skipped' });
-      }
-    }
-    await this.#audit(principal, {
-      blogId: job.blogId,
-      action: 'zenn_import.run',
-      targetType: 'zenn_import',
-      targetId: job.id,
-      metadata: {
-        articles: chosen.length,
-        // daily agent quota of imports (design §5.1): one per article
-        quotaAmount: chosen.length,
-        publishedAs: options.publishedAs,
-        canonical: defaultCanonical,
-        source: job.sourceKind,
+    // An agent's import takes one slot of the daily import quota per article (design §5.1),
+    // atomically and before anything runs; a failure below gives the slots back.
+    const quota = await this.#ctx.services.agentQuotas.reserve(
+      principal,
+      'imports',
+      {
+        blogId: job.blogId,
+        action: 'zenn_import.run',
+        targetType: 'zenn_import',
+        targetId: job.id,
+        metadata: {
+          articles: chosen.length,
+          quotaAmount: chosen.length,
+          publishedAs: options.publishedAs,
+          canonical: defaultCanonical,
+          source: job.sourceKind,
+        },
       },
+      { amount: chosen.length, tool: 'import_zenn' },
+    );
+    await quota.guard(async () => {
+      if (
+        !(await this.store.setStatus(job.id, 'running', ['preview'], now, {
+          total: chosen.length,
+          options,
+          agentClientId,
+        }))
+      ) {
+        throw conflict('this import changed concurrently', 'concurrent_change');
+      }
+      for (const { item, slug, canonical } of chosen) {
+        await this.store.updateItem(job.id, item.index, {
+          status: 'selected',
+          targetSlug: slug,
+          canonical,
+        });
+      }
+      for (const item of items) {
+        if (item.kind === 'article' && item.status === 'ready' && !seen.has(item.index)) {
+          await this.store.updateItem(job.id, item.index, { status: 'skipped' });
+        }
+      }
     });
+    await quota.commit();
     await this.#ctx.jobs.enqueue('run', { jobId: job.id });
     return this.view(principal, job.id);
   }

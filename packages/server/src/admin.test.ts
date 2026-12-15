@@ -276,20 +276,25 @@ describe('agent publish daily limit', () => {
       title: 'P4',
       bodyMd: 'x',
     });
-    const quota = await h.services.context.repo.reserveAuditQuota({
-      entry: { blogId: blog.id, actorUserId: 'alice', action: 'test.quota' },
-      since: new Date(0),
-      limit: 1,
-    });
-    expect(quota).not.toBeNull();
-    await h.services.context.repo.releaseAuditQuota(quota!, AGENT_PUBLISH_ABORTED_ACTION);
-    expect(
-      await h.services.context.repo.reserveAuditQuota({
-        entry: { blogId: blog.id, actorUserId: 'alice', action: 'test.quota' },
+    const reserve = () =>
+      h.services.context.repo.reserveAgentQuota({
+        entry: {
+          blogId: blog.id,
+          actorUserId: 'alice',
+          agentClientId: 'claude',
+          action: 'test.quota',
+        },
+        actions: ['test.quota'],
         since: new Date(0),
-        limit: 1,
-      }),
-    ).not.toBeNull();
+        amount: 1,
+        userMax: 1,
+        blogMax: 1,
+      });
+    const quota = await reserve();
+    expect(quota).not.toBeNull();
+    expect(await reserve()).toBeNull();
+    await h.services.context.repo.releaseAuditQuota(quota!, AGENT_PUBLISH_ABORTED_ACTION);
+    expect(await reserve()).not.toBeNull();
     await h.services.posts.agentPublish(agent, extra.post.id, { revisionId: extra.revision.id });
   });
 });

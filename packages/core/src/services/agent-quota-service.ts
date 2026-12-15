@@ -12,7 +12,12 @@ import {
 import { DEFAULT_AGENT_POLICY } from '../agent/policy.ts';
 import type { Id } from '../domain.ts';
 import type { Principal } from '../principal.ts';
-import type { AgentPolicyRecord, AgentUsageRow, InstanceSettingsRecord } from '../repository.ts';
+import type {
+  AgentPolicyRecord,
+  AgentUsageRow,
+  AuditEntry,
+  InstanceSettingsRecord,
+} from '../repository.ts';
 import { audit } from './audit.ts';
 import type { ServiceContext } from './context.ts';
 
@@ -31,6 +36,36 @@ export interface AgentUsageView {
   byClient: Record<string, AgentDailyLimits>;
   /** When the oldest counted operation of each kind leaves the window (null: nothing counted). */
   nextReleaseAt: Record<AgentQuotaKind, Date | null>;
+}
+
+/** Suffix a released reservation's action gets: kept as an audit trail, no longer counted. */
+export const QUOTA_RELEASED_SUFFIX = '.aborted';
+
+/** An agent operation's audit row (actor fields come from the principal). */
+export type QuotaAuditEntry = Omit<AuditEntry, 'actorUserId' | 'agentClientId'> & {
+  blogId: Id;
+  /** Only for rows not written by a user (a delegated request): null. */
+  actorUserId?: Id | null;
+};
+
+/** What only the finished operation knows (the created post, the revision...). */
+export type QuotaAuditPatch = Pick<
+  AuditEntry,
+  'actorUri' | 'grantId' | 'targetType' | 'targetId' | 'revisionId' | 'revisionHash' | 'metadata'
+>;
+
+/**
+ * A daily-quota slot an operation holds while it runs (see AgentQuotaService.reserve). For an
+ * agent it is the operation's own audit row, already counted; for anyone else nothing is held
+ * and commit() just writes the audit row.
+ */
+export interface QuotaReservation {
+  /** Runs the operation; when it throws, the slot is released and the error rethrown. */
+  guard<T>(operation: () => Promise<T>): Promise<T>;
+  /** The operation succeeded: completes (or, for humans, writes) its audit row. */
+  commit(patch?: QuotaAuditPatch): Promise<void>;
+  /** The operation failed: the row stays as `<action>.aborted` and no longer counts. */
+  release(): Promise<void>;
 }
 
 const zero = (): AgentDailyLimits => ({
@@ -88,9 +123,19 @@ function tally(rows: AgentUsageRow[]): Tally {
   return result;
 }
 
+interface QuotaScope {
+  scope: 'user' | 'blog';
+  max: number;
+  query: { userId?: Id; blogId?: Id };
+}
+
 /**
- * Daily quotas for agent operations (design §5.1). MCP tools call check() before an operation
- * that creates something; humans (session principals) are never limited.
+ * Daily quotas for agent operations (design §5.1). The services that create something
+ * (PostService.createDraft / requestReview / agentPublish / agentDeliverNow, AssetService
+ * uploads, the Zenn import) reserve() their slot before acting, so every caller (built-in and
+ * plugin MCP tools, the HTTP API) is counted exactly once. check() is only a read-only early
+ * answer. Humans (session principals) and a background batch acting for an agent are never
+ * limited.
  */
 export class AgentQuotaService {
   readonly #ctx: ServiceContext;
@@ -148,10 +193,71 @@ export class AgentQuotaService {
     };
   }
 
+  /** Whether `principal` is limited: agents, except a background batch working for one. */
+  #counted(principal: Principal | null): principal is Extract<Principal, { via: 'agent' }> {
+    return principal?.via === 'agent' && !principal.batch;
+  }
+
   /**
-   * Throws RateLimitError when `amount` more operations of `kind` would exceed the user's
-   * limit or the blog's stricter one. A no-op for humans. The count is taken before the
-   * operation, so two concurrent calls can both pass (the per-minute write limit bounds that).
+   * The limits an operation must fit: the user's (instance value) and the blog's stricter one.
+   * Agent publishes per blog use the agent policy's dailyLimit, which the caller passes.
+   */
+  async #scopes(
+    userId: Id,
+    kind: AgentQuotaKind,
+    blogId: Id | null,
+    blogMax?: number,
+  ): Promise<QuotaScope[]> {
+    const instance = await this.instanceLimits();
+    const scopes: QuotaScope[] = [{ scope: 'user', max: instance[kind], query: { userId } }];
+    if (blogId) {
+      const max = blogMax ?? (kind === 'publishes' ? null : (await this.blogLimits(blogId))[kind]);
+      if (max !== null) scopes.push({ scope: 'blog', max, query: { blogId } });
+    }
+    return scopes;
+  }
+
+  /** Details of the first scope that cannot take `amount` more (null: all fit). */
+  async #exceeded(
+    scopes: QuotaScope[],
+    kind: AgentQuotaKind,
+    blogId: Id | null,
+    amount: number,
+  ): Promise<RateLimitDetails | null> {
+    for (const { scope, max, query } of scopes) {
+      const base = {
+        limit: 'daily' as const,
+        kind,
+        scope,
+        ...(blogId && scope === 'blog' && { blog_id: blogId }),
+        max,
+        window_seconds: AGENT_QUOTA_WINDOW_MS / 1000,
+      };
+      if (max === 0) return { ...base, used: 0, retry_after: null };
+      const counted = await this.#tally(query, [kind]);
+      const used = counted.used[kind];
+      if (used + amount <= max) continue;
+      const oldest = counted.oldest[kind];
+      const now = this.#ctx.clock.now().getTime();
+      return {
+        ...base,
+        used,
+        // A request larger than the whole limit never fits; otherwise wait for the oldest one.
+        retry_after:
+          amount > max
+            ? null
+            : oldest
+              ? Math.max(1, Math.ceil((oldest.getTime() + AGENT_QUOTA_WINDOW_MS - now) / 1000))
+              : AGENT_QUOTA_WINDOW_MS / 1000,
+      };
+    }
+    return null;
+  }
+
+  /**
+   * Read-only early answer: throws RateLimitError when `amount` more operations of `kind`
+   * would exceed the user's limit or the blog's stricter one. A no-op for humans. It does not
+   * hold anything; the operation's own reserve() is the authoritative check.
    */
   async check(
     principal: Principal,
@@ -160,53 +266,119 @@ export class AgentQuotaService {
     amount = 1,
     context: { tool?: string } = {},
   ): Promise<void> {
-    if (principal.via !== 'agent') return;
-    const instance = await this.instanceLimits();
-    const scopes: Array<{
-      scope: 'user' | 'blog';
-      max: number;
-      query: { userId?: Id; blogId?: Id };
-    }> = [{ scope: 'user', max: instance[kind], query: { userId: principal.userId } }];
-    // Agent publishes per blog are the agent policy's dailyLimit, checked by the publish itself.
-    if (blogId && kind !== 'publishes') {
-      const limits = await this.blogLimits(blogId);
-      scopes.push({ scope: 'blog', max: limits[kind], query: { blogId } });
+    if (!this.#counted(principal)) return;
+    const scopes = await this.#scopes(principal.userId, kind, blogId);
+    const details = await this.#exceeded(scopes, kind, blogId, amount);
+    if (details) await this.#fail(principal, blogId, context, details);
+  }
+
+  /**
+   * Atomically takes `amount` (default 1) of the daily quota of `kind` for an agent operation
+   * by inserting the operation's audit row `entry` only while it fits every limit (one
+   * conditional INSERT in D1, so concurrent calls cannot overshoot). Throws RateLimitError
+   * when it does not fit. The caller runs the operation inside guard() (a failure releases the
+   * slot) and then commit()s the rest of the audit row. Humans and background batches are not
+   * limited: their reservation holds nothing and commit() writes the audit row.
+   */
+  async reserve(
+    principal: Principal | null,
+    kind: AgentQuotaKind,
+    entry: QuotaAuditEntry,
+    options: {
+      amount?: number;
+      /** The blog's limit when it is not the kind's blog override (agent publish policy). */
+      blogMax?: number;
+      /** Extra error details when the blog's limit is the one reached. */
+      blogExtra?: Record<string, unknown>;
+      tool?: string;
+    } = {},
+  ): Promise<QuotaReservation> {
+    const amount = options.amount ?? 1;
+    if (!this.#counted(principal)) {
+      const self: QuotaReservation = {
+        guard: (operation) => operation(),
+        commit: (patch = {}) =>
+          audit(this.#ctx, principal, {
+            ...entry,
+            ...withoutUndefined(patch),
+            metadata: mergeMetadata(entry.metadata, patch.metadata),
+          }),
+        release: async () => {},
+      };
+      return self;
     }
-    for (const { scope, max, query } of scopes) {
-      if (max === 0) {
-        await this.#fail(principal, blogId, context, {
-          limit: 'daily',
-          kind,
-          scope,
-          ...(blogId && scope === 'blog' && { blog_id: blogId }),
-          max,
-          used: 0,
-          window_seconds: AGENT_QUOTA_WINDOW_MS / 1000,
-          retry_after: null,
-        });
-      }
-      const counted = await this.#tally(query, [kind]);
-      const used = counted.used[kind];
-      if (used + amount <= max) continue;
-      const oldest = counted.oldest[kind];
-      const now = this.#ctx.clock.now().getTime();
-      await this.#fail(principal, blogId, context, {
-        limit: 'daily',
+    const { repo } = this.#ctx;
+    const scopes = await this.#scopes(principal.userId, kind, entry.blogId, options.blogMax);
+    const user = scopes.find((s) => s.scope === 'user');
+    const blog = scopes.find((s) => s.scope === 'blog');
+    const context = { ...(options.tool && { tool: options.tool }) };
+    const refuse = async (): Promise<never> => {
+      const details = (await this.#exceeded(scopes, kind, entry.blogId, amount)) ?? {
+        // Counted again after the refused insert, a concurrent release can make it fit: report
+        // the limit as full rather than nothing.
+        limit: 'daily' as const,
         kind,
-        scope,
-        ...(blogId && scope === 'blog' && { blog_id: blogId }),
-        max,
-        used,
+        scope: 'user' as const,
+        max: user?.max ?? 0,
+        used: user?.max ?? 0,
         window_seconds: AGENT_QUOTA_WINDOW_MS / 1000,
-        // A request larger than the whole limit never fits; otherwise wait for the oldest one.
-        retry_after:
-          amount > max
-            ? null
-            : oldest
-              ? Math.max(1, Math.ceil((oldest.getTime() + AGENT_QUOTA_WINDOW_MS - now) / 1000))
-              : AGENT_QUOTA_WINDOW_MS / 1000,
-      });
-    }
+        retry_after: 60,
+      };
+      return this.#fail(
+        principal,
+        entry.blogId,
+        context,
+        details,
+        details.scope === 'blog' ? options.blogExtra : undefined,
+      );
+    };
+    if (amount > 0 && scopes.some((s) => s.max === 0)) await refuse();
+    const id = await repo.reserveAgentQuota({
+      entry: {
+        ...entry,
+        actorUserId: principal.userId,
+        agentClientId: principal.agentClientId,
+      },
+      actions: AGENT_QUOTA_ACTIONS_BY_KIND[kind],
+      since: this.#since(),
+      amount,
+      userMax: user?.max ?? 0,
+      blogMax: blog?.max ?? null,
+    });
+    if (!id) return refuse();
+    let settled = false;
+    const release = async (): Promise<void> => {
+      if (settled) return;
+      settled = true;
+      try {
+        await repo.releaseAuditQuota(id, `${entry.action}${QUOTA_RELEASED_SUFFIX}`);
+      } catch (error) {
+        // The slot then stays used until it leaves the window: never more than the limit.
+        console.error('releasing an agent quota reservation failed', error);
+      }
+    };
+    return {
+      async guard(operation) {
+        try {
+          return await operation();
+        } catch (error) {
+          await release();
+          throw error;
+        }
+      },
+      async commit(patch = {}) {
+        settled = true;
+        const set = withoutUndefined(patch);
+        if (Object.keys(set).length === 0) return;
+        await repo.completeAuditReservation(id, {
+          ...set,
+          ...(patch.metadata !== undefined && {
+            metadata: mergeMetadata(entry.metadata, patch.metadata),
+          }),
+        });
+      },
+      release,
+    };
   }
 
   async #fail(
@@ -214,9 +386,10 @@ export class AgentQuotaService {
     blogId: Id | null,
     context: { tool?: string },
     details: RateLimitDetails,
+    extra?: Record<string, unknown>,
   ): Promise<never> {
     await this.recordExceeded(principal, blogId, details, context);
-    throw new RateLimitError(details);
+    throw new RateLimitError(details, extra);
   }
 
   /**
@@ -250,3 +423,11 @@ export class AgentQuotaService {
     }
   }
 }
+
+const withoutUndefined = <T extends object>(value: T): Partial<T> =>
+  Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as Partial<T>;
+
+const mergeMetadata = (
+  reserved: Record<string, unknown> | null | undefined,
+  patch: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | null => (reserved || patch ? { ...reserved, ...patch } : null);

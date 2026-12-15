@@ -53,19 +53,32 @@ const exceeded = (bucket: BurstBucket, retryAfter: number): BurstOutcome => ({
   },
 });
 
+let warnedUnlimited = false;
+
 /**
  * The Rate Limiting binding when configured (counted per Cloudflare location, eventually
  * consistent: a brake, not an exact count); otherwise a fixed window in KV (also eventually
- * consistent across locations); with neither, nothing is limited.
+ * consistent across locations); with neither, the bucket is not limited (local development).
+ * A public deployment in that state logs a warning (once per isolate) but keeps serving: the
+ * daily quotas, which the services enforce atomically in D1, still bound what agents create.
  */
 export function createBurstLimiter(
   env: BurstLimiterEnv,
-  fallback: { kv: KeyValueStore | null; clock: Clock },
+  fallback: { kv: KeyValueStore | null; clock: Clock; publicDeployment?: boolean },
 ): BurstLimiter {
   const bindings: Record<BurstBucket, RateLimitBinding | undefined> = {
     calls: env.MCP_CALL_LIMITER,
     writes: env.MCP_WRITE_LIMITER,
   };
+  const unlimited = (Object.keys(bindings) as BurstBucket[]).filter(
+    (bucket) => !bindings[bucket] && !fallback.kv,
+  );
+  if (unlimited.length > 0 && fallback.publicDeployment && !warnedUnlimited) {
+    warnedUnlimited = true;
+    console.warn(
+      `MCP burst limits are off for ${unlimited.join(' and ')}: configure the MCP_CALL_LIMITER / MCP_WRITE_LIMITER rate limiting bindings (or KV). Only the daily agent quotas apply.`,
+    );
+  }
   return {
     async take(bucket, connection) {
       const key = await sha256Hex(`${connection.userId}\n${connection.clientId}`);

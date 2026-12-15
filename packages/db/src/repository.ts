@@ -539,32 +539,51 @@ export function createRepository(db: AnyDatabase): Repository {
       });
     },
 
-    async reserveAuditQuota({ entry, since, limit, countActions }) {
+    async reserveAgentQuota({ entry, actions, since, amount, userMax, blogMax }) {
+      if (actions.length === 0) throw new Error('reserveAgentQuota needs the counted actions');
       const id = crypto.randomUUID();
       const metadata = entry.metadata ? JSON.stringify(entry.metadata) : null;
-      // Shared quotas count agent rows only (a human's action of the same name is free).
-      const counted = countActions
-        ? sql`action IN (${sql.join(
-            countActions.map((a) => sql`${a}`),
-            sql`, `,
-          )}) AND agent_client_id IS NOT NULL`
-        : sql`action = ${entry.action}`;
+      // The same rows agentUsage() counts: agent rows, not a background batch's, by quotaAmount.
+      const used = (scope: SQL) => sql`(
+          SELECT coalesce(sum(coalesce(json_extract(metadata, '$.quotaAmount'), 1)), 0)
+          FROM audit_log
+          WHERE ${scope}
+            AND action IN (${sql.join(
+              actions.map((a) => sql`${a}`),
+              sql`, `,
+            )})
+            AND created_at >= ${since.getTime()}
+            AND agent_client_id IS NOT NULL
+            AND json_extract(metadata, '$.batch') IS NULL
+        )`;
+      const blogFits =
+        blogMax === null
+          ? sql`1`
+          : sql`${used(sql`blog_id = ${entry.blogId}`)} + ${amount} <= ${blogMax}`;
+      // One statement: SQLite (and D1, which runs each statement alone) cannot interleave
+      // another reservation between the count and the insert.
       await db.run(sql`
         INSERT INTO audit_log
-          (id, blog_id, actor_user_id, agent_client_id, action, target_type, target_id,
-           revision_id, revision_hash, metadata)
-        SELECT ${id}, ${entry.blogId}, ${entry.actorUserId}, ${entry.agentClientId ?? null},
-               ${entry.action}, ${entry.targetType ?? null}, ${entry.targetId ?? null},
-               ${entry.revisionId ?? null}, ${entry.revisionHash ?? null}, ${metadata}
-        WHERE (
-          SELECT count(*) FROM audit_log
-          WHERE blog_id = ${entry.blogId} AND ${counted}
-            AND created_at >= ${since.getTime()}
-        ) < ${limit}`);
+          (id, blog_id, actor_user_id, actor_uri, agent_client_id, grant_id, action, target_type,
+           target_id, revision_id, revision_hash, metadata)
+        SELECT ${id}, ${entry.blogId}, ${entry.actorUserId}, ${entry.actorUri ?? null},
+               ${entry.agentClientId}, ${entry.grantId ?? null}, ${entry.action},
+               ${entry.targetType ?? null}, ${entry.targetId ?? null}, ${entry.revisionId ?? null},
+               ${entry.revisionHash ?? null}, ${metadata}
+        WHERE ${used(sql`actor_user_id = ${entry.actorUserId}`)} + ${amount} <= ${userMax}
+          AND ${blogFits}`);
       const row = first(
         await db.select({ id: auditLog.id }).from(auditLog).where(eq(auditLog.id, id)).limit(1),
       );
       return row?.id ?? null;
+    },
+
+    async completeAuditReservation(id, patch) {
+      const set = Object.fromEntries(
+        Object.entries(patch).filter(([, value]) => value !== undefined),
+      ) as typeof patch;
+      if (Object.keys(set).length === 0) return;
+      await db.update(auditLog).set(set).where(eq(auditLog.id, id));
     },
 
     async releaseAuditQuota(id, action) {

@@ -181,7 +181,6 @@ const createDraft: AgentToolDefinition<z.output<typeof createDraftInput>> = {
   inputSchema: createDraftInput,
   async handler(input, ctx) {
     ctx.assertBlog(input.blog_id);
-    await ctx.checkQuota('drafts', input.blog_id);
     const { post, revision } = await ctx.services.posts.createDraft(ctx.principal, {
       blogId: input.blog_id,
       title: input.title,
@@ -335,7 +334,6 @@ const requestUploadUrl: AgentToolDefinition<z.output<typeof requestUploadInput>>
   inputSchema: requestUploadInput,
   async handler(input, ctx) {
     ctx.assertBlog(input.blog_id);
-    await ctx.checkQuota('uploads', input.blog_id);
     const ticket = await ctx.services.assets.requestUpload(ctx.principal, {
       blogId: input.blog_id,
       filename: input.filename,
@@ -399,7 +397,6 @@ const uploadAssetInline: AgentToolDefinition<z.output<typeof inlineInput>> = {
     if (bytes.byteLength > MAX_INLINE_UPLOAD_BYTES) {
       throw new DomainError('payload_too_large', 'use request_upload_url for files over 2 MB');
     }
-    await ctx.checkQuota('uploads', input.blog_id);
     const asset = await ctx.services.assets.uploadDirect(ctx.principal, {
       blogId: input.blog_id,
       filename: input.filename,
@@ -432,7 +429,6 @@ const requestReview: AgentToolDefinition<z.output<typeof requestReviewInput>> = 
   async handler(input, ctx) {
     const revision = await revisionOrThrow(ctx, input.revision_id);
     ctx.assertBlog(revision.blogId);
-    await ctx.checkQuota('reviews', revision.blogId);
     const post = await ctx.services.posts.requestReview(ctx.principal, revision.postId, {
       revisionId: revision.id,
       note: input.note ?? null,
@@ -465,7 +461,6 @@ const publish: AgentToolDefinition<z.output<typeof publishInput>> = {
   async handler(input, ctx) {
     const revision = await revisionOrThrow(ctx, input.revision_id);
     ctx.assertBlog(revision.blogId);
-    await ctx.checkQuota('publishes', revision.blogId);
     const result = await ctx.services.posts.agentPublish(ctx.principal, revision.postId, {
       revisionId: revision.id,
       ...(input.change_note !== undefined && { changeNote: input.change_note }),
@@ -506,8 +501,6 @@ const deliverNow: AgentToolDefinition<z.output<typeof deliverNowInput>> = {
   async handler(input, ctx) {
     const { post: current } = await ctx.services.posts.getPost(ctx.principal, input.post_id);
     ctx.assertBlog(current.blogId);
-    // Only the confirming call delivers (and counts with publishes).
-    if (input.confirm_token) await ctx.checkQuota('publishes', current.blogId);
     const result = await ctx.services.posts.agentDeliverNow(ctx.principal, input.post_id, {
       confirmToken: input.confirm_token ?? null,
     });

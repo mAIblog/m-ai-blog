@@ -12,6 +12,7 @@ import type {
 import { contentHash, generateSlug, isReservedSlug, isValidSlug } from '../util.ts';
 import { DEFAULT_AGENT_POLICY, evaluateAgentPolicy, topicsOf } from '../agent/policy.ts';
 import { AGENT_QUOTA_WINDOW_MS, RateLimitError } from '../agent/quota.ts';
+import { AgentQuotaService } from './agent-quota-service.ts';
 import { NotificationService } from '../notifications/notification-service.ts';
 import { audit } from './audit.ts';
 import type { ServiceContext } from './context.ts';
@@ -142,10 +143,12 @@ export interface ApproveResult {
 export class PostService {
   readonly #ctx: ServiceContext;
   readonly #notifications: NotificationService;
+  readonly #quotas: AgentQuotaService;
 
   constructor(ctx: ServiceContext) {
     this.#ctx = ctx;
     this.#notifications = new NotificationService(ctx);
+    this.#quotas = new AgentQuotaService(ctx);
   }
 
   /** Notifications are best effort: a failure must not undo the operation that triggered it. */
@@ -163,28 +166,35 @@ export class PostService {
     await requireBlogCapability(repo, blog, principal, 'write');
     const slug = input.slug ?? generateSlug();
     assertUsableSlug(slug);
-    const post = await repo.createPost({
-      blogId: blog.id,
-      ownerActorId: blog.actorId,
-      authorUserId: principal.userId,
-      slug,
-    });
-    const revision = await this.#insertRevision(authorOf(principal), post, null, {
-      title: input.title,
-      bodyMd: input.bodyMd,
-      frontmatter: input.frontmatter,
-    });
-    const updated = await repo.updatePost(post.id, { headRevisionId: revision.id });
-    if (!updated) throw notFound('post');
-    await audit(this.#ctx, principal, {
+    // Every way an agent creates a draft (create_draft, plugin tools such as translate_post,
+    // the HTTP API) takes its slot of the daily quota here (design §5.1).
+    const quota = await this.#quotas.reserve(principal, 'drafts', {
       blogId: blog.id,
       action: 'post.create_draft',
       targetType: 'post',
+    });
+    const { post, revision } = await quota.guard(async () => {
+      const created = await repo.createPost({
+        blogId: blog.id,
+        ownerActorId: blog.actorId,
+        authorUserId: principal.userId,
+        slug,
+      });
+      const first = await this.#insertRevision(authorOf(principal), created, null, {
+        title: input.title,
+        bodyMd: input.bodyMd,
+        frontmatter: input.frontmatter,
+      });
+      const updated = await repo.updatePost(created.id, { headRevisionId: first.id });
+      if (!updated) throw notFound('post');
+      return { post: updated, revision: first };
+    });
+    await quota.commit({
       targetId: post.id,
       revisionId: revision.id,
       revisionHash: revision.contentHash,
     });
-    return { post: updated, revision };
+    return { post, revision };
   }
 
   /** Optimistic lock: baseRevisionId must still be the head. A new head voids approvals. */
@@ -418,21 +428,28 @@ export class PostService {
     if (post.publishedRevisionId === input.revisionId) {
       throw new DomainError('invalid_state', 'revision is already published');
     }
-    const revision = await this.#applyChangeMeta(input.revisionId, input);
-    const updated = await repo.updatePost(
-      post.id,
-      { status: 'awaiting_approval' },
-      { headRevisionId: input.revisionId, status: ['draft'] },
-    );
-    if (!updated) throw new DomainError('conflict', 'post changed concurrently');
-    await audit(this.#ctx, principal, {
+    // An agent's review request takes its slot of the daily quota (design §5.1).
+    const quota = await this.#quotas.reserve(principal, 'reviews', {
       blogId: blog.id,
       action: delegate ? 'post.delegated_request_review' : 'post.request_review',
       targetType: 'post',
       targetId: post.id,
+      revisionId: input.revisionId,
+      ...delegateAudit(delegate),
+    });
+    const { revision, updated } = await quota.guard(async () => {
+      const applied = await this.#applyChangeMeta(input.revisionId, input);
+      const moved = await repo.updatePost(
+        post.id,
+        { status: 'awaiting_approval' },
+        { headRevisionId: input.revisionId, status: ['draft'] },
+      );
+      if (!moved) throw new DomainError('conflict', 'post changed concurrently');
+      return { revision: applied, updated: moved };
+    });
+    await quota.commit({
       revisionId: revision.id,
       revisionHash: revision.contentHash,
-      ...delegateAudit(delegate),
       metadata:
         input.note || delegate
           ? {
@@ -672,12 +689,13 @@ export class PostService {
     const graceMinutes = Math.max(policy.graceMinutes, settings.publishGraceMinutes);
     const federationDueAt = new Date(now.getTime() + graceMinutes * 60_000);
     const scheduledAt = policy.agentSitePublish === 'immediate' ? now : federationDueAt;
-    // The count above is only a fast path; the reservation is the authoritative quota check.
-    const reservation = await repo.reserveAuditQuota({
-      entry: {
+    // The count above is only a fast path; the reservation is the authoritative quota check, of
+    // the blog's agent policy limit and the user's daily publishes (all their agents together).
+    const quota = await this.#quotas.reserve(
+      principal,
+      'publishes',
+      {
         blogId: blog.id,
-        actorUserId: principal.userId,
-        agentClientId: principal.agentClientId,
         action: AGENT_PUBLISH_ACTION,
         targetType: 'post',
         targetId: post.id,
@@ -690,14 +708,9 @@ export class PostService {
           graceMinutes,
         },
       },
-      since: new Date(now.getTime() - 24 * 60 * 60 * 1000),
-      limit: policy.dailyLimit,
-      countActions: AGENT_QUOTA_ACTIONS,
-    });
-    if (!reservation) {
-      throw await this.#dailyLimitReached(blog.id, policy.dailyLimit, policy.dailyLimit);
-    }
-    try {
+      { blogMax: policy.dailyLimit, blogExtra: { reason: 'agent_policy', rule: 'daily_limit' } },
+    );
+    const result = await quota.guard(async () => {
       const revision = await this.#applyChangeMeta(head.id, input);
       const approval = await repo.insertApproval({
         blogId: blog.id,
@@ -724,10 +737,9 @@ export class PostService {
         approval,
         ...(await this.#dispatchPublish(updated, revision.id, scheduledAt, now)),
       };
-    } catch (error) {
-      await repo.releaseAuditQuota(reservation, AGENT_PUBLISH_ABORTED_ACTION);
-      throw error;
-    }
+    });
+    await quota.commit();
+    return result;
   }
 
   /** The blog's agent policy; its daily limit never exceeds the instance's per-user limit. */
@@ -1154,11 +1166,11 @@ export class PostService {
       );
     }
 
-    const reservation = await repo.reserveAuditQuota({
-      entry: {
+    const quota = await this.#quotas.reserve(
+      principal,
+      'publishes',
+      {
         blogId: blog.id,
-        actorUserId: principal.userId,
-        agentClientId: principal.agentClientId,
         action: AGENT_DELIVER_NOW_ACTION,
         targetType: 'post',
         targetId: post.id,
@@ -1166,25 +1178,23 @@ export class PostService {
         revisionHash: revision.contentHash,
         metadata: { federationDueAt: post.federationDueAt?.toISOString() ?? null },
       },
-      since,
-      limit: policy.dailyLimit,
-      countActions: AGENT_QUOTA_ACTIONS,
-    });
-    if (!reservation) {
-      throw await this.#dailyLimitReached(blog.id, policy.dailyLimit, policy.dailyLimit);
-    }
-    // One-time: spent before delivering (a concurrent second use still delivers nothing, since
-    // the pending -> delivered switch is guarded).
-    await kv.put(key, JSON.stringify({ ...ticket, usedAt: now.getTime() }), {
-      expirationTtl: 60 * 60,
-    });
-    const outcome = await this.executeFederate({ postId: post.id }, { force: true });
-    if (outcome.status !== 'delivered') {
-      await repo.releaseAuditQuota(reservation, AGENT_DELIVER_NOW_ABORTED_ACTION);
-      throw new DomainError('conflict', 'the post changed concurrently', {
-        reason: outcome.status === 'skipped' ? outcome.reason : outcome.status,
+      { blogMax: policy.dailyLimit, blogExtra: { reason: 'agent_policy', rule: 'daily_limit' } },
+    );
+    const delivered = await quota.guard(async () => {
+      // One-time: spent before delivering (a concurrent second use still delivers nothing, since
+      // the pending -> delivered switch is guarded).
+      await kv.put(key, JSON.stringify({ ...ticket, usedAt: now.getTime() }), {
+        expirationTtl: 60 * 60,
       });
-    }
+      const outcome = await this.executeFederate({ postId: post.id }, { force: true });
+      if (outcome.status !== 'delivered') {
+        throw new DomainError('conflict', 'the post changed concurrently', {
+          reason: outcome.status === 'skipped' ? outcome.reason : outcome.status,
+        });
+      }
+      return outcome;
+    });
+    await quota.commit();
     await this.#notifySafely(async () => {
       await this.#notifications.notify({
         userIds: await approversOf(repo, blog),
@@ -1201,7 +1211,7 @@ export class PostService {
         },
       });
     });
-    return { status: 'delivered', post: outcome.post, revision: outcome.revision };
+    return { status: 'delivered', post: delivered.post, revision: delivered.revision };
   }
 
   /** Servers (distinct hosts) and accounts following the actor that would get a delivery. */

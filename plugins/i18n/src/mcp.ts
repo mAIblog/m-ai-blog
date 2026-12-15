@@ -26,7 +26,7 @@ export function createTranslationTools(service: () => Promise<I18nService>): Any
       name: 'translate_post',
       title: 'Start a translation',
       description:
-        "Creates (or returns the existing) draft translation of a post in another language. The draft starts as a copy of the source post's current text: translate source.body_md yourself, then call update_draft with translation.post_id and base_revision_id = translation.head_revision_id. The translation is an ordinary post: it goes through the same review and approval flow.",
+        "Creates (or returns the existing) draft translation of a post in another language. The draft starts as a copy of the source post's current text: translate source.body_md yourself, then call update_draft with translation.post_id and base_revision_id = translation.head_revision_id. The translation is an ordinary post: it goes through the same review and approval flow. Creating one counts against the daily quota of new drafts.",
       requiredScope: 'drafts:write',
       annotations: {
         readOnlyHint: false,

@@ -8,6 +8,7 @@ import type { ServerEnv } from '../env.ts';
 import { rateLimitResponse } from '../http.ts';
 import { createBurstLimiter } from '../mcp/rate-limit.ts';
 import { buildMcpServer } from '../mcp/server.ts';
+import { isPublicDeployment } from '../services.ts';
 
 /**
  * Loaded lazily: the package imports `cloudflare:workers` at the top level, which would break
@@ -113,7 +114,11 @@ export function createServerWorker(options: ServerWorkerOptions) {
       }
       // Burst limits per connection. Tool calls are counted by the tool layer (which answers
       // with a structured tool error); every other MCP request counts here and gets HTTP 429.
-      const limiter = createBurstLimiter(env, services.context);
+      const limiter = createBurstLimiter(env, {
+        kv: services.context.kv,
+        clock: services.context.clock,
+        publicDeployment: isPublicDeployment(env.BETTER_AUTH_URL),
+      });
       if (request.method === 'POST' && !(await carriesToolCall(request))) {
         const outcome = await limiter.take('calls', {
           userId: grant.userId,

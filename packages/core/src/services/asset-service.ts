@@ -4,6 +4,7 @@ import { agentClientIdOf, type Principal } from '../principal.ts';
 import type { BlobObject, BlobStore } from '../ports.ts';
 import type { AssetRecord } from '../repository.ts';
 import { randomHex, sha256Hex } from '../util.ts';
+import { AgentQuotaService } from './agent-quota-service.ts';
 import { audit } from './audit.ts';
 import type { ServiceContext } from './context.ts';
 import { getBlogAccess, loadBlog, requireBlogCapability } from './permissions.ts';
@@ -29,9 +30,11 @@ export const mediaPath = (asset: Pick<AssetRecord, 'r2Key'>): string => `/media/
 
 export class AssetService {
   readonly #ctx: ServiceContext;
+  readonly #quotas: AgentQuotaService;
 
   constructor(ctx: ServiceContext) {
     this.#ctx = ctx;
+    this.#quotas = new AgentQuotaService(ctx);
   }
 
   /** Browser upload (multipart): the bytes are already in the request. */
@@ -44,23 +47,26 @@ export class AssetService {
     const blog = await loadBlog(repo, input.blogId);
     await requireBlogCapability(repo, blog, principal, 'write');
     this.#validate(input.mime, input.body.byteLength);
-    const key = this.#newKey(blog.id, input.mime);
-    await blobs.put(key, input.body, { contentType: input.mime });
-    const asset = await repo.insertAsset({
-      blogId: blog.id,
-      r2Key: key,
-      filename: input.filename,
-      mime: input.mime,
-      size: input.body.byteLength,
-      status: 'ready',
-      uploadedByUserId: principal.userId,
-    });
-    await audit(this.#ctx, principal, {
+    // An agent's upload takes its slot of the daily quota (design §5.1).
+    const quota = await this.#quotas.reserve(principal, 'uploads', {
       blogId: blog.id,
       action: 'asset.upload',
       targetType: 'asset',
-      targetId: asset.id,
     });
+    const asset = await quota.guard(async () => {
+      const key = this.#newKey(blog.id, input.mime);
+      await blobs.put(key, input.body, { contentType: input.mime });
+      return repo.insertAsset({
+        blogId: blog.id,
+        r2Key: key,
+        filename: input.filename,
+        mime: input.mime,
+        size: input.body.byteLength,
+        status: 'ready',
+        uploadedByUserId: principal.userId,
+      });
+    });
+    await quota.commit({ targetId: asset.id });
     return asset;
   }
 
@@ -74,33 +80,36 @@ export class AssetService {
     await requireBlogCapability(repo, blog, principal, 'write');
     this.#validate(input.mime, input.size);
     if (input.size <= 0) throw new DomainError('validation', 'size must be positive');
-    const asset = await repo.insertAsset({
-      blogId: blog.id,
-      r2Key: this.#newKey(blog.id, input.mime),
-      filename: input.filename,
-      mime: input.mime,
-      size: input.size,
-      status: 'pending',
-      uploadedByUserId: principal.userId,
-    });
-    const token = randomHex(32);
-    const expiresAt = new Date(clock.now().getTime() + config.uploadTokenTtlSeconds * 1000);
-    await repo.insertUploadToken({
-      tokenHash: await sha256Hex(token),
-      assetId: asset.id,
-      blogId: blog.id,
-      mime: input.mime,
-      size: input.size,
-      expiresAt,
-      createdByUserId: principal.userId,
-      agentClientId: agentClientIdOf(principal),
-    });
-    await audit(this.#ctx, principal, {
+    const quota = await this.#quotas.reserve(principal, 'uploads', {
       blogId: blog.id,
       action: 'asset.request_upload',
       targetType: 'asset',
-      targetId: asset.id,
     });
+    const token = randomHex(32);
+    const expiresAt = new Date(clock.now().getTime() + config.uploadTokenTtlSeconds * 1000);
+    const asset = await quota.guard(async () => {
+      const pending = await repo.insertAsset({
+        blogId: blog.id,
+        r2Key: this.#newKey(blog.id, input.mime),
+        filename: input.filename,
+        mime: input.mime,
+        size: input.size,
+        status: 'pending',
+        uploadedByUserId: principal.userId,
+      });
+      await repo.insertUploadToken({
+        tokenHash: await sha256Hex(token),
+        assetId: pending.id,
+        blogId: blog.id,
+        mime: input.mime,
+        size: input.size,
+        expiresAt,
+        createdByUserId: principal.userId,
+        agentClientId: agentClientIdOf(principal),
+      });
+      return pending;
+    });
+    await quota.commit({ targetId: asset.id });
     return {
       assetId: asset.id,
       token,

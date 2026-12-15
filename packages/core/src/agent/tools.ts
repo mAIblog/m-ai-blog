@@ -22,9 +22,12 @@ export interface AgentToolContext {
   /** Throws unless the token was granted access to the blog. */
   assertBlog(blogId: string): void;
   /**
-   * Throws a rate_limited error when `amount` (default 1) more operations of `kind` would
-   * exceed the daily agent quota of the user or the blog (design §5.1). Call it after
-   * assertBlog and before creating anything.
+   * Read-only early answer: throws a rate_limited error when `amount` (default 1) more
+   * operations of `kind` would already exceed the daily agent quota of the user or the blog
+   * (design §5.1). It counts nothing. The quotas are enforced (atomically) by the services that
+   * create things (PostService.createDraft / requestReview / agentPublish / agentDeliverNow,
+   * AssetService uploads, the Zenn import), so a tool that goes through them is counted
+   * without calling this; call it only to refuse before expensive work of your own.
    */
   checkQuota(kind: AgentQuotaKind, blogId: string, amount?: number): Promise<void>;
 }
