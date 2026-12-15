@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_ea942d94-0852-4c98-8c84-2b57fc24404b",
+  "agent_id": "addbe31cf7df506f6",
+  "subagent_type": "general-purpose",
+  "task_description": "利用規約とプライバシーポリシー",
+  "token_usage": {
+    "input_tokens": 74,
+    "cache_creation_tokens": 160979,
+    "cache_read_tokens": 4355452,
+    "output_tokens": 32457,
+    "api_call_count": 139
+  },
+  "started_at": "2026-12-15T22:07:54.431635+09:00",
+  "completed_at": "2026-12-15T22:14:24.068369+09:00"
+}

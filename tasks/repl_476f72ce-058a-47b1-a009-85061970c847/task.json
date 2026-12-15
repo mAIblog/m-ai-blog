@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_476f72ce-058a-47b1-a009-85061970c847",
+  "agent_id": "a32712b6caa0a0c2f",
+  "subagent_type": "general-purpose",
+  "task_description": "sitemap.xml と robots.txt",
+  "token_usage": {
+    "input_tokens": 62,
+    "cache_creation_tokens": 173969,
+    "cache_read_tokens": 3828093,
+    "output_tokens": 35884,
+    "api_call_count": 119
+  },
+  "started_at": "2026-12-15T22:07:54.138093+09:00",
+  "completed_at": "2026-12-15T22:14:17.945956+09:00"
+}

@@ -1,0 +1,87 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9WY0BMA1B68QE467NP367JT",
+  "strategy": "manual-commit",
+  "branch": "feat/account-deletion",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "CHANGELOG.md",
+    "README.md",
+    "apps/web/src/components/account-deletion.tsx",
+    "apps/web/src/components/account-settings.tsx",
+    "apps/web/src/pages/account.tsx",
+    "docs/design.md",
+    "packages/core/src/account/account-service.ts",
+    "packages/core/src/account/index.ts",
+    "packages/core/src/account/repository.ts",
+    "packages/core/src/domain.ts",
+    "packages/core/src/email/templates.ts",
+    "packages/core/src/hooks.ts",
+    "packages/core/src/index.ts",
+    "packages/core/src/repository.ts",
+    "packages/core/src/services/blog-service.ts",
+    "packages/core/src/services/index.ts",
+    "packages/core/src/services/post-service.ts",
+    "packages/db/migrations/0014_account_deletion.sql",
+    "packages/db/migrations/meta/0014_snapshot.json",
+    "packages/db/migrations/meta/_journal.json",
+    "packages/db/src/account-repository.ts",
+    "packages/db/src/repository.ts",
+    "packages/db/src/schema/content.ts",
+    "packages/server/package.json",
+    "packages/server/src/account-auth.ts",
+    "packages/server/src/account.test.ts",
+    "packages/server/src/app.ts",
+    "packages/server/src/auth.test.ts",
+    "packages/server/src/index.ts",
+    "packages/server/src/routes/account.ts",
+    "packages/server/src/testing.ts",
+    "packages/server/src/types.ts",
+    "plugins/activitypub/src/activitypub.test.ts",
+    "plugins/activitypub/src/federation.ts",
+    "plugins/activitypub/src/index.ts",
+    "plugins/activitypub/src/migrations.ts",
+    "plugins/activitypub/src/objects.ts",
+    "plugins/activitypub/src/runtime.ts",
+    "plugins/activitypub/src/store.ts",
+    "pnpm-lock.yaml"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 14,
+    "cache_creation_tokens": 13091,
+    "cache_read_tokens": 1281194,
+    "output_tokens": 2670,
+    "api_call_count": 7,
+    "subagent_tokens": {
+      "input_tokens": 194,
+      "cache_creation_tokens": 424502,
+      "cache_read_tokens": 27718359,
+      "output_tokens": 146733,
+      "api_call_count": 97
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 721,
+    "layers": {
+      "betterleaks": 6,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 34,
+      "credentialed_uri": 0,
+      "entropy": 702,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
