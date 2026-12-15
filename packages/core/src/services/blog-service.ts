@@ -1,11 +1,17 @@
 import type { Id, OrgRole } from '../domain.ts';
 import { DomainError, notFound } from '../errors.ts';
 import type { Principal } from '../principal.ts';
-import type { ActorRecord, BlogRecord } from '../repository.ts';
+import type {
+  ActorRecord,
+  AssetRecord,
+  BlogRecord,
+  PostRecord,
+  RevisionRecord,
+} from '../repository.ts';
 import { isValidHandle } from '../util.ts';
 import { audit } from './audit.ts';
 import type { ServiceContext } from './context.ts';
-import { getBlogAccess, type BlogRole } from './permissions.ts';
+import { getBlogAccess, requireBlogCapability, type BlogRole } from './permissions.ts';
 
 export interface CreateBlogInput {
   handle: string;
@@ -23,6 +29,15 @@ export interface BlogWithActor {
 export interface MyBlog extends BlogWithActor {
   role: BlogRole;
 }
+
+export interface BlogExport extends BlogWithActor {
+  /** Every post that is not deleted, with its latest and its published revision. */
+  posts: Array<{ post: PostRecord; head: RevisionRecord | null; published: RevisionRecord | null }>;
+  /** Uploaded images that finished uploading. */
+  assets: AssetRecord[];
+}
+
+const EXPORT_PAGE = 100;
 
 const assertHandle = (handle: string): void => {
   if (!isValidHandle(handle)) {
@@ -120,6 +135,49 @@ export class BlogService {
       metadata: { role: input.role },
     });
     return { userId: user.id };
+  }
+
+  /**
+   * Everything needed to take a blog elsewhere (design §3.1, offered before an account is
+   * deleted): drafts included, so it needs the manage capability (the owner, org owners/admins).
+   */
+  async exportBlog(principal: Principal, blogId: Id): Promise<BlogExport> {
+    const { repo } = this.#ctx;
+    const { blog, actor } = await this.getBlog(blogId);
+    const access = await getBlogAccess(repo, blog, principal.userId);
+    if (!access.role) throw notFound('blog');
+    await requireBlogCapability(repo, blog, principal, 'manage');
+    const posts: BlogExport['posts'] = [];
+    for (let offset = 0; ; offset += EXPORT_PAGE) {
+      const page = await repo.listPosts({
+        blogId: blog.id,
+        visibility: 'all',
+        limit: EXPORT_PAGE,
+        offset,
+      });
+      const ids = page.flatMap((p) => [p.headRevisionId, p.publishedRevisionId]);
+      const revisions = await repo.getRevisions(
+        [...new Set(ids)].filter((id): id is Id => id !== null),
+      );
+      const byId = new Map(revisions.map((r) => [r.id, r]));
+      for (const post of page) {
+        posts.push({
+          post,
+          head: (post.headRevisionId && byId.get(post.headRevisionId)) || null,
+          published: (post.publishedRevisionId && byId.get(post.publishedRevisionId)) || null,
+        });
+      }
+      if (page.length < EXPORT_PAGE) break;
+    }
+    const assets = (await repo.listAssets(blog.id)).filter((a) => a.status === 'ready');
+    await audit(this.#ctx, principal, {
+      blogId: blog.id,
+      action: 'blog.export',
+      targetType: 'blog',
+      targetId: blog.id,
+      metadata: { posts: posts.length, assets: assets.length },
+    });
+    return { blog, actor, posts, assets };
   }
 
   async getBlog(blogId: Id): Promise<BlogWithActor> {

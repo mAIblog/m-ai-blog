@@ -80,6 +80,7 @@ export function createZennImportPlugin(options: ZennImportOptions = {}) {
       postMeta: {
         canonicalUrlOf: (postId) => serviceOf(ctx).canonicalUrlOf(postId),
         feedListedPostIds: (query) => serviceOf(ctx).feedListedPostIds(query),
+        externalCanonicalPostIds: () => serviceOf(ctx).externalCanonicalPostIds(),
       },
     }),
     messages: {

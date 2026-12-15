@@ -1,3 +1,4 @@
+export * from './account/index.ts';
 export * from './admin/index.ts';
 export * from './agent/index.ts';
 export * from './delegation/index.ts';
@@ -16,5 +17,6 @@ export * from './repository.ts';
 export * from './services/index.ts';
 export * from './settings/revision-display.ts';
 export * from './site/index.ts';
+export * from './sitemap.ts';
 export * from './util.ts';
 export * from './version.ts';

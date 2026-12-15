@@ -106,4 +106,20 @@ export const migrations: PluginMigration[] = [
       )`,
     ],
   },
+  {
+    // Account deletion (design §3.1): deleted local actors answer 410 Gone with a Tombstone,
+    // and the posts they had delivered are retracted (Delete) in batches through the queue.
+    id: '0003_account_deletion',
+    statements: [
+      `CREATE TABLE ap_deleted_actors (
+        actor_id TEXT PRIMARY KEY NOT NULL,
+        deleted_at INTEGER NOT NULL
+      )`,
+      `CREATE TABLE ap_retractions (
+        actor_id TEXT NOT NULL,
+        post_id TEXT NOT NULL,
+        PRIMARY KEY (actor_id, post_id)
+      )`,
+    ],
+  },
 ];

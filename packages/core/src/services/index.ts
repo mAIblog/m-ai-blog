@@ -9,6 +9,7 @@ import {
 } from '../ports.ts';
 import type { Repository } from '../repository.ts';
 import { AgentToolRegistry } from '../agent/tools.ts';
+import { AccountService } from '../account/account-service.ts';
 import { AgentPolicyService } from './agent-policy-service.ts';
 import { AgentQuotaService } from './agent-quota-service.ts';
 import { AssetService } from './asset-service.ts';
@@ -19,6 +20,7 @@ import { PreviewService } from './preview-service.ts';
 import { PublicService } from './public-service.ts';
 import { RevisionService } from './revision-service.ts';
 import { SettingsService } from './settings-service.ts';
+import { SitemapService } from './sitemap-service.ts';
 import { SuggestionService } from './suggestion-service.ts';
 import { AdminService, RegistrationService } from '../admin/admin-service.ts';
 import { DelegationService } from '../delegation/delegation-service.ts';
@@ -51,6 +53,8 @@ export interface Services {
   assets: AssetService;
   public: PublicService;
   site: SiteService;
+  /** sitemap.xml and robots.txt. */
+  sitemap: SitemapService;
   themes: ThemeService;
   suggestions: SuggestionService;
   agentPolicies: AgentPolicyService;
@@ -66,6 +70,8 @@ export interface Services {
   delegation: DelegationService;
   /** Blocks, reports and suspended servers (design §7.6). */
   moderation: ModerationService;
+  /** Account deletion (design §3.1). */
+  accounts: AccountService;
 }
 
 export function createServices(deps: ServiceDeps): Services {
@@ -94,6 +100,7 @@ export function createServices(deps: ServiceDeps): Services {
     assets: new AssetService(context),
     public: new PublicService(context),
     site: new SiteService(context),
+    sitemap: new SitemapService(context),
     themes: new ThemeService(context),
     suggestions,
     agentPolicies: new AgentPolicyService(context),
@@ -107,6 +114,7 @@ export function createServices(deps: ServiceDeps): Services {
     orgs: new OrgService(context),
     delegation: new DelegationService(context, posts, suggestions),
     moderation: new ModerationService(context, posts, admin),
+    accounts: new AccountService(context),
   };
 }
 
@@ -121,4 +129,5 @@ export * from './preview-service.ts';
 export * from './public-service.ts';
 export * from './revision-service.ts';
 export * from './settings-service.ts';
+export * from './sitemap-service.ts';
 export * from './suggestion-service.ts';

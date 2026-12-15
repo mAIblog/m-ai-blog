@@ -142,4 +142,14 @@ export interface ModerationRepository {
       resolvedAt: Date;
     },
   ): Promise<ReportRecord[]>;
+  /**
+   * Account deletion (design §3.1, §7.6): the user's blocks go, and the reports they filed lose
+   * their free text (the reporter becomes unknown through the foreign key when the user row goes).
+   */
+  forgetModerationUser(userId: Id): Promise<void>;
+  /**
+   * Account deletion: reports about a blog that is deleted lose their snapshot (title, URL and
+   * handle of the deleted content) and the open ones are closed. The records stay for the admins.
+   */
+  closeReportsOfDeletedBlog(blogId: Id, at: Date): Promise<number>;
 }

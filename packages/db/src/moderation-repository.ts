@@ -270,5 +270,28 @@ export function createModerationRepository(db: AnyDatabase): ModerationRepositor
         )
         .returning()) as ReportRecord[];
     },
+
+    async forgetModerationUser(userId) {
+      await db.delete(userBlocks).where(eq(userBlocks.userId, userId));
+      await db.update(reports).set({ comment: null }).where(eq(reports.reporterUserId, userId));
+    },
+
+    async closeReportsOfDeletedBlog(blogId, at) {
+      const closed = await db
+        .update(reports)
+        .set({
+          status: 'resolved',
+          resolutionAction: 'none',
+          resolutionNote: ACCOUNT_DELETED_NOTE,
+          resolvedAt: at,
+        })
+        .where(and(eq(reports.blogId, blogId), eq(reports.status, 'open')))
+        .returning({ id: reports.id });
+      await db.update(reports).set({ snapshot: null }).where(eq(reports.blogId, blogId));
+      return closed.length;
+    },
   };
 }
+
+/** Resolution note of reports closed because the reported blog went with its account. */
+const ACCOUNT_DELETED_NOTE = '退会によりブログと記事が削除されたため、自動で閉じました。';

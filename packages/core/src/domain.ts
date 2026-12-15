@@ -95,7 +95,7 @@ export interface Approval {
   id: Id;
   blogId: Id;
   revisionId: Id;
-  approvedBy: Id;
+  approvedBy: Id | null;
   approvedAt: Date;
   invalidatedAt: Date | null;
 }

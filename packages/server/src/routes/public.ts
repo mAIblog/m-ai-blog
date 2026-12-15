@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { parseQuery } from '../http.ts';
-import { feedQuery, pageQuery } from '../schemas.ts';
+import { feedQuery, pageQuery, sitemapQuery } from '../schemas.ts';
 import type { AppEnv } from '../types.ts';
 
 // Handles are addressed as "@handle" in public URLs.
@@ -31,7 +31,25 @@ const feedResponse = (xml: string, format: 'rss' | 'atom'): Response =>
     },
   });
 
+// Crawlers fetch these often; an hour of staleness only delays a new post's listing.
+const SITEMAP_CACHE = 'public, max-age=3600';
+const ROBOTS_CACHE = 'public, max-age=86400';
+
 export const feedRoutes = new Hono<AppEnv>()
+  .get('/sitemap.xml', async (c) => {
+    const { page } = parseQuery(c, sitemapQuery);
+    const origin = new URL(c.req.url).origin;
+    const xml = await c.var.services.sitemap.sitemap(origin, page);
+    return new Response(xml, {
+      headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': SITEMAP_CACHE },
+    });
+  })
+  .get('/robots.txt', (c) => {
+    const origin = new URL(c.req.url).origin;
+    return new Response(c.var.services.sitemap.robots(origin), {
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': ROBOTS_CACHE },
+    });
+  })
   .get('/feed.xml', async (c) => {
     const { format } = parseQuery(c, feedQuery);
     const origin = new URL(c.req.url).origin;

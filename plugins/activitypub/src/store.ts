@@ -885,6 +885,65 @@ export class ApStore {
     );
   }
 
+  async deleteReactions(postId: string): Promise<void> {
+    await this.#db.run('DELETE FROM ap_reactions WHERE post_id = ?', [postId]);
+  }
+
+  // ---- deleted actors (account deletion, design §3.1) ----
+
+  /** Remembers a deleted local actor (a Tombstone from now on) and the posts to retract. */
+  async recordDeletedActor(actorId: string, postIds: string[], at: number): Promise<void> {
+    await this.#db.run(
+      'INSERT OR IGNORE INTO ap_deleted_actors (actor_id, deleted_at) VALUES (?, ?)',
+      [actorId, at],
+    );
+    // D1 binds at most 100 parameters per statement.
+    for (let i = 0; i < postIds.length; i += 40) {
+      const chunk = postIds.slice(i, i + 40);
+      await this.#db.run(
+        `INSERT OR IGNORE INTO ap_retractions (actor_id, post_id) VALUES ${chunk.map(() => '(?, ?)').join(', ')}`,
+        chunk.flatMap((postId) => [actorId, postId]),
+      );
+    }
+  }
+
+  async getDeletedActor(actorId: string): Promise<{ deletedAt: number } | null> {
+    const row = await this.#db.first<{ deleted_at: number }>(
+      'SELECT deleted_at FROM ap_deleted_actors WHERE actor_id = ?',
+      [actorId],
+    );
+    return row ? { deletedAt: row.deleted_at } : null;
+  }
+
+  async listRetractions(actorId: string, limit: number): Promise<string[]> {
+    const rows = await this.#db.all<{ post_id: string }>(
+      'SELECT post_id FROM ap_retractions WHERE actor_id = ? ORDER BY post_id LIMIT ?',
+      [actorId, limit],
+    );
+    return rows.map((row) => row.post_id);
+  }
+
+  async deleteRetraction(actorId: string, postId: string): Promise<void> {
+    await this.#db.run('DELETE FROM ap_retractions WHERE actor_id = ? AND post_id = ?', [
+      actorId,
+      postId,
+    ]);
+  }
+
+  /**
+   * Everything the plugin kept for a deleted actor: followers, settings, offers and listings,
+   * what it received as an org, and finally its keys. Only the tombstone stays.
+   */
+  async purgeActor(actorId: string): Promise<void> {
+    await this.#db.run('DELETE FROM ap_followers WHERE actor_id = ?', [actorId]);
+    await this.#db.run('DELETE FROM ap_blog_settings WHERE actor_id = ?', [actorId]);
+    await this.#db.run('DELETE FROM ap_placements WHERE actor_id = ?', [actorId]);
+    await this.#db.run('DELETE FROM ap_submissions WHERE org_actor_id = ?', [actorId]);
+    await this.#db.run('DELETE FROM ap_remote_grants WHERE org_actor_id = ?', [actorId]);
+    await this.#db.run('DELETE FROM ap_retractions WHERE actor_id = ?', [actorId]);
+    await this.#db.run('DELETE FROM ap_keys WHERE actor_id = ?', [actorId]);
+  }
+
   async instanceUsage(): Promise<{ users: number; posts: number }> {
     const [users, posts] = await Promise.all([
       this.#db.first<{ n: number }>('SELECT count(*) AS n FROM actors'),

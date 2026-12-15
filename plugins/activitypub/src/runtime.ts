@@ -19,7 +19,13 @@ import {
 } from '@m-ai-blog/core';
 import type { PluginContext, PluginQueueMessage } from '@m-ai-blog/plugin-sdk';
 import { acceptOf, FOLLOW_PATH, registerFederation } from './federation.ts';
-import { buildCreate, buildDelete, buildUpdate, loadPublishedPost } from './objects.ts';
+import {
+  buildActorDelete,
+  buildCreate,
+  buildDelete,
+  buildUpdate,
+  loadPublishedPost,
+} from './objects.ts';
 import {
   instanceBlocker,
   isBlocked,
@@ -49,6 +55,9 @@ export interface EgressFetcher {
 }
 
 export const UPDATE_JOB = 'flush-update';
+export const RETRACT_JOB = 'retract-actor';
+/** Posts retracted per job run; the rest waits for the next run (queue message). */
+export const RETRACT_BATCH = 20;
 
 const builder = createFederationBuilder<ApData>();
 registerFederation(builder);
@@ -244,17 +253,56 @@ export class ApRuntime {
   }
 
   async remove(post: PostRecord): Promise<void> {
-    await this.store.clearPendingUpdate(post.id);
+    await this.#retractPost(post.id, post.ownerActorId);
+  }
+
+  async #retractPost(postId: string, actorId: string): Promise<void> {
+    await this.store.clearPendingUpdate(postId);
     const c = this.context();
     const at = this.plugin.services.context.clock.now();
-    const del = buildDelete(c, post.id, post.ownerActorId, at);
-    await c.sendActivity({ identifier: post.ownerActorId }, 'followers', del, {
+    const del = buildDelete(c, postId, actorId, at);
+    await c.sendActivity({ identifier: actorId }, 'followers', del, {
       preferSharedInbox: true,
     });
     // Orgs that list the post take it down with the original.
-    const orgs = await this.syndication.placementRecipients(post.id, ['pending', 'accepted']);
-    if (orgs.length > 0) await c.sendActivity({ identifier: post.ownerActorId }, orgs, del);
-    await this.syndication.closePlacements(post.id);
+    const orgs = await this.syndication.placementRecipients(postId, ['pending', 'accepted']);
+    if (orgs.length > 0) await c.sendActivity({ identifier: actorId }, orgs, del);
+    await this.syndication.closePlacements(postId);
+  }
+
+  // ---- account deletion (design §3.1) ----
+
+  /**
+   * A blog was deleted with its account. The actor answers 410 Gone from now on; its delivered
+   * posts and then the actor itself are retracted (Delete) by queued jobs, signed with the keys
+   * the plugin keeps until the last activity has been handed to Fedify.
+   */
+  async retractActor(actorId: string, postIds: string[]): Promise<void> {
+    const now = this.plugin.services.context.clock.now().getTime();
+    await this.store.recordDeletedActor(actorId, postIds, now);
+    await this.plugin.jobs.enqueue(RETRACT_JOB, { actorId });
+  }
+
+  /** One run of the retraction: a batch of post Deletes, or the actor's Delete at the end. */
+  async continueRetraction(actorId: string): Promise<'more' | 'done' | 'nothing'> {
+    if (!(await this.store.getDeletedActor(actorId))) return 'nothing';
+    const postIds = await this.store.listRetractions(actorId, RETRACT_BATCH);
+    for (const postId of postIds) {
+      await this.#retractPost(postId, actorId);
+      await this.store.deleteReactions(postId);
+      await this.store.deletePlacements(postId);
+      await this.store.deleteRetraction(actorId, postId);
+    }
+    if (postIds.length === RETRACT_BATCH) {
+      await this.plugin.jobs.enqueue(RETRACT_JOB, { actorId });
+      return 'more';
+    }
+    const c = this.context();
+    const del = buildActorDelete(c, actorId, this.plugin.services.context.clock.now());
+    await c.sendActivity({ identifier: actorId }, 'followers', del, { preferSharedInbox: true });
+    // Queued deliveries carry their own copy of the signing keys, so they can go now.
+    await this.store.purgeActor(actorId);
+    return 'done';
   }
 
   // ---- followers of local actors ----

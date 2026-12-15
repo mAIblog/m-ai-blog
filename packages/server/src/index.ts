@@ -6,6 +6,8 @@ export {
   type AppOptions,
   type ServerApp,
 } from './app.ts';
+export { betterAuthAccountAuth, type AccountAuth } from './account-auth.ts';
+export { REAUTH_FRESH_SECONDS } from './routes/account.ts';
 export { createAuth, getAuth, type Auth, type AuthDeps, type AuthSession } from './auth.ts';
 export { consoleEmail, emailDelivers, mailerFor, parseMailFrom } from './email.ts';
 export type { ServerEnv } from './env.ts';

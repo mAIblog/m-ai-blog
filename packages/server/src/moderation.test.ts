@@ -363,6 +363,51 @@ describe('domain blocks', () => {
   });
 });
 
+describe('account deletion', () => {
+  it('drops the blocks, anonymizes the reports filed and closes reports about the deleted blog', async () => {
+    const { blog } = await blogOf(alice, 'alice');
+    const post = await publishPost(alice, blog.id, 'hello');
+    const carol = await remoteActor('carol');
+    await h.services.moderation.block(alice, { target: 'spam.example' });
+    const filed = await h.services.moderation.report(alice, {
+      target: { type: 'remote_actor', remoteActorId: carol.id },
+      reason: 'other',
+      comment: 'my private note',
+    });
+    const about = await h.services.moderation.report(bob, {
+      target: { type: 'post', postId: post.id },
+      reason: 'spam',
+      comment: 'ads',
+    });
+
+    await h.services.accounts.deleteAccount(alice, { confirmation: 'alice' });
+
+    const sqlite = h.database.sqlite;
+    expect(sqlite.prepare('SELECT count(*) AS n FROM user_blocks').get()).toEqual({ n: 0 });
+    // The report alice filed stays for the admins, without her or her words.
+    expect(
+      sqlite
+        .prepare('SELECT reporter_user_id, comment, status FROM reports WHERE id = ?')
+        .get(filed.id),
+    ).toEqual({ reporter_user_id: null, comment: null, status: 'open' });
+    // The report about her deleted post is closed and forgets the deleted content.
+    const closed = await h.services.context.repo.getReport(about.id);
+    expect(closed).toMatchObject({
+      status: 'resolved',
+      resolutionAction: 'none',
+      snapshot: null,
+      blogId: null,
+      targetUserId: null,
+      reporterUserId: 'bob',
+      comment: 'ads',
+    });
+    const { reports } = await h.services.moderation.listReports(root, { status: 'resolved' });
+    expect(reports.map((r) => [r.id, r.postState, r.targetUser])).toEqual([
+      [about.id, 'deleted', null],
+    ]);
+  });
+});
+
 describe('HTTP', () => {
   it('requires a same-origin web session for blocks and reports', async () => {
     const { request } = createTestApp(h);

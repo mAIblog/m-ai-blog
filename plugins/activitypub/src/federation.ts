@@ -31,7 +31,13 @@ import {
   SOFTWARE_NAME,
 } from '@m-ai-blog/core';
 import { contentOf, fetchAnnounced, isOwnObject } from './content.ts';
-import { buildActor, buildArticle, buildCreate, loadPublishedPost } from './objects.ts';
+import {
+  buildActor,
+  buildActorTombstone,
+  buildArticle,
+  buildCreate,
+  loadPublishedPost,
+} from './objects.ts';
 import {
   instanceBlocker,
   isBlocked,
@@ -192,7 +198,13 @@ export function acceptOf(c: { canonicalOrigin: string }, local: URL, follow: Fol
 /** Registers every dispatcher and inbox listener (on the real builder or a test federation). */
 export function registerFederation(federation: Federatable<ApData>): void {
   federation
-    .setActorDispatcher('/users/{identifier}', (c, identifier) => buildActor(c, identifier))
+    .setActorDispatcher('/users/{identifier}', async (c, identifier) => {
+      const actor = await buildActor(c, identifier);
+      if (actor) return actor;
+      // A deleted account answers 410 Gone (design §3.1).
+      const deleted = await c.data.store.getDeletedActor(identifier);
+      return deleted ? buildActorTombstone(c, identifier, new Date(deleted.deletedAt)) : null;
+    })
     .mapHandle(async (c, username) => {
       const actor = await repoOf(c.data).findActorByHandle(username);
       return actor?.id ?? null;
@@ -204,8 +216,16 @@ export function registerFederation(federation: Federatable<ApData>): void {
       return match?.[1] ? { username: match[1] } : null;
     })
     .setKeyPairsDispatcher(async (c, identifier) => {
-      if (!(await repoOf(c.data).getActor(identifier))) return [];
-      const stored = await ensureKeys(c.data, identifier);
+      let stored;
+      if (await repoOf(c.data).getActor(identifier)) {
+        stored = await ensureKeys(c.data, identifier);
+      } else if (await c.data.store.getDeletedActor(identifier)) {
+        // A deleted account still signs its last activities (the retractions) with the keys
+        // it had; none are made for it any more.
+        stored = await c.data.store.getKeys(identifier);
+      } else {
+        return [];
+      }
       return Promise.all(
         stored.map(async (pair) => ({
           publicKey: await importJwk(pair.publicJwk, 'public'),

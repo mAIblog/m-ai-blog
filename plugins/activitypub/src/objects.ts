@@ -158,6 +158,26 @@ export function buildDelete(c: Context<ApData>, postId: string, actorId: string,
 }
 
 /**
+ * The account behind a local actor was deleted (design §3.1): its followers drop the actor,
+ * and with it whatever they kept of it. Mastodon expects the actor URI itself as the object.
+ */
+export function buildActorDelete(c: Context<ApData>, actorId: string, at: Date): Delete {
+  const actor = c.getActorUri(actorId);
+  return new Delete({
+    id: new URL(`${actor.href}#delete-${at.getTime()}`),
+    actor,
+    object: actor,
+    to: PUBLIC_COLLECTION,
+    cc: c.getFollowersUri(actorId),
+  });
+}
+
+/** What the actor URI of a deleted account answers (410 Gone). */
+export function buildActorTombstone(c: Context<ApData>, actorId: string, at: Date): Tombstone {
+  return new Tombstone({ id: c.getActorUri(actorId), deleted: instant(at) });
+}
+
+/**
  * Whether other servers may see the post: published and past its grace period. Until then the
  * post is only on the site (design §4); exposing it here would let a remote server fetch it
  * before the delivery that can no longer be taken back.

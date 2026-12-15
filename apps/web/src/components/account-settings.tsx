@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { authClient, authErrorText, fetchAuthConfig, type AuthConfig } from '../lib/auth-client';
+import { AccountDeletionPanel } from './account-deletion';
 
 type Status = { kind: 'ok' | 'error'; text: string } | null;
 
@@ -495,7 +496,7 @@ function LoginMethodsPanel({
   );
 }
 
-/** /account: email (verification, change) and the ways to sign in. */
+/** /account: email (verification, change), the ways to sign in, and account deletion. */
 export function AccountSettings() {
   const { data: session, isPending } = authClient.useSession();
   const [config, setConfig] = useState<AuthConfig | null>(null);
@@ -552,6 +553,13 @@ export function AccountSettings() {
         />
       ) : (
         <p className="muted">ログイン方法を読み込み中…</p>
+      )}
+      {methods && (
+        <AccountDeletionPanel
+          userId={session.user.id}
+          hasPassword={methods.accounts.some((a) => a.providerId === 'credential')}
+          hasPasskey={methods.passkeys.length > 0}
+        />
       )}
     </div>
   );

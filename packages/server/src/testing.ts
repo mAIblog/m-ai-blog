@@ -15,7 +15,7 @@ import {
 } from '@m-ai-blog/core';
 import { createRepository } from '@m-ai-blog/db';
 import { createTestDatabase, insertTestUser, type TestDatabase } from '@m-ai-blog/db/testing';
-import { createApp, createServer } from './app.ts';
+import { createApp, createServer, type AppOptions } from './app.ts';
 import type { PrincipalResolver } from './middleware/principal.ts';
 import type { ServerEnv } from './env.ts';
 
@@ -246,11 +246,16 @@ const headerPrincipal: PrincipalResolver = async (c) => {
  * Full server entry (workers-oauth-provider + Hono) on the harness, with in-memory OAuth KV.
  * Requests carry the signed-in user in x-test-user like createTestApp.
  */
-export function createTestServer(harness: Harness, origin = 'http://localhost:3000') {
+export function createTestServer(
+  harness: Harness,
+  origin = 'http://localhost:3000',
+  options: Pick<AppOptions, 'accountAuth' | 'mailer'> = {},
+) {
   const kv = new MemoryKV();
   const server = createServer({
     services: () => harness.services,
     resolvePrincipal: headerPrincipal,
+    ...options,
   });
   const env = { OAUTH_KV: kv, BETTER_AUTH_URL: origin } as unknown as ServerEnv;
   const handle = (request: Request) => {
@@ -271,10 +276,14 @@ export function createTestServer(harness: Harness, origin = 'http://localhost:30
 }
 
 /** Hono app wired to the harness. Principal comes from x-test-user / x-test-agent headers. */
-export function createTestApp(harness: Harness) {
+export function createTestApp(
+  harness: Harness,
+  options: Pick<AppOptions, 'accountAuth' | 'mailer'> = {},
+) {
   const app = createApp({
     services: () => harness.services,
     resolvePrincipal: headerPrincipal,
+    ...options,
   });
   const env = {} as ServerEnv;
   return {

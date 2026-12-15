@@ -135,10 +135,20 @@ export interface TranslationVersion {
   source: boolean;
 }
 
+/** A language version with the group it belongs to (the group id is the source post's id). */
+export interface TranslationGroupMember extends TranslationVersion {
+  groupId: string;
+}
+
 /** Translation groups of posts; provided by an i18n plugin. */
 export interface TranslationPort {
   /** Every language version of the post's group, itself included; [] when it has none. */
   versionsOf(postId: string): Promise<TranslationVersion[]>;
+  /**
+   * Every member of every group that has two or more versions, in one call (the sitemap).
+   * Deleted and unpublished posts may be included; the caller filters them.
+   */
+  listGroups?(): Promise<TranslationGroupMember[]>;
 }
 
 /**
@@ -153,6 +163,8 @@ export interface PostMetaPort {
    * RSS / Atom feeds, newest first (at most `limit`). Other posts in the list are ignored.
    */
   feedListedPostIds(query: { blogId: string | null; limit: number }): Promise<string[]>;
+  /** Posts whose canonical copy lives on another site; the sitemap leaves them out. */
+  externalCanonicalPostIds?(): Promise<string[]>;
 }
 
 export interface Clock {

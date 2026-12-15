@@ -1,4 +1,4 @@
-import { SITE_IMAGE_KINDS, type SiteImageKind } from '@m-ai-blog/core';
+import { MAX_LEGAL_LENGTH, SITE_IMAGE_KINDS, type SiteImageKind } from '@m-ai-blog/core';
 import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
@@ -14,6 +14,14 @@ export const siteUpdateSchema = z.object({
   tagline: z.string().trim().max(200).nullable().optional(),
   allowBlogAppearanceOverride: z.boolean().optional(),
 });
+
+const legalText = z
+  .string()
+  .max(MAX_LEGAL_LENGTH + 1000)
+  .nullable()
+  .optional();
+
+export const legalUpdateSchema = z.object({ terms: legalText, privacy: legalText });
 
 export const blogAppearanceSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
@@ -49,6 +57,11 @@ export const siteRoutes = new Hono<AppEnv>()
   .put('/', async (c) => {
     const input = await parseJson(c, siteUpdateSchema);
     return c.json(await c.var.services.site.updateSite(principalOf(c), input));
+  })
+  .get('/legal', async (c) => c.json(await c.var.services.site.getLegalSettings(principalOf(c))))
+  .put('/legal', async (c) => {
+    const input = await parseJson(c, legalUpdateSchema);
+    return c.json(await c.var.services.site.updateLegal(principalOf(c), input));
   })
   .put('/images/:kind', async (c) => {
     const kind = imageKind(c);

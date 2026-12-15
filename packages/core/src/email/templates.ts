@@ -138,6 +138,29 @@ export function changeEmailConfirmationEmail(input: {
   });
 }
 
+/** Re-authentication by email before the account is deleted (design §3.1). */
+export function accountDeletionEmail(input: {
+  url: string;
+  origin: string;
+  expiresInMinutes: number;
+}): EmailContent {
+  return render({
+    subject: ['アカウント削除の確認', 'Confirm account deletion'],
+    intro: [
+      GREETING_JA,
+      GREETING_EN,
+      `アカウントの削除を始めるための確認です。${input.expiresInMinutes} 分以内に下のリンクを開き、表示される画面で削除を確定してください。リンクを開いただけでは削除されません。`,
+      `This confirms that you want to delete your account. Open the link below within ${input.expiresInMinutes} minutes and confirm the deletion on the page it opens. Opening the link alone deletes nothing.`,
+    ],
+    action: { label: ['削除の確認に進む', 'Continue to deletion'], url: input.url },
+    outro: [
+      '心当たりがない場合はリンクを開かず、パスワードを変更してください。',
+      "If you didn't request this, don't open the link and change your password.",
+    ],
+    origin: input.origin,
+  });
+}
+
 export function inviteEmail(input: {
   siteName: string;
   inviterName: string;

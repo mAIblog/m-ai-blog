@@ -3,6 +3,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import type {
   InstanceRevisionDisplaySettings,
+  LegalKind,
+  LegalSettings,
   PublicSite,
   RevisionDisplayLevel,
   SiteImageKind,
@@ -123,6 +125,8 @@ export function SiteAdmin(props: {
   publishGraceMinutes: number;
   allowAgentExpedite: boolean;
   agentDailyLimits: AgentDailyLimits;
+  legal: LegalSettings;
+  legalTemplates: Record<LegalKind, string>;
 }) {
   return (
     <div className="admin-grid">
@@ -135,6 +139,7 @@ export function SiteAdmin(props: {
       <ImagesPanel site={props.site} />
       <ThemesPanel themes={props.themes} />
       <RevisionPanel settings={props.revisionDisplay} />
+      <LegalPanel legal={props.legal} templates={props.legalTemplates} />
     </div>
   );
 }
@@ -563,6 +568,122 @@ function RevisionPanel({ settings }: { settings: InstanceRevisionDisplaySettings
         </p>
         <div className="actions">
           <button type="submit" className="button primary">
+            保存
+          </button>
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+const LEGAL_DOCS: { kind: LegalKind; label: string; path: string }[] = [
+  { kind: 'terms', label: '利用規約', path: '/terms' },
+  { kind: 'privacy', label: 'プライバシーポリシー', path: '/privacy' },
+];
+
+const LEGAL_MAX_LENGTH = 50_000;
+
+const formatSavedAt = (value: Date | string | null): string =>
+  value
+    ? new Date(value).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', dateStyle: 'medium' })
+    : '';
+
+function LegalPanel({
+  legal,
+  templates,
+}: {
+  legal: LegalSettings;
+  templates: Record<LegalKind, string>;
+}) {
+  const [saved, setSaved] = useState(legal);
+  const [texts, setTexts] = useState<Record<LegalKind, string>>({
+    terms: legal.terms.markdown ?? '',
+    privacy: legal.privacy.markdown ?? '',
+  });
+  const [status, setStatus] = useState<Status>(null);
+  const [busy, setBusy] = useState(false);
+
+  const insertTemplate = (kind: LegalKind, label: string) => {
+    if (texts[kind].trim() && !window.confirm(`いまの${label}の内容を雛形で置き換えますか?`)) {
+      return;
+    }
+    setTexts((prev) => ({ ...prev, [kind]: templates[kind] }));
+    setStatus({
+      kind: 'ok',
+      text: `${label}の雛形を入れました。運営者の名前と連絡先などを書き換えてから保存してください。`,
+    });
+  };
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const next = await call<LegalSettings>('/api/site/legal', {
+        method: 'PUT',
+        body: JSON.stringify({ terms: texts.terms || null, privacy: texts.privacy || null }),
+      });
+      setSaved(next);
+      setTexts({ terms: next.terms.markdown ?? '', privacy: next.privacy.markdown ?? '' });
+      setStatus({ kind: 'ok', text: '保存しました。' });
+    } catch (error) {
+      setStatus({ kind: 'error', text: (error as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Panel title="利用規約とプライバシーポリシー" status={status}>
+      <form className="form" onSubmit={save}>
+        <p className="muted small">
+          Markdown で書きます。保存すると /terms と /privacy
+          で公開され、フッターと新規登録の画面にリンクが出ます。空にすると非公開になりリンクも消えます。両方を公開すると、新規登録のボタンが「利用規約とプライバシーポリシーに同意して登録」になります。
+        </p>
+        {LEGAL_DOCS.map((doc) => (
+          <div key={doc.kind} className="legal-field">
+            <label>
+              {doc.label}
+              <textarea
+                rows={14}
+                maxLength={LEGAL_MAX_LENGTH}
+                value={texts[doc.kind]}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setTexts((prev) => ({ ...prev, [doc.kind]: value }));
+                }}
+              />
+            </label>
+            <div className="actions">
+              <button
+                type="button"
+                className="button"
+                onClick={() => insertTemplate(doc.kind, doc.label)}
+              >
+                雛形を挿入
+              </button>
+              {saved[doc.kind].markdown ? (
+                <>
+                  <a className="button" href={doc.path} target="_blank" rel="noopener">
+                    公開ページを見る
+                  </a>
+                  <span className="muted small">
+                    公開中 (最終更新 {formatSavedAt(saved[doc.kind].updatedAt)})
+                  </span>
+                </>
+              ) : (
+                <span className="muted small">未設定 (公開していません)</span>
+              )}
+            </div>
+          </div>
+        ))}
+        <p className="muted small">
+          雛形は、このサイトが保存する情報
+          (メールアドレス、表示名、記事とリビジョン、画像、エージェントの接続と監査ログ、ActivityPub
+          でほかのサーバーに送られる情報、Cookie)
+          と削除の方法をまとめたものです。運営者の名前と連絡先を入れ、運用に合わせて直してから公開してください。
+        </p>
+        <div className="actions">
+          <button type="submit" className="button primary" disabled={busy}>
             保存
           </button>
         </div>

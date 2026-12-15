@@ -10,7 +10,9 @@ import {
   loadBlog,
   requireBlogCapability,
   requireInstanceAdmin,
+  requireSessionPrincipal,
 } from '../services/permissions.ts';
+import { LEGAL_KINDS, LEGAL_TITLES, MAX_LEGAL_LENGTH, type LegalKind } from './legal.ts';
 import type { SiteAssetKind, SiteAssetRecord, SiteSettingsRecord } from './repository.ts';
 
 export type SiteImageKind = Exclude<SiteAssetKind, 'theme'>;
@@ -55,7 +57,36 @@ export interface PublicSite {
   ogpUrl: string | null;
   activeThemeId: string;
   allowBlogAppearanceOverride: boolean;
+  /** Which legal pages are published (links in the footer and on the sign-up form). */
+  legal: Record<LegalKind, boolean>;
 }
+
+export interface LegalDocument {
+  kind: LegalKind;
+  title: string;
+  markdown: string;
+  /** Sanitized by the renderer. */
+  html: string;
+  updatedAt: Date | null;
+}
+
+export type LegalSettings = Record<LegalKind, { markdown: string | null; updatedAt: Date | null }>;
+
+/** null or blank text unpublishes the page. */
+export type LegalUpdate = Partial<Record<LegalKind, string | null>>;
+
+const LEGAL_FIELDS = {
+  terms: { markdown: 'termsMarkdown', updatedAt: 'termsUpdatedAt' },
+  privacy: { markdown: 'privacyMarkdown', updatedAt: 'privacyUpdatedAt' },
+} as const satisfies Record<
+  LegalKind,
+  { markdown: keyof SiteSettingsRecord; updatedAt: keyof SiteSettingsRecord }
+>;
+
+const legalSettingsOf = (s: SiteSettingsRecord): LegalSettings => ({
+  terms: { markdown: s.termsMarkdown, updatedAt: s.termsUpdatedAt },
+  privacy: { markdown: s.privacyMarkdown, updatedAt: s.privacyUpdatedAt },
+});
 
 export interface SiteUpdate {
   name?: string;
@@ -128,6 +159,61 @@ export class SiteService {
       metadata: { ...next },
     });
     return this.#toPublic(updated);
+  }
+
+  /** The published page, or null when the admin has not set it. */
+  async getLegalDocument(kind: LegalKind): Promise<LegalDocument | null> {
+    const fields = LEGAL_FIELDS[kind];
+    const site = await this.#ctx.repo.getSiteSettings();
+    const markdown = site[fields.markdown];
+    if (!markdown) return null;
+    const { html } = await this.#ctx.renderer.render(markdown);
+    return { kind, title: LEGAL_TITLES[kind], markdown, html, updatedAt: site[fields.updatedAt] };
+  }
+
+  async getLegalSettings(principal: Principal): Promise<LegalSettings> {
+    const { repo } = this.#ctx;
+    await requireInstanceAdmin(repo, principal);
+    return legalSettingsOf(await repo.getSiteSettings());
+  }
+
+  /** Web session only: these texts are what users agree to when signing up. */
+  async updateLegal(principal: Principal, patch: LegalUpdate): Promise<LegalSettings> {
+    const { repo, clock } = this.#ctx;
+    requireSessionPrincipal(principal, 'editing the terms and privacy policy');
+    await requireInstanceAdmin(repo, principal);
+    const current = await repo.getSiteSettings();
+    const next: Partial<SiteSettingsRecord> = {};
+    const changed: LegalKind[] = [];
+    for (const kind of LEGAL_KINDS) {
+      const value = patch[kind];
+      if (value === undefined) continue;
+      const markdown = value?.trim() ? value.replaceAll('\r\n', '\n').trimEnd() : null;
+      if (markdown && markdown.length > MAX_LEGAL_LENGTH) {
+        throw new DomainError(
+          'validation',
+          `${kind} must be at most ${MAX_LEGAL_LENGTH} characters`,
+          {
+            field: kind,
+          },
+        );
+      }
+      const fields = LEGAL_FIELDS[kind];
+      if (markdown === current[fields.markdown]) continue;
+      next[fields.markdown] = markdown;
+      next[fields.updatedAt] = markdown ? clock.now() : null;
+      changed.push(kind);
+    }
+    if (changed.length === 0) return legalSettingsOf(current);
+    const updated = await repo.updateSiteSettings(next);
+    await audit(this.#ctx, principal, {
+      blogId: null,
+      action: 'site.update_legal',
+      metadata: Object.fromEntries(
+        changed.map((kind) => [kind, updated[LEGAL_FIELDS[kind].markdown] ? 'updated' : 'removed']),
+      ),
+    });
+    return legalSettingsOf(updated);
   }
 
   async uploadImage(
@@ -332,6 +418,7 @@ export class SiteService {
       ogpUrl,
       activeThemeId: s.activeThemeId,
       allowBlogAppearanceOverride: s.allowBlogAppearanceOverride,
+      legal: { terms: Boolean(s.termsMarkdown), privacy: Boolean(s.privacyMarkdown) },
     };
   }
 

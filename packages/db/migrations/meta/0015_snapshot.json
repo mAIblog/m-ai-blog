@@ -2,7 +2,7 @@
   "version": "6",
   "dialect": "sqlite",
   "id": "aff467f3-20af-42da-aef3-4ab088f5636f",
-  "prevId": "a2818771-04e7-4e3b-a187-5aba3e2d14e7",
+  "prevId": "96111197-c6a5-4b13-a4ea-4057fd4d05b1",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -1102,7 +1102,7 @@
           "name": "approved_by",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "agent_client_id": {
@@ -1174,7 +1174,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -2908,6 +2908,51 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "reauth_attempts": {
+      "name": "reauth_attempts",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "count": {
+          "name": "count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "window_started_at": {
+          "name": "window_started_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "reauth_attempts_user_id_users_id_fk": {
+          "name": "reauth_attempts_user_id_users_id_fk",
+          "tableFrom": "reauth_attempts",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },

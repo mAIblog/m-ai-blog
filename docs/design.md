@@ -60,7 +60,7 @@ plugins/
 - `posts`(`blog_id`, `slug`, `status`, `head_revision_id`, `published_revision_id`)
 - `revisions`(追記のみ: `parent_id`, `author_kind`=human|agent, `agent_client_id`, `body_md`, `frontmatter_json`, `content_hash`, `html`)
 - `suggestions`(AI の提案: revision の範囲、置換テキスト、状態 open / accepted / rejected)
-- `approvals`(`revision_id`, `approved_by`, `approved_at`)← **承認はリビジョンに紐づける**
+- `approvals`(`revision_id`, `approved_by`, `approved_at`)← **承認はリビジョンに紐づける**。`approved_by` は承認したアカウントが削除されると NULL
 - `assets`(R2 のキー、MIME、サイズ、`blog_id`)
 - `follows`(`follower_user_id` → `local_blog_id` | `remote_actor_id`)、`remote_actors`、`inbox_items`(マイページのタイムライン)
 - `audit_log`(actor、操作、リビジョンのハッシュ)
@@ -89,6 +89,7 @@ draft ──request_review──▶ awaiting_approval ──approve(rev)──�
 - 記事は `federation_state`(`pending` / `delivered` / `withheld`、未公開は null)と `federation_due_at`(= サイト公開時刻 + 猶予)を持つ。初めてのサイト公開で `pending` になり、遅延ジョブ `post.federate`(Queues の `delaySeconds`、12 時間を超える待ちは再投入)が due 時点の公開リビジョンで `post:federate` フックを 1 回だけ発火する。猶予 0 ならサイト公開と同時に配信する。
 - 猶予中に更新して承認した場合は、サイトだけが新しいリビジョンに切り替わる(`post:afterUpdate` は発火するが、ActivityPub プラグインは配信済みの記事にしか `Update` を出さない)。配信は due の時点の最新リビジョンの `Create` 1 回にまとまる。due は最初の公開時刻から動かさない。
 - 配信前の記事は ActivityPub の outbox・プロフィールの記事一覧・記事 URL の JSON-LD(content negotiation と `/ap/articles/:id`)・RSS / Atom に出さない(先に取得されると配信の取り消しが意味を失うため)。サイトの HTML ページとブログ一覧には即時に出す。マイグレーション前に公開済みの記事は `delivered` として扱う。
+- `/sitemap.xml` もフィードと同じく `delivered` の記事だけを載せる(猶予中に載せるとクローラーに先に取得され、非公開に戻しても検索結果に残るため。`withheld` も載せない)。ほかにサイトのトップと、配信済みの記事があるブログのトップ。`lastmod` は公開リビジョンの `published_at`。翻訳は記事ページと同じ URL 規則(元記事が公開中なら `/@handle/<元記事の slug>?lang=<locale>`)で載せ、同じグループのうち sitemap に載る版どうしを `hreflang` の alternates(と元記事の `x-default`)で結ぶ。N+1 を避けるため、i18n は `TranslationPort.listGroups`、取り込み記事の正規 URL は `PostMetaPort.externalCanonicalPostIds`(どちらも任意のメソッド)で一括に受け取り、正規 URL がほかのサイトにある記事は載せない。5 万 URL を超えたら `?page=N` の sitemap index に分ける(記事は id 順で安定したページ分け)。`/robots.txt` は `/dashboard` `/admin` `/preview` `/api` `/mcp` `/oauth` を Disallow する。インスタンス全体を noindex にする設定はまだ無い。
 - 猶予中の操作(Web セッションと approve 権限、MCP からは不可):
   - **今すぐ配信**(`POST /api/posts/:id/deliver-now`、旧「今すぐ公開」を置き換え): `scheduled` なら承認が有効なときだけサイトに公開し(初公開なら配信も同時)、`pending` / `withheld` の配信を今すぐ行う。監査ログは `post.deliver_now`(人間の分はエージェントの日次上限に数えない)。
   - **配信を取り消す**(`POST /api/posts/:id/withhold-delivery`): `pending` → `withheld`。サイトには残す。「配信する」(= deliver-now)で再開できる。監査ログは `post.withhold_delivery`。
@@ -220,6 +221,7 @@ AI エージェントによる大量投稿を防ぐため、MCP 経由の操作�
 - **描画**: トークンは CSS カスタムプロパティ(`--mb-color-bg` など)として `<head>` に注入する。ライトとダークは `prefers-color-scheme` と手動の切り替えの両方に対応する。Markdown 本文の CSS(`packages/markdown/styles.css`)もこのトークンを参照する。
 - **プレビュー**: インポートしたテーマは、適用前に管理画面でプレビューできる(記事の承認フローと同じ「確認してから適用」の考え方)。
 - **コードを含むテーマ**(React コンポーネントでレイアウトを差し替えるもの)は Native プラグイン(§6)として扱い、ビルド時に組み込む。
+- **利用規約とプライバシーポリシー**(2026-12-15 追加): インスタンスの設定 (`instance_settings` の `terms_markdown` / `privacy_markdown` と更新日時) に Markdown で持ち、`/terms` と `/privacy` で記事と同じレンダラー(サニタイズ済み)で表示する。未設定なら 404 で、フッターと新規登録の画面のリンクも出さない。両方あるときだけ、登録ボタンを「利用規約とプライバシーポリシーに同意して登録」にする(GitHub での登録も同じ)。同意の記録は持たず、ボタンの文言で同意を示す。編集はインスタンス管理者の Web セッションに限り、監査ログには本文を残さない。保存する情報と削除の方法をまとめた日本語の雛形をコア (`legalTemplate`) に持ち、管理画面から挿入できる。
 - 組み込みテーマ: `default`(墨グレー #2b2d31 / #efeeeb、Barlow Condensed の見出し)と、ダークを基調にした 1 種類程度。
 
 ## 7. ブログ同士のフォロー
@@ -280,17 +282,36 @@ AI エージェントによる大量投稿を防ぐため、MCP 経由の操作�
 - B が A の API を呼ぶ先は、付与を出した Actor と同じオリジンの `/api/federated/posts/<id>` に限り、公開アドレスの https だけを許してリダイレクトには従わない (SSRF 対策)。
 - 付与の通知は `Offer{object: 付与の文書}`、取り消しは `Undo{Offer}`、Org からの返上は `Reject{Offer}`。権限の正本は常に A の `edit_grants`。
 
-## 7.4 認証 (2026-12-15 追加)
+## 7.4 認証 (2026-12-15 追加、同日改訂)
 
-- ログイン手段: メール + パスワード、GitHub (GITHUB_CLIENT_ID/SECRET があるときだけ)、パスキー (`@better-auth/passkey`、rpID は BETTER_AUTH_URL のホスト)。どのサインアップ経路も Better Auth の `databaseHooks.user.create.before` で登録方式・招待・BOOTSTRAP_TOKEN を通る。パスキーは既存アカウントへの追加だけで、パスキーによる新規登録はしない (`registration.requireSession` 既定のまま)。
-- メール: core の `EmailPort` (本番は Cloudflare Email Sending の `send_email` バインディング、ほかはコンソール出力)。同じ宛先に 1 分 1 通・1 日 10 通 (KV、宛先はハッシュで保存)。サインアップと再設定で上限に当たったときは黙って捨て (アカウントの有無を漏らさない・登録を失敗させない)、再送・メール変更では 429 を返す。
-- メールアドレスの確認は**ログインの必須条件にはしない**。理由: (1) GitHub / 招待リンク経由の利用者は既に到達性が担保されていることが多く、確認待ちで入口を止める利益が小さい、(2) メールを送らない構成 (ローカル・自前ホスト) でも動く必要がある、(3) 未確認アドレスで害が出るのは「他人に届く/他人を巻き込む」操作 (記事を外部へ公開・配信する承認、招待の発行) なので、そこだけを止めれば十分。よって `ServiceConfig.requireVerifiedEmail` (メール送信が設定済みのとき true) の間は、`PostService.approve` と `issueInstanceInvite` (管理者招待・Org からの未登録アドレス招待) が `forbidden / email_unverified` になる。
+- **ログイン手段**: メール + パスワード、GitHub (GITHUB_CLIENT_ID/SECRET があるときだけ)、パスキー (`@better-auth/passkey`、rpID は BETTER_AUTH_URL のホスト)。どのサインアップ経路も Better Auth の `databaseHooks.user.create.before` で登録方式・招待・BOOTSTRAP_TOKEN を通る。パスキーは既存アカウントへの追加だけで、パスキーによる新規登録はしない (`registration.requireSession` 既定のまま)。最後のログイン手段 (パスワード・GitHub の account 行とパスキーの合計が 1 つ) は外せない (`LAST_LOGIN_METHOD`)。
+- **メール**: core の `EmailPort` (本番は Cloudflare Email Sending の `send_email` バインディング、ほかはコンソール出力)。同じ宛先に 1 分 1 通・1 日 10 通 (KV、宛先はハッシュで保存)。サインアップと再設定で上限に当たったときは黙って捨て (アカウントの有無を漏らさない・登録を失敗させない)、確認メールの再送・メール変更・確認では 429 を返す。
+- **メール確認の要否**: 以下の制限はメールを実際に送る構成 (`EmailPort.delivers`、つまり `EMAIL` バインディングと `MAIL_FROM` の両方がある) のときだけ有効になる。送らない構成 (ローカル・自前ホスト) では誰も確認できないので、すべて無効になる。
+- **未確認ユーザーのパスワードサインイン**: パスワード照合のあとの `databaseHooks.session.create.before` で、`/sign-in/email` かつ `emailVerified` が false のユーザーを 403 `EMAIL_NOT_VERIFIED` で止め、そのたびに確認メールを送り直す (宛先ごとの上限に当たったら黙って捨てる。前のリンクはまだ有効)。パスワード照合の後なので、誤ったパスワードには何も漏らさない。インスタンス管理者 (`role = 'admin'`) は除外する (メール設定を誤ったときに管理画面へ入れなくなるのを避けるため)。Better Auth の `requireEmailVerification` は全経路一律なので使わない。
+- **自動サインインしない**: メール確認が有効な間はサインアップ直後に自動でサインインしない (`autoSignIn: false`)。確認リンクを開いてもサインインしない (`autoSignInAfterVerification: false`)。リンクはメールボックスの持ち主であることを示すだけで、パスワードを知っていることは示さないため。確認後は `/login?verified=1` に戻り、本人がパスワードでサインインする。
+- **確認時の破棄 (アカウントの先取り対策)**: 他人のアドレスで先に登録した者が、本当の持ち主が確認した後まで使える入口を残せないようにする。未確認のアカウントが確認されたとき (`emailVerification.beforeEmailVerification`、確認済みのアカウントでは呼ばれない) に、そのユーザーのパスキー、パスワード以外の連携アカウント (GitHub など)、全セッションを削除する。パスワードは残す (確認したのが持ち主なら、それは持ち主自身が登録したパスワード)。
+- **パスワード再設定**: 未確認のアカウントでパスワードを再設定したら、上と同じ破棄をしたうえで確認済みにする (再設定のリンクがメールボックスに届いたことは確認と同じことを示す)。再設定ではどのアカウントでも全セッションを失効させる (`revokeSessionsOnPasswordReset`)。
+- **未確認ユーザーはログイン手段を足せない**: `/passkey/generate-register-options`、`/passkey/verify-registration`、`/link-social` は、セッションのユーザーが未確認なら 403 `EMAIL_NOT_VERIFIED_FOR_LOGIN_METHOD`。GitHub でのサインイン時の暗黙の連携 (同じアドレス) は Better Auth の既定どおり、GitHub 側の確認済みアドレスとローカル側の確認済みアドレスの両方を必要とし、別ユーザーに連携済みの GitHub アカウントは動かさない。サインイン中の手動連携では GitHub のアドレスが違ってもよい (`allowDifferentEmails`)。
+- **確認済みアドレスが要る操作**: `ServiceConfig.requireVerifiedEmail` (メール送信が設定済みのとき true) の間は、他人に届く・他人を巻き込む操作を `forbidden / email_unverified` で止める (core の `requireVerifiedEmail`)。対象は `PostService.approve` (公開の承認)、`PostService.agentPublish` (エージェントによる代理公開。承認と同じ条件)、`PostService.delegatedPublish` (委任公開。承認者として記録される付与元のユーザーを確かめる)、`DelegationService.createGrant` で `publish` を含む付与 (事前の承認にあたる)、`issueInstanceInvite` (管理者招待・Org からの未登録アドレス招待)。下書きの作成・編集・レビュー依頼は止めない。
+- **表示名**: サインアップ (`/sign-up/email`) とプロフィール更新 (`/update-user`) で検査し、空 (`DISPLAY_NAME_EMPTY`)、50 字 (コードポイント) 超 (`DISPLAY_NAME_TOO_LONG`)、改行・制御文字 (`DISPLAY_NAME_LINE_BREAK`)、URL らしい文字列 (スキーム、`www.`、よくある TLD の `語.tld`、`DISPLAY_NAME_URL`) を 400 で拒否する。表示名は公開ページや通知メールに出るため (スパムのリンク・偽の文面を防ぐ)。GitHub から来る名前は拒否すると登録自体が失敗するので、制御文字と URL らしい語を取り除いて 50 字に切り詰める (空なら `user`)。
+- **BOOTSTRAP_TOKEN (fail-closed)**: 管理者がまだいない間は、BOOTSTRAP_TOKEN を示した登録 (Cookie `mab_bootstrap` か `bootstrap` クエリ、SHA-256 してから定数時間で比較) だけが管理者になり、それ以外は登録方式によらず `BOOTSTRAP_REQUIRED` で拒否する。トークンが未設定なら誰も登録できない (`locked`)。例外は `ALLOW_INSECURE_LOCAL_BOOTSTRAP=true` かつ BETTER_AUTH_URL が loopback / `*.localhost` のときだけ (`open`、最初の登録が管理者)。BETTER_AUTH_URL が未設定・不正なら公開環境として扱う。管理者の確定は `claimBootstrap` の 1 文で原子的に行う。
+- **受け入れたリスク**: 攻撃者が被害者のアドレスで登録すると、被害者に確認メールが届く。被害者がそのリンクを (自分の登録だと思って) 開くと、アカウントは確認済みになり、攻撃者が決めたパスワードでサインインできるようになる。確認時にパスキー・連携・セッションは破棄するが、パスワードは持ち主自身の登録と区別できないので残す。確認メールの文面で「心当たりがなければ開かない」ことを伝え、被害者はパスワード再設定で取り戻せる (再設定は全セッションを失効させる)。確認時にパスワードを消して再設定を必須にする案は、正当な利用者全員に余計な手順を強いるので採らなかった。
 - 二段階認証 (TOTP) は未実装。設計メモ:
   - Better Auth 組み込みの `twoFactor` プラグイン (`better-auth/plugins/two-factor`) を使う。`users.two_factor_enabled` 列と `two_factors` テーブル (secret と backup codes を暗号化保存) のマイグレーションが要る。issuer は "mAIblog"。
   - 対象はメール + パスワードのログインだけ。GitHub とパスキーは既に第二要素相当なので TOTP を求めない (プラグインの既定動作)。
   - ログイン画面: `signIn.email` が `twoFactorRedirect` を返したら TOTP / バックアップコードの入力欄に切り替える。アカウント設定: パスワード再入力 → QR (otpauth URI) 表示 → コード確認で有効化、バックアップコードの再生成、無効化。
   - 管理者には有効化を促すバナーを出す (強制はしない)。パスワード再設定メールでは 2FA を外さない (外すのは管理者のリセット操作として別途)。
   - MCP / エージェントの OAuth 同意画面は Web セッション前提なので、2FA 済みセッションだけが同意できる形で自然に効く。
+
+## 7.4.1 アカウントの削除とエクスポート (2026-12-15 追加)
+
+- **ブログごとの扱い** (`AccountService.plan`): 個人ブログと、メンバーが自分だけの Org は削除。Org でほかにオーナーがいる、または自分がオーナーでなければメンバーから外れる (`org.leave`、reason: account_deleted)。オーナーが自分だけでほかのメンバーがいる Org は `sole_owner` で拒否し、先にオーナーを移してもらう (勝手に昇格させない)。有効な管理者が自分だけなら `last_admin` で拒否。
+- **本人確認** (Web セッションのみ。エージェントは 403): パスワード (Better Auth の `verifyPassword`)、確認メールのワンタイムトークン (KV に SHA-256 で保存、30 分、本人だけが 1 回使える)、または 5 分以内にログインしたセッション (パスキーで再ログインした直後)。加えてハンドル (ブログが無ければメールアドレス) の入力。パスワードとトークンの試行は検証の前に D1 の `reauth_attempts` で数え (`INSERT ... ON CONFLICT DO UPDATE ... RETURNING` の 1 文なので同時のリクエストでも数え漏れない)、15 分の窓で 6 回目以降は検証せずに 429。成功したら数え直す。直前のログインによる確認は秘密を当てる操作ではないので数えない。非 GET は Origin が一致し JSON のときだけ受ける (CSRF)。本人確認は確認文字列とブロッカーの検査のあとに行うので、打ち間違いでトークンを使い切らない。
+- **削除の順序**: リモートのフォローに Undo(Follow) → 予約公開の承認を無効化 (記事は承認待ちへ) → 各ブログ: R2 の画像を先に消す (失敗したら何も消さずに止める) → そのブログへの通報を閉じてスナップショットを消す (§7.6) → 監査ログと inbox_items を消してから actor を削除 (cascade で blog・記事・リビジョン・画像の行) → `blog:afterDelete` フック → `account.delete` を記録 → ブロックを消し、本人が出した通報の自由記述を消す (§7.6) → users を削除 (cascade でセッション・ログイン方法・パスキー・メンバーシップ・通知)。最後に OAuth の許可を取り消し (トークンも消える)、認証 Cookie を失効させる。D1 は外部キーが常に有効なので、`approvals.approved_by` は `ON DELETE SET NULL` にした (migration 0014、テーブル再作成は `PRAGMA defer_foreign_keys`)。
+- **監査ログの方針**: 削除したブログの行は消す。ほかの行は残し、操作者 (`actor_user_id`) が NULL になる。`account.delete` 自体は blog / actor / target を NULL にし、件数 (削除したブログ・外れた Org・記事) だけを持つ。メールアドレス・ハンドル・ユーザー ID は残さない。ほかの行の metadata にハンドルなどが含まれる場合 (招待など) は残るが、操作者と結びつかない。
+- **ActivityPub**: フックで消えるブログの配信済み記事 ID を `ap_retractions` に、Actor を `ap_deleted_actors` に記録してジョブ (`retract-actor`) を積む。ジョブは 20 件ずつ `Delete(Tombstone)` を送って再投入し、残りが無くなったら Actor の `Delete` (to Public、cc followers、共有 inbox 優先) を送ってから鍵・フォロワーなどプラグインの行を消す。送信中は保存済みの鍵で署名し (新しい鍵は作らない)、Actor の URL は Tombstone (410) を返す。Fedify のキューのメッセージは鍵を含むので、送信を積んだあとに鍵を消してよい。
+- **エクスポート**: `GET /api/blogs/:id/export` (`manage` 権限、Web セッションのみ)。`posts/<slug>.md` (編集中の版。frontmatter が無ければ title を付ける)、公開中の版が違えば `posts/<slug>.published.md`、`media/<R2 のキー>` (合計 64 MiB まで。超えた分は `export.json` の `skippedMedia` に)、`export.json` (format: maiblog-blog-export, version 1)。インポートは未実装。
+- **制限**: 1 回のリクエストで消すので、記事や画像が非常に多いブログ (数千件) は Workers のサブリクエストや D1 の上限に当たりうる。その場合はジョブで分割する必要がある (未対応)。
 
 ## 7.5 Zenn からの取り込み (2026-12-15 追加、plugins/zenn-import)
 
@@ -338,6 +359,12 @@ AI エージェントによる大量投稿を防ぐため、MCP 経由の操作�
 - **受信**: プラグインのルートの先頭のミドルウェアで、署名ヘッダー (`Signature` の `keyId`、RFC 9421 の `Signature-Input` の `keyid`) と本文の `actor` がブロック済みのサーバーなら、Fedify に渡す前に 403 を返す。Fedify の署名検証は相手の鍵を取りに行くので、その前に断れば、ブロック済みのサーバーへの通信もキューへの投入も起きない (4xx は相手のサーバーが再送しない)。検証を通ったあとの inbox リスナーでも各アクティビティのアクターを確かめる (署名の主張と本当の送り手がずれた場合の二重の守り)。
 - **送信**: プラグインの `ApRuntime.context()` が返すコンテキストの `sendActivity` を包み、宛先からブロック済みのサーバーを除く (フックやジョブからの配信、委任、掲載はすべてここを通る)。`followers` 宛てはフォロワーのディスパッチャーで除く。`resolveActor` はブロック済みのホストに WebFinger もしない (`instance_blocked`)。
 - 解除してもフォロー関係は戻らない (相手から改めてフォローしてもらう)。
+
+**退会との関係** (§7.4.1)
+- 退会するユーザーの `user_blocks` は消す (`forgetModerationUser`。users の削除の cascade でも消える)。本人が出した通報は、理由・対象・日時を管理者のために残し、自由記述を消す。通報者は users の削除で NULL になる (`ON DELETE SET NULL`)。
+- 消えるブログへの通報 (`reports.blog_id` が一致) は、actor を消す前に `closeReportsOfDeletedBlog` でスナップショット (タイトル・URL・ハンドル) を消し、未対応のものを `resolved` (`none`、メモ付き) で閉じる。通報者と理由は残すので、同じ相手の再登録などを管理者があとから追える。残る Org のブログの記事への通報は、記事が残るのでそのまま (対象ユーザーだけ NULL)。
+- 退会の `Delete` (記事の Tombstone と Actor) も `context()` を通るので、ブロック済みのサーバーには送らない (`followers` 宛てはディスパッチャーで、掲載先の Org 宛てはコンテキストの包みで除く)。
+- 「ユーザーを停止」(`suspend_user`) はアカウント・ブログ・記事を残したままログインと操作を止めるだけで、管理者が戻せる。公開中の記事は残るので、必要なら「記事を非公開にする」を併用する。退会は本人だけができ、取り消せない。
 
 **CSRF**: 新しい書き込み API (`/api/moderation/*`、`/api/admin/moderation/*`) は Web セッション (SameSite=Lax の cookie) に加えて `requireSameOrigin` で `Sec-Fetch-Site: cross-site` と別オリジンの `Origin` を 403 にする。
 

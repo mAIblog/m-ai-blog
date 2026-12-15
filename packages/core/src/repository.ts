@@ -18,6 +18,7 @@ import type { SiteRepository } from './site/repository.ts';
 import type { FollowRepository } from './follow/repository.ts';
 import type { EditGrantRepository } from './delegation/repository.ts';
 import type { ModerationRepository } from './moderation/repository.ts';
+import type { AccountRepository } from './account/repository.ts';
 
 // Persistence port for the service layer. packages/db implements it with Drizzle.
 
@@ -125,7 +126,8 @@ export interface ApprovalRecord {
   id: Id;
   blogId: Id;
   revisionId: Id;
-  approvedBy: Id;
+  /** null once the approving account was deleted. */
+  approvedBy: Id | null;
   /** Set when an agent published under the blog's auto-publish policy. */
   agentClientId: string | null;
   approvedAt: Date;
@@ -234,6 +236,26 @@ export interface PublishedEntry {
   actor: ActorRecord;
 }
 
+/** A published post as the sitemap needs it (no body). */
+export interface PublicPostRef {
+  id: Id;
+  blogId: Id;
+  /** Handle of the blog's actor (the post URL is /@handle/slug). */
+  handle: string;
+  slug: string;
+  federationState: FederationState | null;
+  /** When the public version was published (revision), else the post's publish time. */
+  lastModified: Date;
+}
+
+/** A blog with delivered posts, as the sitemap needs it. */
+export interface PublicBlogRef {
+  blogId: Id;
+  handle: string;
+  /** Latest lastModified of its delivered posts. */
+  lastModified: Date;
+}
+
 /** published: has a public version; drafts: head is not the published version. */
 export type PostVisibility = 'published' | 'drafts' | 'all';
 
@@ -283,7 +305,8 @@ export interface Repository
     MembershipRepository,
     FollowRepository,
     EditGrantRepository,
-    ModerationRepository {
+    ModerationRepository,
+    AccountRepository {
   getInstanceSettings(): Promise<InstanceSettingsRecord>;
   updateInstanceSettings(patch: Partial<InstanceSettingsRecord>): Promise<InstanceSettingsRecord>;
 
@@ -354,6 +377,22 @@ export interface Repository
     /** Only these posts (at most 100 ids: D1 binds at most 100 parameters). */
     postIds?: Id[];
   }): Promise<PublishedEntry[]>;
+
+  /**
+   * Published, non-deleted posts without their bodies (sitemap), ordered by id so pages are
+   * stable. `deliveredOnly`: only posts already delivered (feeds and the sitemap list no others).
+   */
+  listPublicPostRefs(query: {
+    limit: number;
+    offset?: number;
+    deliveredOnly?: boolean;
+    /** Only these posts (at most 100 ids: D1 binds at most 100 parameters). */
+    postIds?: Id[];
+  }): Promise<PublicPostRef[]>;
+  /** Number of published, non-deleted, delivered posts. */
+  countDeliveredPosts(): Promise<number>;
+  /** Blogs with at least one delivered post, ordered by handle. */
+  listDeliveredBlogs(): Promise<PublicBlogRef[]>;
 
   getRevision(id: Id): Promise<RevisionRecord | null>;
   getRevisions(ids: Id[]): Promise<RevisionRecord[]>;
