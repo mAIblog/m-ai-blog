@@ -1,0 +1,87 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9VS3EKNSCYNSAWPMKW1ZVF1",
+  "strategy": "manual-commit",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "README.md",
+    "apps/ogp/.gitignore",
+    "apps/ogp/fonts/OFL-BarlowCondensed.txt",
+    "apps/ogp/fonts/OFL-NotoSansJP.txt",
+    "apps/ogp/package.json",
+    "apps/ogp/scripts/build-emoji.sh",
+    "apps/ogp/scripts/build-fonts.sh",
+    "apps/ogp/scripts/charset.py",
+    "apps/ogp/scripts/upload-assets.mjs",
+    "apps/ogp/src/assets.ts",
+    "apps/ogp/src/card.ts",
+    "apps/ogp/src/cmap.test.ts",
+    "apps/ogp/src/cmap.ts",
+    "apps/ogp/src/env.d.ts",
+    "apps/ogp/src/index.ts",
+    "apps/ogp/src/logo.ts",
+    "apps/ogp/src/palette.ts",
+    "apps/ogp/src/protocol.test.ts",
+    "apps/ogp/src/protocol.ts",
+    "apps/ogp/src/render.ts",
+    "apps/ogp/src/text.test.ts",
+    "apps/ogp/src/text.ts",
+    "apps/ogp/tsconfig.json",
+    "apps/ogp/wrangler.jsonc",
+    "apps/web/src/components/site/og-image.tsx",
+    "apps/web/src/lib/og-image.test.ts",
+    "apps/web/src/lib/og-image.ts",
+    "apps/web/src/lib/post-page.ts",
+    "apps/web/src/pages/@[handle]/[slug]/index.tsx",
+    "apps/web/src/pages/@[handle]/index.tsx",
+    "apps/web/src/pages/_layout.tsx",
+    "apps/web/waku.config.ts",
+    "apps/web/wrangler.jsonc",
+    "package.json",
+    "packages/server/src/app.ts",
+    "packages/server/src/env.ts",
+    "packages/server/src/index.ts",
+    "packages/server/src/ogp.test.ts",
+    "packages/server/src/ogp.ts",
+    "packages/server/src/services.ts",
+    "pnpm-lock.yaml"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 22,
+    "cache_creation_tokens": 26951,
+    "cache_read_tokens": 1386357,
+    "output_tokens": 6856,
+    "api_call_count": 11,
+    "subagent_tokens": {
+      "input_tokens": 72,
+      "cache_creation_tokens": 147502,
+      "cache_read_tokens": 7886400,
+      "output_tokens": 27806,
+      "api_call_count": 36
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 382,
+    "layers": {
+      "betterleaks": 6,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 34,
+      "credentialed_uri": 0,
+      "entropy": 363,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
