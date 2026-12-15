@@ -100,10 +100,15 @@ export function SiteAdmin(props: {
   themes: ThemeSummary[];
   revisionDisplay: InstanceRevisionDisplaySettings;
   publishGraceMinutes: number;
+  allowAgentExpedite: boolean;
 }) {
   return (
     <div className="admin-grid">
-      <GeneralPanel site={props.site} publishGraceMinutes={props.publishGraceMinutes} />
+      <GeneralPanel
+        site={props.site}
+        publishGraceMinutes={props.publishGraceMinutes}
+        allowAgentExpedite={props.allowAgentExpedite}
+      />
       <ImagesPanel site={props.site} />
       <ThemesPanel themes={props.themes} />
       <RevisionPanel settings={props.revisionDisplay} />
@@ -114,12 +119,15 @@ export function SiteAdmin(props: {
 function GeneralPanel({
   site,
   publishGraceMinutes,
+  allowAgentExpedite,
 }: {
   site: PublicSite;
   publishGraceMinutes: number;
+  allowAgentExpedite: boolean;
 }) {
   const [name, setName] = useState(site.name);
   const [grace, setGrace] = useState(String(publishGraceMinutes));
+  const [expedite, setExpedite] = useState(allowAgentExpedite);
   const [tagline, setTagline] = useState(site.tagline ?? '');
   const [allow, setAllow] = useState(site.allowBlogAppearanceOverride);
   const [status, setStatus] = useState<Status>(null);
@@ -137,11 +145,18 @@ function GeneralPanel({
           allowBlogAppearanceOverride: allow,
         }),
       });
-      const saved = await call<{ publishGraceMinutes: number }>('/api/settings/instance', {
-        method: 'PUT',
-        body: JSON.stringify({ publishGraceMinutes: Number(grace) }),
-      });
+      const saved = await call<{ publishGraceMinutes: number; allowAgentExpedite: boolean }>(
+        '/api/settings/instance',
+        {
+          method: 'PUT',
+          body: JSON.stringify({
+            publishGraceMinutes: Number(grace),
+            allowAgentExpedite: expedite,
+          }),
+        },
+      );
       setGrace(String(saved.publishGraceMinutes));
+      setExpedite(saved.allowAgentExpedite);
       setStatus({ kind: 'ok', text: '保存しました。' });
     } catch (error) {
       setStatus({ kind: 'error', text: (error as Error).message });
@@ -166,7 +181,7 @@ function GeneralPanel({
           ブログごとの見た目の上書き(アクセントカラー・ヘッダー画像・アイコン)を許可する
         </label>
         <label>
-          公開までの猶予 (分)
+          配信までの猶予 (分)
           <input
             type="number"
             min={0}
@@ -178,8 +193,21 @@ function GeneralPanel({
           />
         </label>
         <p className="muted small">
-          承認から公開までの待ち時間。この間は予約を取り消せます。0
-          にすると承認後すぐ公開されます。エージェントによる公開は、ブログごとの猶予とこの値の長いほうが使われます。
+          承認から、ほかのサーバーと RSS
+          に配信するまでの待ち時間。この間は配信を取り消せます。サイトには承認後すぐ公開されます。0
+          にすると承認後すぐ配信されます。エージェントによる公開は、ブログごとの猶予とこの値の長いほうが使われます。
+        </p>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={expedite}
+            onChange={(e) => setExpedite(e.target.checked)}
+          />
+          エージェントによる配信の前倒し (MCP の deliver_now) をブログごとに許可できるようにする
+        </label>
+        <p className="muted small">
+          オフのときは、どのブログでもエージェントは配信を前倒しできません
+          (既定はオフ)。オンにしても、各ブログの設定と同意画面の「配信の前倒し」の許可が必要です。
         </p>
         <div className="actions">
           <button type="submit" className="button primary" disabled={busy}>

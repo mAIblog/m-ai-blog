@@ -39,6 +39,7 @@ export default async function SiteAdminPage() {
         themes={themes}
         revisionDisplay={revisionDisplay}
         publishGraceMinutes={general.publishGraceMinutes}
+        allowAgentExpedite={general.allowAgentExpedite}
       />
       <RegistrationPanel initial={registrationMode} />
     </section>

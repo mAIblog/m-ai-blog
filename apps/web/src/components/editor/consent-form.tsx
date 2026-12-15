@@ -17,6 +17,7 @@ export function ConsentForm({ handle }: { handle: string }) {
     api<ConsentJson>(`/api/agents/consent/${encodeURIComponent(handle)}`),
   );
   const [publish, setPublish] = useState(false);
+  const [expedite, setExpedite] = useState(false);
   const data = consent.data;
   if (!data) {
     return consent.error ? (
@@ -58,6 +59,7 @@ export function ConsentForm({ handle }: { handle: string }) {
           const info = SCOPE_LABELS[scope];
           const required = scope === 'posts:read';
           const isPublish = scope === 'posts:publish';
+          const isExpedite = scope === 'posts:expedite';
           return (
             <label key={scope} className="consent-scope">
               <input
@@ -66,7 +68,13 @@ export function ConsentForm({ handle }: { handle: string }) {
                 value={scope}
                 defaultChecked={required || defaults.has(scope)}
                 disabled={required}
-                onChange={isPublish ? (e) => setPublish(e.target.checked) : undefined}
+                onChange={
+                  isPublish
+                    ? (e) => setPublish(e.target.checked)
+                    : isExpedite
+                      ? (e) => setExpedite(e.target.checked)
+                      : undefined
+                }
               />
               <span>
                 <strong>{info.label}</strong>
@@ -79,7 +87,13 @@ export function ConsentForm({ handle }: { handle: string }) {
         {publish && (
           <p className="dash-error dash-small" role="alert">
             「承認なしで公開」を許可すると、ブログのエージェント公開ポリシーで有効にした場合に限り、
-            このエージェントがあなたの確認なしに記事を公開予約できます。
+            このエージェントがあなたの確認なしに記事を公開できます (配信は猶予時間のあと)。
+          </p>
+        )}
+        {expedite && (
+          <p className="dash-error dash-small" role="alert">
+            「配信の前倒し」を許可すると、インスタンスとブログで許可されている場合に限り、
+            このエージェントが配信待ちの記事を猶予時間を待たずにほかのサーバーへ配信できます。配信は取り消せません。
           </p>
         )}
       </fieldset>

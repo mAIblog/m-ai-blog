@@ -61,6 +61,11 @@ function describe(n: NotificationJson): { text: string; href: string | null } {
         text: `「${str(d.title)}」が公開されました`,
         href: n.subjectId ? `/dashboard/posts/${n.subjectId}` : null,
       };
+    case 'post_delivered_by_agent':
+      return {
+        text: `「${str(d.title)}」を AI エージェントがほかのサーバーと RSS に前倒しで配信しました`,
+        href: n.subjectId ? `/dashboard/posts/${n.subjectId}/review` : null,
+      };
     case 'delegated_edit':
       return {
         text: `「${str(d.title)}」が委任先のメンバーによって編集されました (r${typeof d.revisionNumber === 'number' ? d.revisionNumber : '?'})`,

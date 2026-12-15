@@ -5,6 +5,8 @@ import type { RevisionDisplayLevel } from '@m-ai-blog/core';
 export type PostStatus = 'draft' | 'awaiting_approval' | 'scheduled' | 'published';
 export type BlogRole = 'owner' | 'admin' | 'editor' | 'author';
 export type ChangeKind = 'major' | 'minor';
+/** Delivery to other servers and RSS after the grace period; null before the first publish. */
+export type FederationState = 'pending' | 'delivered' | 'withheld';
 
 export interface ActorJson {
   id: string;
@@ -39,6 +41,8 @@ export interface PostJson {
   publishedRevisionId: string | null;
   scheduledAt: string | null;
   publishedAt: string | null;
+  federationState: FederationState | null;
+  federationDueAt: string | null;
   revisionDisplayLevel: RevisionDisplayLevel | null;
   createdAt: string;
   updatedAt: string;
@@ -111,6 +115,9 @@ export interface AgentPolicyJson {
   allowedTopics: string[] | null;
   allowedClientIds: string[] | null;
   graceMinutes: number;
+  agentSitePublish: 'immediate' | 'after_grace';
+  allowAgentExpedite: boolean;
+  instanceAllowsAgentExpedite: boolean;
   updatedAt: string | null;
   publishedInLast24h: number;
   canEdit: boolean;
@@ -121,7 +128,8 @@ export type AgentScope =
   | 'drafts:write'
   | 'assets:write'
   | 'review:request'
-  | 'posts:publish';
+  | 'posts:publish'
+  | 'posts:expedite';
 
 export interface AgentConnectionJson {
   grantId: string;

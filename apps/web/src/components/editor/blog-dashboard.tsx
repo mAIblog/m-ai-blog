@@ -8,6 +8,7 @@ import { ROLE_LABELS } from './dashboard-home.tsx';
 import {
   STATUS_LABELS,
   STATUS_ORDER,
+  deliveryLabel,
   formatDateTime,
   formatRemaining,
   groupByStatus,
@@ -27,16 +28,23 @@ function PostRow({
   row,
   handle,
   now,
-  onPublishNow,
+  onDeliverNow,
+  onWithhold,
 }: {
   row: PostSummaryJson;
   handle: string;
   now: Date;
-  /** Set only for approvers; shown on scheduled posts. */
-  onPublishNow?: (row: PostSummaryJson) => void;
+  /** Set only for approvers; shown on scheduled posts and posts waiting for delivery. */
+  onDeliverNow?: (row: PostSummaryJson) => void;
+  onWithhold?: (row: PostSummaryJson) => void;
 }) {
   const { post } = row;
   const remaining = post.scheduledAt ? formatRemaining(post.scheduledAt, now) : null;
+  const delivery = post.publishedRevisionId ? deliveryLabel(post, now) : null;
+  const canDeliverNow =
+    post.status === 'scheduled' ||
+    (post.publishedRevisionId !== null &&
+      (post.federationState === 'pending' || post.federationState === 'withheld'));
   return (
     <li>
       <div>
@@ -57,9 +65,25 @@ function PostRow({
             公開中のリビジョンあり
           </span>
         )}
-        {post.status === 'scheduled' && onPublishNow && (
-          <button type="button" className="dash-small" onClick={() => onPublishNow(row)}>
-            今すぐ公開
+        {delivery && (
+          <span
+            className="dash-badge"
+            data-state={post.federationState === 'withheld' ? 'revoked' : 'pending'}
+            title="ほかのサーバーと RSS への配信"
+          >
+            {delivery}
+          </span>
+        )}
+        {canDeliverNow && onDeliverNow && (
+          <button type="button" className="dash-small" onClick={() => onDeliverNow(row)}>
+            {post.federationState === 'withheld' && post.status !== 'scheduled'
+              ? '配信する'
+              : '今すぐ配信'}
+          </button>
+        )}
+        {post.federationState === 'pending' && onWithhold && (
+          <button type="button" className="dash-small" onClick={() => onWithhold(row)}>
+            配信を取り消す
           </button>
         )}
         {post.status !== 'draft' && (
@@ -101,18 +125,34 @@ export function BlogDashboard({ blogId }: { blogId: string }) {
   const canManage = MANAGE_ROLES.has(entry.role);
   const canApprove = APPROVER_ROLES.has(entry.role);
 
-  const publishNow = async (row: PostSummaryJson) => {
+  const deliverNow = async (row: PostSummaryJson) => {
+    const title = row.title || '(無題)';
+    const message =
+      row.post.status === 'scheduled' && !row.post.publishedRevisionId
+        ? `「${title}」を今すぐサイトに公開し、ほかのサーバーと RSS にも配信しますか? 配信は取り消せません。`
+        : `「${title}」を猶予時間を待たずに、ほかのサーバーと RSS に今すぐ配信しますか? 配信は取り消せません。`;
+    if (!window.confirm(message)) return;
+    setError(null);
+    try {
+      await api(`/api/posts/${row.post.id}/deliver-now`, { method: 'POST' });
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+    await posts.reload();
+  };
+
+  const withhold = async (row: PostSummaryJson) => {
     const title = row.title || '(無題)';
     if (
       !window.confirm(
-        `「${title}」を取り消し猶予を待たずに今すぐ公開しますか? 公開後の配信は取り消せません。`,
+        `「${title}」のほかのサーバーと RSS への配信を取り消しますか? サイトには公開されたままです。あとで「配信する」で再開できます。`,
       )
     ) {
       return;
     }
     setError(null);
     try {
-      await api(`/api/posts/${row.post.id}/publish-now`, { method: 'POST' });
+      await api(`/api/posts/${row.post.id}/withhold-delivery`, { method: 'POST' });
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -176,6 +216,18 @@ export function BlogDashboard({ blogId }: { blogId: string }) {
           ))}
         </div>
         <ErrorText error={posts.error} />
+        {tab === 'scheduled' && (
+          <p className="dash-muted dash-small">
+            公開日時を指定して承認した記事と、エージェントが猶予時間のあとに公開する記事です。サイトに公開されるまでは取り消せます。「今すぐ配信」でサイトへの公開とほかのサーバー・RSS
+            への配信を前倒しできます。
+          </p>
+        )}
+        {tab === 'published' && (
+          <p className="dash-muted dash-small">
+            承認するとサイトにはすぐ公開され、ほかのサーバーと RSS
+            には猶予時間のあとに配信されます。「配信待ち」の間は配信を取り消せます。
+          </p>
+        )}
         {groups[tab].length === 0 ? (
           <p className="dash-muted dash-small">{STATUS_LABELS[tab]}の記事はありません。</p>
         ) : (
@@ -186,7 +238,10 @@ export function BlogDashboard({ blogId }: { blogId: string }) {
                 row={row}
                 handle={entry.actor.handle}
                 now={now}
-                {...(canApprove && { onPublishNow: (r: PostSummaryJson) => void publishNow(r) })}
+                {...(canApprove && {
+                  onDeliverNow: (r: PostSummaryJson) => void deliverNow(r),
+                  onWithhold: (r: PostSummaryJson) => void withhold(r),
+                })}
               />
             ))}
           </ul>
@@ -204,7 +259,8 @@ export function BlogDashboard({ blogId }: { blogId: string }) {
         <section className="dash-panel">
           <h2>エージェント公開ポリシー</h2>
           <p className="dash-muted dash-small">
-            AI エージェントが人間の承認なしに公開予約できる条件です。既定ではオフです。
+            AI
+            エージェントが人間の承認なしに公開できる条件と、配信の前倒しの可否です。既定ではオフです。
           </p>
           <AgentPolicyForm blogId={blogId} />
         </section>

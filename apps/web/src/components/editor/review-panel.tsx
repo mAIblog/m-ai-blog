@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from './api.ts';
 import { DiffView, TitleDiff } from './diff-view.tsx';
-import { formatDateTime, formatRemaining, publicPostPath } from './format.ts';
+import { deliveryLabel, formatDateTime, formatRemaining, publicPostPath } from './format.ts';
 import { useNow, useResource } from './hooks.ts';
 import { MarkdownPreview } from './markdown-preview.tsx';
 import { APPROVER_ROLES, loadPostData, type PostData } from './post-data.ts';
@@ -54,6 +54,47 @@ function Countdown({ post, onDue }: { post: PostJson; onDue: () => void }) {
       <span className="dash-small dash-muted">公開予定 {formatDateTime(post.scheduledAt)}</span>
       <span className="dash-countdown">{remaining ?? 'まもなく公開されます'}</span>
     </div>
+  );
+}
+
+/** Delivery to other servers / RSS of a post that is on the site; polls once it is due. */
+function DeliveryCountdown({ post, onDue }: { post: PostJson; onDue: () => void }) {
+  const now = useNow(1000);
+  const remaining = post.federationDueAt ? formatRemaining(post.federationDueAt, now) : null;
+  const due = post.federationState === 'pending' && remaining === null;
+  const onDueRef = useRef(onDue);
+  useEffect(() => {
+    onDueRef.current = onDue;
+  });
+  useEffect(() => {
+    if (!due) return;
+    const id = setInterval(() => onDueRef.current(), DUE_POLL_MS);
+    return () => clearInterval(id);
+  }, [due]);
+  if (post.federationState === 'withheld') {
+    return (
+      <span className="dash-small dash-muted">
+        配信を取り消しています。サイトには公開されたままです。
+      </span>
+    );
+  }
+  return (
+    <div className="dash-form" style={{ gap: '0.25rem' }}>
+      <span className="dash-small dash-muted">配信予定 {formatDateTime(post.federationDueAt)}</span>
+      <span className="dash-countdown">{remaining ?? 'まもなく配信されます'}</span>
+    </div>
+  );
+}
+
+function DeliveryBadge({ post }: { post: PostJson }) {
+  const now = useNow(1000);
+  return (
+    <span
+      className="dash-badge"
+      data-state={post.federationState === 'withheld' ? 'revoked' : 'pending'}
+    >
+      {deliveryLabel(post, now)}
+    </span>
   );
 }
 
@@ -116,9 +157,15 @@ function ReviewBody({
         { method: 'POST', json: { revisionId: head.id, ...meta, publishAt: toIso(publishAt) } },
       );
       if (result.dispatch === 'immediate' && result.publish?.status === 'published') {
-        return '承認し、公開しました。';
+        const state = (result.publish as { post?: PostJson }).post?.federationState;
+        return state === 'pending'
+          ? '承認し、サイトに公開しました。ほかのサーバーと RSS には猶予時間のあとに配信されます。'
+          : '承認し、公開しました。';
       }
-      return '承認しました。取り消し猶予のあとに公開されます。';
+      if (result.publish?.status === 'blocked') {
+        return '承認しました。プラグインが公開を保留しているため、あとで再試行します。';
+      }
+      return '承認しました。指定した日時にサイトに公開され、その猶予時間のあとに配信されます。';
     });
 
   const withdraw = () =>
@@ -127,16 +174,49 @@ function ReviewBody({
       return 'レビュー依頼を取り下げました (下書きに戻りました)。';
     });
 
-  const publishNow = () => {
+  const deliverNow = () => {
+    const message =
+      post.status === 'scheduled' && !post.publishedRevisionId
+        ? '今すぐサイトに公開し、ほかのサーバーと RSS にも配信しますか? 配信は取り消せません。'
+        : '猶予時間を待たずに、ほかのサーバーと RSS に今すぐ配信しますか? 配信は取り消せません。';
+    if (!window.confirm(message)) return;
+    return run(async () => {
+      await api(`/api/posts/${post.id}/deliver-now`, { method: 'POST' });
+      return '配信しました。';
+    });
+  };
+
+  const withhold = () => {
     if (
-      !window.confirm('取り消し猶予を待たずに、今すぐ公開しますか? 公開後の配信は取り消せません。')
+      !window.confirm(
+        'ほかのサーバーと RSS への配信を取り消しますか? サイトには公開されたままです。あとで「配信する」で再開できます。',
+      )
     )
       return;
     return run(async () => {
-      await api(`/api/posts/${post.id}/publish-now`, { method: 'POST' });
-      return '公開しました。';
+      await api(`/api/posts/${post.id}/withhold-delivery`, { method: 'POST' });
+      return '配信を取り消しました。サイトには公開されたままです。';
     });
   };
+
+  const unpublish = () => {
+    if (
+      !window.confirm(
+        post.federationState === 'delivered'
+          ? 'サイトから非公開に戻しますか? 配信済みのため、ほかのサーバーには削除 (Delete) を送ります。'
+          : '非公開に戻しますか? まだ配信していないので、ほかのサーバーには何も送りません。',
+      )
+    )
+      return;
+    return run(async () => {
+      await api(`/api/posts/${post.id}/unpublish`, { method: 'POST' });
+      return '非公開に戻しました (下書きになりました)。';
+    });
+  };
+
+  const awaitingDelivery =
+    post.publishedRevisionId !== null &&
+    (post.federationState === 'pending' || post.federationState === 'withheld');
 
   const cancelSchedule = () => {
     if (!window.confirm('公開予約を取り消して下書きに戻しますか? 承認は無効になります。')) return;
@@ -160,6 +240,7 @@ function ReviewBody({
           {head.authorKind === 'agent' && ' ・ このリビジョンは AI エージェントが書きました'}
         </span>
         {post.status === 'scheduled' && <Countdown post={post} onDue={() => void reload()} />}
+        {awaitingDelivery && <DeliveryCountdown post={post} onDue={() => void reload()} />}
         {isPublishedHead && (
           <p className="dash-small">
             このリビジョンは公開中です。{' '}
@@ -257,7 +338,7 @@ function ReviewBody({
           {post.status === 'awaiting_approval' && (
             <>
               <label className="dash-field">
-                公開日時 (任意。空なら取り消し猶予のあとすぐ)
+                公開日時 (任意。空なら承認後すぐサイトに公開)
                 <input
                   type="datetime-local"
                   value={publishAt}
@@ -265,6 +346,8 @@ function ReviewBody({
                 />
               </label>
               <p className="dash-small dash-muted">
+                承認するとサイトにすぐ公開され、ほかのサーバー (ActivityPub) と RSS
+                には猶予時間のあとに配信されます。配信までは配信を取り消したり、非公開に戻したりできます。
                 承認はこのリビジョン (r{head.number})
                 に対して行われます。承認後に本文が更新されると承認は無効になります。
                 承認はログイン中の Web セッションからのみ行えます (MCP /
@@ -296,7 +379,8 @@ function ReviewBody({
         <section className="dash-panel">
           <h3>公開予約</h3>
           <p className="dash-small dash-muted">
-            公開されるまでは取り消せます。公開後の配信 (ActivityPub など) は取り消せません。
+            サイトに公開されるまでは取り消せます。ほかのサーバー (ActivityPub) と RSS
+            には、サイトへの公開から猶予時間のあとに配信されます。「今すぐ配信」はサイトへの公開と配信を両方前倒しします。配信は取り消せません。
           </p>
           <div className="dash-row">
             {canApprove && (
@@ -304,9 +388,9 @@ function ReviewBody({
                 type="button"
                 className="dash-primary"
                 disabled={pending}
-                onClick={() => void publishNow()}
+                onClick={() => void deliverNow()}
               >
-                今すぐ公開
+                今すぐ配信
               </button>
             )}
             <button
@@ -318,6 +402,48 @@ function ReviewBody({
               予約を取り消す
             </button>
           </div>
+        </section>
+      )}
+
+      {awaitingDelivery && post.status !== 'scheduled' && (
+        <section className="dash-panel">
+          <h3>
+            配信 <DeliveryBadge post={post} />
+          </h3>
+          <p className="dash-small dash-muted">
+            サイトには公開済みです。ほかのサーバー (ActivityPub) と RSS
+            への配信は取り返せないため、猶予時間のあとに行います。それまでは配信を取り消したり、非公開に戻したりできます
+            (まだ配信していないので、ほかのサーバーには何も送りません)。
+          </p>
+          {canApprove ? (
+            <div className="dash-row">
+              <button
+                type="button"
+                className="dash-primary"
+                disabled={pending}
+                onClick={() => void deliverNow()}
+              >
+                {post.federationState === 'withheld' ? '配信する' : '今すぐ配信'}
+              </button>
+              {post.federationState === 'pending' && (
+                <button type="button" disabled={pending} onClick={() => void withhold()}>
+                  配信を取り消す
+                </button>
+              )}
+              <button
+                type="button"
+                className="dash-danger"
+                disabled={pending}
+                onClick={() => void unpublish()}
+              >
+                非公開に戻す
+              </button>
+            </div>
+          ) : (
+            <p className="dash-small dash-muted">
+              配信を操作できるのはオーナー・管理者・編集者です。
+            </p>
+          )}
         </section>
       )}
 

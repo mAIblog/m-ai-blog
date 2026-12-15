@@ -69,28 +69,44 @@ plugins/
 ## 4. 投稿の状態遷移
 
 ```
-draft ──request_review──▶ awaiting_approval ──approve(rev)──▶ scheduled ──(猶予 N 分)──▶ published
-  ▲                              │                                  │
-  └──────── 本文更新で承認が無効になる ───┘                      cancel ──▶ draft
+draft ──request_review──▶ awaiting_approval ──approve(rev)──▶ published (サイトに即公開)
+  ▲                              │                    │            │
+  └── 本文更新で承認が無効になる ──┘        publishAt 指定 ─▶ scheduled ──(その時刻)──▶ published
+                                                       cancel ──▶ draft
+
+配信 (posts.federation_state、published になった時点から):
+  pending ──(猶予 N 分: post.federate ジョブ)──▶ delivered   (Create を 1 回だけ配る)
+     │  ▲
+     │  └── 配信する (deliver-now)
+     └── 配信を取り消す ──▶ withheld (サイトには残る)
+  pending / withheld のまま非公開に戻す ──▶ null (Delete は送らない)
 ```
 
 - **人間の Approve は Web セッション(Passkey)でのみ受け付ける。MCP のトークンでは呼べない。**
 - `approve` は特定の `revision_id` を承認する。承認後に head が変われば承認は無効になる(承認した内容と公開される内容のずれを防ぐ)。
-- `scheduled` に取り消し猶予を設ける。ActivityPub への配信は猶予が明けてから(連合先に出た内容は取り消せない)。
+- **猶予は「配信までの待ち時間」**(2026-12-15 変更)。サイト上の公開は取り消せる(非公開に戻せる)が、ほかのサーバー (ActivityPub) と RSS への配信は取り返せない。そこで承認したらサイトにはすぐ公開し(公開日時の指定があればその時刻、`executePublish` を直接呼ぶのでキューは通らない)、配信だけを猶予のあとに行う。
+- 記事は `federation_state`(`pending` / `delivered` / `withheld`、未公開は null)と `federation_due_at`(= サイト公開時刻 + 猶予)を持つ。初めてのサイト公開で `pending` になり、遅延ジョブ `post.federate`(Queues の `delaySeconds`、12 時間を超える待ちは再投入)が due 時点の公開リビジョンで `post:federate` フックを 1 回だけ発火する。猶予 0 ならサイト公開と同時に配信する。
+- 猶予中に更新して承認した場合は、サイトだけが新しいリビジョンに切り替わる(`post:afterUpdate` は発火するが、ActivityPub プラグインは配信済みの記事にしか `Update` を出さない)。配信は due の時点の最新リビジョンの `Create` 1 回にまとまる。due は最初の公開時刻から動かさない。
+- 配信前の記事は ActivityPub の outbox・プロフィールの記事一覧・記事 URL の JSON-LD(content negotiation と `/ap/articles/:id`)・RSS / Atom に出さない(先に取得されると配信の取り消しが意味を失うため)。サイトの HTML ページとブログ一覧には即時に出す。マイグレーション前に公開済みの記事は `delivered` として扱う。
+- 猶予中の操作(Web セッションと approve 権限、MCP からは不可):
+  - **今すぐ配信**(`POST /api/posts/:id/deliver-now`、旧「今すぐ公開」を置き換え): `scheduled` なら承認が有効なときだけサイトに公開し(初公開なら配信も同時)、`pending` / `withheld` の配信を今すぐ行う。監査ログは `post.deliver_now`(人間の分はエージェントの日次上限に数えない)。
+  - **配信を取り消す**(`POST /api/posts/:id/withhold-delivery`): `pending` → `withheld`。サイトには残す。「配信する」(= deliver-now)で再開できる。監査ログは `post.withhold_delivery`。
+  - **非公開に戻す**(既存の `unpublish`): 配信前なら `Delete` を送らない(`post:afterDelete` の `delivered: false`)。配信済みの記事は従来どおり `Delete` を送る。
 - 猶予はインスタンス設定 `publishGraceMinutes`(0〜10080 分、管理画面のサイト設定)。エージェント公開はブログのポリシーの猶予とこの値の長いほう。
-- **今すぐ公開**(`POST /api/posts/:id/publish-now`): `scheduled` の記事を猶予を待たずに公開する。Approve と同じく Web セッションと approve 権限が必要で、MCP ツールにはしない。承認が有効(head が承認済みリビジョンのまま)なときだけ通り、エージェント公開ポリシーで予約された記事にも使える。あとから届く遅延ジョブは状態が `scheduled` でないため何もしない。監査ログは `post.publish_now`。
-- `PUBLISH_MODE=immediate`(人間の承認の直後に公開)はローカル開発専用で、`apps/web/.dev.vars` にだけ書く。
-- 実装は Workflows で行う: `waitForEvent('approved')` → `sleep(猶予)` → 公開 → `afterPublish` フック(AP 配信など)。
+- エージェント公開(§5 `publish`)のサイト公開のタイミングはブログ設定 `agentSitePublish`: `after_grace`(既定。サイト公開も猶予のあと。その時点で配信も due になり、猶予を重ねない)/ `immediate`(サイトは即公開、配信は猶予のあと)。委任先の公開(§7.3)は `after_grace` と同じ扱い。
+- `PUBLISH_MODE=immediate`(人間の承認の直後にサイト公開と配信を両方行う)はローカル開発専用で、`apps/web/.dev.vars` にだけ書く。
+- 実装は Workflows ではなく Queue(`JOBS`)の遅延メッセージ: 承認 → `executePublish`(または `post.publish` ジョブ)→ `post:afterPublish` → `post.federate` ジョブ → `post:federate` フック(AP の `Create` など)。`post:beforePublish` ゲートに止められたら `scheduled` のまま 5 分後に再試行する。
 
 ### 4.1 公開済み記事を編集したとき
 1. 編集は新しいリビジョンとして積まれる。公開中のリビジョン(`published_revision_id`)はそのまま残り、読者には以前のリビジョンが見え続ける。
 2. 新しいリビジョンも同じ承認フロー(§4)を通る。Approve で `published_revision_id` が切り替わる。
 3. コアが `post:afterUpdate` フックを発火する(コアは ActivityPub を知らない)。
-4. ActivityPub プラグインがフックを受けて `Update(Article)` を Queue に積む。**数分間の集約(debounce)をかけ、連続した修正は最後のリビジョンだけを配る。**
+4. ActivityPub プラグインがフックを受けて `Update(Article)` を Queue に積む。**数分間の集約(debounce)をかけ、連続した修正は最後のリビジョンだけを配る。** ただし配信済み(`federation_state = delivered`)の記事だけ。初回の配信待ちの間の修正は `Update` を出さず、due の時点の `Create` に含まれる(§4)。
 5. Org に再配布している記事(§7.1)は、B の Group も `Update` を Announce する。
 6. 削除時は `Delete` と `Tombstone` を配る。
 
-- 下書きの保存や AI の提案は外に出さない。連合に出るのは「公開リビジョンが切り替わったとき」だけ。
+- 下書きの保存や AI の提案は外に出さない。連合に出るのは「初回の配信 (猶予のあと)」と「配信済みの記事の公開リビジョンが切り替わったとき」だけ。
+- 配信済みの記事の更新には新たな配信の猶予はかけない(debounce のみ)。
 - ActivityPub プラグインを無効にしても、コアの編集と承認の流れは変わらない(フックの受け手がいなくなるだけ)。
 - `Article.updated` に更新日時を入れ、本文の末尾に「更新履歴」へのリンクを付ける(履歴表示が有効な場合だけ)。
 
@@ -124,10 +140,15 @@ draft ──request_review──▶ awaiting_approval ──approve(rev)──�
 | `render_preview(revision_id)` | `posts:read` | プレビュー URL とリンク切れなどの警告を返す |
 | `request_upload_url(filename, mime, size)` → PUT → `finalize_asset` | `assets:write` | 推奨方式。base64 の直接送信は 1〜2MB までの小さな画像のみ |
 | `request_review(revision_id, note)` | `review:request` | 人間に通知する |
-| `publish(revision_id)` | **`posts:publish`** | 既定ではトークンに付与しない。付与時もサーバー側の `agent_policies` で判定。`destructiveHint` を付ける |
+| `publish(revision_id)` | **`posts:publish`** | 既定ではトークンに付与しない。付与時もサーバー側の `agent_policies` で判定。`destructiveHint` を付ける。配信は必ず猶予のあと(§4) |
+| `deliver_now(post_id, confirm_token?)` | **`posts:expedite`** | 配信待ちの記事の配信を前倒しする。下記 |
 
 - プラグインが `mcpTools` を追加できる(例: i18n が `translate_post` を追加)。
 - 「AI が最後まで投稿できる」は、**同意画面で `posts:publish` を渡し、かつブログ側の自動公開ポリシーを有効にする**という二重のオプトインで実現する。
+- 人間用の「今すぐ配信」「配信を取り消す」と approve は MCP に出さない。`deliver_now` は配信の前倒しだけで、サイト公開前の予約には使えない(`not_published`)。人間が配信を取り消した記事も前倒しできない(`withheld`)。
+- `deliver_now` の条件: スコープ `posts:expedite`(同意画面で既定オフ)、インスタンス設定 `allowAgentExpedite` とブログ設定 `allowAgentExpedite`(どちらも既定 false。インスタンスが false ならブログの設定欄は無効表示)、エージェント公開ポリシーが有効(許可クライアントも見る)、トークンのユーザーが approve 権限を持つこと。
+- 二段階: 1 回目は配信せず、タイトル・公開リビジョン番号・配信先(フォロワーのサーバー数)と `confirm_token` を返す。トークンは KV に SHA-256 のハッシュで保存し、記事・公開リビジョン・クライアント・ユーザーに束縛したワンタイム。2 回目は 1 回目から 30 秒以上 10 分以内だけ有効で、外れたら `too_soon` / `expired`(不明・他クライアントのトークンも `expired`)/ `revision_changed` / `used` で拒否する。
+- 成功時は即配信し、日次上限はエージェント公開と共通(`reserveAuditQuota` の 1 文の INSERT ... SELECT で `post.agent_publish` と `post.deliver_now` のエージェントの行を数える。TOCTOU なし)。監査ログ `post.deliver_now`、ブログの owner / admin / editor に通知 `post_delivered_by_agent`。KV は結果整合なのでワンタイム性は「使用済みの記録 + D1 の `pending → delivered` の条件付き更新」で二重配信を防ぐ。
 
 ## 6. プラグインアーキテクチャ(2 層)
 
@@ -153,6 +174,7 @@ draft ──request_review──▶ awaiting_approval ──approve(rev)──�
 ## 7. ブログ同士のフォロー
 
 - 各ブログを ActivityPub の Actor にする(`@blog@host`)。記事は `Article`(全文 HTML、`summary`、FEP-b2b8 の `preview` Note 付き)として配信する。
+- 記事の `Create` は公開時ではなく配信の due(§4 の猶予のあと)に `post:federate` フックで送る。outbox、`/ap/articles/:id`、記事 URL の JSON-LD、NodeInfo の記事数は配信済みの記事だけを数える。Org への掲載申請(`Offer`)も配信済みの記事に限る(`not_delivered`)。
 - ログインユーザーは、自分の Actor から `Follow` を送る。受け取った `Create(Article)` は `inbox_items` に保存し、マイページで一覧表示する。
 - 同じソフト同士は NodeInfo の `software.name` で判別し、拡張機能(リアクションの同期など)を有効にする。
 - 同一インスタンス内のフォローは DB の参照だけで済ませる(連合を通さない)。
@@ -219,7 +241,7 @@ draft ──request_review──▶ awaiting_approval ──approve(rev)──�
 
 ### 8.1 進捗(2026-12-15 時点)
 - Phase 0〜3 は実装済み。Phase 4 は i18n プラグイン(最小)のみ実装済み。Sandboxed プラグイン、Vercel アダプタ、スクラップ / Book は未着手。
-- Workflows は使っていない。承認後の公開予約は Queue(`JOBS`)の遅延メッセージで実現している(12 時間を超える待ちは再投入)。
+- Workflows は使っていない。公開日時の予約と配信の猶予は Queue(`JOBS`)の遅延メッセージ(`post.publish` / `post.federate`)で実現している(12 時間を超える待ちは再投入)。
 - i18n プラグインの実装メモ:
   - 各言語のバージョンは通常の記事(独自の slug、リビジョン、承認フロー)。プラグインのテーブル `i18n_post_locales(post_id, locale, translation_group_id)` で束ね、グループ ID は元記事の ID。
   - 公開ページは `/@handle/<元の slug>?lang=<locale>`(Waku の `[slug]` の下に `[locale]` を置くと `revisions` などと衝突しやすいため、クエリを選んだ)。`hreflang` と `x-default` を出す。
