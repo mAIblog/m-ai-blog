@@ -172,3 +172,7 @@ export const pageQuery = z.object({
 export const feedQuery = z.object({
   format: z.enum(['rss', 'atom']).default('rss'),
 });
+
+export const sitemapQuery = z.object({
+  page: z.coerce.number().int().min(1).max(100_000).optional(),
+});

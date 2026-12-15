@@ -1,3 +1,4 @@
+import { LEGAL_KINDS, legalTemplate, type LegalKind } from '@m-ai-blog/core';
 import { requestRedirect } from 'waku/router/server';
 import { RegistrationPanel } from '../../components/site/registration-panel.tsx';
 import { SiteAdmin } from '../../components/site/site-admin.tsx';
@@ -19,13 +20,17 @@ export default async function SiteAdminPage() {
     );
   }
   const services = getServices();
-  const [site, themes, revisionDisplay, registrationMode, general] = await Promise.all([
+  const [site, themes, revisionDisplay, registrationMode, general, legal] = await Promise.all([
     services.site.getSite(),
     services.themes.list(viewer.principal),
     services.settings.getInstanceRevisionDisplay(),
     services.registration.getMode(),
     services.settings.getInstanceGeneral(),
+    services.site.getLegalSettings(viewer.principal),
   ]);
+  const legalTemplates = Object.fromEntries(
+    LEGAL_KINDS.map((kind) => [kind, legalTemplate(kind, site.name)]),
+  ) as Record<LegalKind, string>;
   return (
     <section className="admin">
       <title>サイト設定</title>
@@ -41,6 +46,8 @@ export default async function SiteAdminPage() {
         publishGraceMinutes={general.publishGraceMinutes}
         allowAgentExpedite={general.allowAgentExpedite}
         agentDailyLimits={general.agentDailyLimits}
+        legal={legal}
+        legalTemplates={legalTemplates}
       />
       <RegistrationPanel initial={registrationMode} />
     </section>

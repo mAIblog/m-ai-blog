@@ -39,6 +39,17 @@ export class I18nStore {
     return raw ? toRow(raw) : null;
   }
 
+  /** Rows of every group with two or more posts (one query, for the sitemap). */
+  async groupsWithTranslations(): Promise<PostLocaleRow[]> {
+    const rows = await this.#db.all<RawRow>(
+      `SELECT ${COLUMNS} FROM i18n_post_locales WHERE translation_group_id IN (
+         SELECT translation_group_id FROM i18n_post_locales
+         GROUP BY translation_group_id HAVING COUNT(*) > 1
+       ) ORDER BY translation_group_id, post_id = translation_group_id DESC, created_at, locale`,
+    );
+    return rows.map(toRow);
+  }
+
   async group(groupId: string): Promise<PostLocaleRow[]> {
     const rows = await this.#db.all<RawRow>(
       `SELECT ${COLUMNS} FROM i18n_post_locales WHERE translation_group_id = ? ORDER BY post_id = translation_group_id DESC, created_at, locale`,

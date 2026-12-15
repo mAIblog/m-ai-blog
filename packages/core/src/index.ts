@@ -16,5 +16,6 @@ export * from './repository.ts';
 export * from './services/index.ts';
 export * from './settings/revision-display.ts';
 export * from './site/index.ts';
+export * from './sitemap.ts';
 export * from './util.ts';
 export * from './version.ts';

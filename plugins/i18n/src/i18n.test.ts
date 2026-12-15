@@ -239,4 +239,38 @@ describe('i18n plugin', () => {
     );
     expect(await port!.versionsOf(post.id)).toEqual([]);
   });
+  it('lists published language versions in the sitemap with hreflang alternates', async () => {
+    const { post, revision } = await source();
+    await publish(post.id, revision.id);
+    const res = await request(`${API}/posts/${post.id}/translations`, {
+      method: 'POST',
+      user: 'alice',
+      body: JSON.stringify({ locale: 'en' }),
+    });
+    const translation = (await res.json()) as { post: { id: string }; revision: { id: string } };
+    const sitemap = () => h.services.sitemap.sitemap('https://x.test');
+
+    // A draft translation is neither listed nor an alternate.
+    let xml = await sitemap();
+    expect(xml).toContain('<loc>https://x.test/@alice/hello</loc>');
+    expect(xml).not.toContain('hreflang');
+    expect(xml).not.toContain('hello-en');
+
+    await publish(translation.post.id, translation.revision.id);
+    xml = await sitemap();
+    expect(xml).toContain('<loc>https://x.test/@alice/hello?lang=en</loc>');
+    expect(xml).not.toContain('/@alice/hello-en');
+    const alternates = [
+      '<xhtml:link rel="alternate" hreflang="ja" href="https://x.test/@alice/hello"/>',
+      '<xhtml:link rel="alternate" hreflang="en" href="https://x.test/@alice/hello?lang=en"/>',
+      '<xhtml:link rel="alternate" hreflang="x-default" href="https://x.test/@alice/hello"/>',
+    ];
+    for (const alt of alternates) expect(xml.split(alt)).toHaveLength(3);
+
+    // With the plugin off, each post stands alone again.
+    await runtime.update('i18n', { enabled: false });
+    xml = await sitemap();
+    expect(xml).not.toContain('hreflang');
+    expect(xml).toContain('<loc>https://x.test/@alice/hello-en</loc>');
+  });
 });

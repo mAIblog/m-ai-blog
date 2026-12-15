@@ -392,6 +392,68 @@ export function createRepository(db: AnyDatabase): Repository {
         .limit(query.limit);
     },
 
+    async listPublicPostRefs(query) {
+      const conditions: SQL[] = [isNull(posts.deletedAt)];
+      if (query.deliveredOnly) conditions.push(eq(posts.federationState, 'delivered'));
+      if (query.postIds) {
+        conditions.push(query.postIds.length > 0 ? inArray(posts.id, query.postIds) : sql`0`);
+      }
+      const rows = await db
+        .select({
+          id: posts.id,
+          blogId: posts.blogId,
+          handle: actors.handle,
+          slug: posts.slug,
+          federationState: posts.federationState,
+          revisionPublishedAt: revisions.publishedAt,
+          postPublishedAt: posts.publishedAt,
+          revisionCreatedAt: revisions.createdAt,
+        })
+        .from(posts)
+        .innerJoin(revisions, eq(revisions.id, posts.publishedRevisionId))
+        .innerJoin(blogs, eq(blogs.id, posts.blogId))
+        .innerJoin(actors, eq(actors.id, blogs.actorId))
+        .where(and(...conditions))
+        .orderBy(asc(posts.id))
+        .limit(query.limit)
+        .offset(query.offset ?? 0);
+      return rows.map((row) => ({
+        id: row.id,
+        blogId: row.blogId,
+        handle: row.handle,
+        slug: row.slug,
+        federationState: row.federationState,
+        lastModified: row.revisionPublishedAt ?? row.postPublishedAt ?? row.revisionCreatedAt,
+      }));
+    },
+
+    async countDeliveredPosts() {
+      const rows = await db
+        .select({ n: count() })
+        .from(posts)
+        .innerJoin(revisions, eq(revisions.id, posts.publishedRevisionId))
+        .where(and(isNull(posts.deletedAt), eq(posts.federationState, 'delivered')));
+      return rows[0]?.n ?? 0;
+    },
+
+    async listDeliveredBlogs() {
+      const lastModified = sql<number>`max(coalesce(${revisions.publishedAt}, ${posts.publishedAt}, ${revisions.createdAt}))`;
+      const rows = await db
+        .select({ blogId: blogs.id, handle: actors.handle, lastModified })
+        .from(posts)
+        .innerJoin(revisions, eq(revisions.id, posts.publishedRevisionId))
+        .innerJoin(blogs, eq(blogs.id, posts.blogId))
+        .innerJoin(actors, eq(actors.id, blogs.actorId))
+        .where(and(isNull(posts.deletedAt), eq(posts.federationState, 'delivered')))
+        .groupBy(blogs.id, actors.handle)
+        .orderBy(asc(actors.handle));
+      return rows.map((row) => ({
+        blogId: row.blogId,
+        handle: row.handle,
+        lastModified: new Date(Number(row.lastModified)),
+      }));
+    },
+
     async getRevision(id) {
       return first(await db.select().from(revisions).where(eq(revisions.id, id)).limit(1));
     },

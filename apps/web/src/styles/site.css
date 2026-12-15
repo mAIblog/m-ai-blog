@@ -895,6 +895,7 @@
 
   .form input:not([type='checkbox']),
   .form select,
+  .form textarea,
   .diff-picker select {
     padding: 0.45rem 0.6rem;
     border: 1px solid var(--mb-color-border);
@@ -935,6 +936,22 @@
     font-family: var(--mb-font-heading);
     font-size: 1.35rem;
     color: var(--mb-color-heading);
+  }
+
+  .form textarea {
+    resize: vertical;
+    font-family: var(--mb-font-mono, ui-monospace, monospace);
+    font-size: 0.85rem;
+    line-height: 1.6;
+  }
+
+  .legal-field {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .legal-field .actions {
+    align-items: center;
   }
 
   .admin-subtitle {
