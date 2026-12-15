@@ -9,6 +9,8 @@ export interface UserDetail {
   role: InstanceRole;
   status: UserStatus;
   inviteId: Id | null;
+  /** Better Auth's emailVerified: the address was confirmed by a link (or a trusted OAuth IdP). */
+  emailVerified: boolean;
   createdAt: Date;
 }
 

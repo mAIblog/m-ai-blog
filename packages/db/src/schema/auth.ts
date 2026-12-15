@@ -74,3 +74,27 @@ export const verifications = sqliteTable(
   },
   (t) => [index('verifications_identifier_idx').on(t.identifier)],
 );
+
+// Better Auth passkey plugin (@better-auth/passkey). Property names match its field names.
+export const passkeys = sqliteTable(
+  'passkeys',
+  {
+    id: text().primaryKey(),
+    name: text(),
+    publicKey: text().notNull(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    credentialID: text().notNull(),
+    counter: integer().notNull(),
+    deviceType: text().notNull(),
+    backedUp: boolean().notNull(),
+    transports: text(),
+    createdAt: integer({ mode: 'timestamp_ms' }),
+    aaguid: text(),
+  },
+  (t) => [
+    index('passkeys_user_id_idx').on(t.userId),
+    index('passkeys_credential_id_idx').on(t.credentialID),
+  ],
+);

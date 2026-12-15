@@ -1,3 +1,4 @@
+import { EmailRateLimitError, inviteEmail } from '@m-ai-blog/core';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { parseJson, parseQuery } from '../http.ts';
@@ -28,7 +29,12 @@ export const createInviteSchema = z.object({
     .max(90 * 24)
     .optional(),
   note: z.string().max(500).nullable().optional(),
+  /** Also email the sign-up link to `email` (required then). */
+  sendEmail: z.boolean().optional(),
 });
+
+/** What happened to the invite email: sent, only logged (no sender configured) or refused. */
+export type InviteEmailDelivery = 'sent' | 'logged' | 'rate_limited' | 'failed';
 
 const registrationSchema = z.object({ mode: z.enum(['invite', 'approval', 'open']) });
 
@@ -65,16 +71,48 @@ export const adminRoutes = new Hono<AppEnv>()
   )
   .post('/invites', async (c) => {
     const input = await parseJson(c, createInviteSchema);
-    return c.json(
-      await c.var.services.admin.createInvite(principalOf(c), {
-        ...(input.email !== undefined && { email: input.email }),
-        ...(input.role && { role: input.role }),
-        ...(input.maxUses !== undefined && { maxUses: input.maxUses }),
-        ...(input.expiresInHours !== undefined && { expiresInHours: input.expiresInHours }),
-        ...(input.note !== undefined && { note: input.note }),
-      }),
-      201,
-    );
+    if (input.sendEmail && !input.email) {
+      return c.json(
+        { error: 'validation', message: 'email is required to send the invite by email' },
+        400,
+      );
+    }
+    const principal = principalOf(c);
+    const { admin, site, context } = c.var.services;
+    const created = await admin.createInvite(principal, {
+      ...(input.email !== undefined && { email: input.email }),
+      ...(input.role && { role: input.role }),
+      ...(input.maxUses !== undefined && { maxUses: input.maxUses }),
+      ...(input.expiresInHours !== undefined && { expiresInHours: input.expiresInHours }),
+      ...(input.note !== undefined && { note: input.note }),
+    });
+    if (!input.sendEmail || !created.invite.email) return c.json(created, 201);
+
+    const origin = new URL(c.env?.BETTER_AUTH_URL ?? c.req.url).origin;
+    const [siteInfo, inviter] = await Promise.all([
+      site.getSite(),
+      context.repo.getUser(principal.userId),
+    ]);
+    let emailDelivery: InviteEmailDelivery;
+    try {
+      await c.var.mailer.send({
+        to: created.invite.email,
+        ...inviteEmail({
+          siteName: siteInfo.name,
+          inviterName: inviter?.name ?? siteInfo.name,
+          url: new URL(created.path, origin).toString(),
+          origin,
+          role: created.invite.role,
+          expiresAt: created.invite.expiresAt,
+        }),
+      });
+      emailDelivery = c.var.mailer.delivers ? 'sent' : 'logged';
+    } catch (error) {
+      if (!(error instanceof EmailRateLimitError)) console.error('invite email failed', error);
+      emailDelivery = error instanceof EmailRateLimitError ? 'rate_limited' : 'failed';
+    }
+    // The invite exists either way: the link is still shown so it can be shared by hand.
+    return c.json({ ...created, emailDelivery }, 201);
   })
   .delete('/invites/:id', async (c) =>
     c.json(await c.var.services.admin.revokeInvite(principalOf(c), c.req.param('id'))),

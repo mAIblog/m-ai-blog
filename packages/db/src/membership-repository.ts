@@ -27,6 +27,7 @@ const userColumns = {
   role: users.role,
   status: users.status,
   inviteId: users.inviteId,
+  emailVerified: users.emailVerified,
   createdAt: users.createdAt,
 };
 

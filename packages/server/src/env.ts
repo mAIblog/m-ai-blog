@@ -23,6 +23,13 @@ export interface ServerEnv {
   ALLOW_INSECURE_LOCAL_BOOTSTRAP?: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
+  /** Cloudflare Email Sending (wrangler "send_email": [{ "name": "EMAIL" }]). */
+  EMAIL?: SendEmail;
+  /**
+   * Sender of transactional email, e.g. "mAIblog <noreply@maiblog.dev>" (the domain must be
+   * onboarded to Email Sending). Without it (or without EMAIL) emails are only logged.
+   */
+  MAIL_FROM?: string;
   /** 'immediate' also skips the delivery grace period after approval (local dev only). */
   PUBLISH_MODE?: string;
   /** Delivery / inbox queue of the ActivityPub plugin (Fedify). Optional: without it activities are sent inline. */

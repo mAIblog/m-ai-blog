@@ -8,6 +8,7 @@
     "./testing": "./src/testing.ts"
   },
   "dependencies": {
+    "@better-auth/passkey": "1.7.30",
     "@cloudflare/workers-oauth-provider": "1.4.2",
     "@m-ai-blog/core": "workspace:*",
     "@m-ai-blog/db": "workspace:*",

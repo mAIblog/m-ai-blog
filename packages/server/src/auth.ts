@@ -1,21 +1,126 @@
 import { betterAuth } from 'better-auth/minimal';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError } from 'better-auth/api';
+import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
+import { passkey } from '@better-auth/passkey';
+import {
+  changeEmailConfirmationEmail,
+  EmailRateLimitError,
+  resetPasswordEmail,
+  verifyEmailEmail,
+  type EmailContent,
+  type EmailPort,
+  type Services,
+} from '@m-ai-blog/core';
 import { createDb, schema } from '@m-ai-blog/db';
+import { mailerFor } from './email.ts';
 import type { ServerEnv } from './env.ts';
 import { readBootstrapToken, readInviteToken } from './registration.ts';
 import { buildServices } from './services.ts';
-import type { Services } from '@m-ai-blog/core';
 
-const buildAuth = (env: ServerEnv) => {
+const RESET_PASSWORD_TTL_SECONDS = 60 * 60;
+const VERIFY_EMAIL_TTL_SECONDS = 24 * 60 * 60;
+
+/** Auth endpoints where the user waits for an email and should hear that it was not sent. */
+const INTERACTIVE_EMAIL_PATHS = /\/(send-verification-email|change-email|verify-email)$/;
+
+export interface AuthDeps {
+  /** Drizzle database (defaults to env.DB through D1). Tests pass an in-memory SQLite. */
+  db?: Parameters<typeof drizzleAdapter>[0];
+  /** Defaults to buildServices(env). */
+  services?: () => Services;
+  /** Defaults to mailerFor(env). */
+  mailer?: EmailPort;
+}
+
+/** Origin and host of BETTER_AUTH_URL (the passkey relying party), localhost when unset. */
+export function authOrigin(env: Pick<ServerEnv, 'BETTER_AUTH_URL'>): {
+  origin: string;
+  host: string;
+} {
+  try {
+    const url = new URL(env.BETTER_AUTH_URL ?? 'http://localhost:3000');
+    return { origin: url.origin, host: url.hostname };
+  } catch {
+    return { origin: 'http://localhost:3000', host: 'localhost' };
+  }
+}
+
+const LAST_LOGIN_METHOD = new APIError('BAD_REQUEST', {
+  message: 'This is the last way to sign in to the account. Add another one first.',
+  code: 'LAST_LOGIN_METHOD',
+});
+
+/**
+ * Refuses to remove the last way to sign in: unlinking an account row (password / GitHub) or
+ * deleting a passkey must leave at least one of the two. Better Auth's own unlink check only
+ * counts account rows; this also covers passkeys.
+ */
+const lastLoginMethodGuard = createAuthMiddleware(async (ctx) => {
+  if (ctx.path !== '/unlink-account' && ctx.path !== '/passkey/delete-passkey') return;
+  const session = await getSessionFromCtx(ctx);
+  if (!session) return; // the endpoint itself answers 401
+  const userId = session.user.id;
+  const [accounts, passkeys] = await Promise.all([
+    ctx.context.internalAdapter.findAccounts(userId),
+    ctx.context.adapter.findMany<{ id: string }>({
+      model: 'passkey',
+      where: [{ field: 'userId', value: userId }],
+    }),
+  ]);
+  const body = (ctx.body ?? {}) as { accountId?: unknown; id?: unknown };
+  const removing =
+    ctx.path === '/unlink-account'
+      ? accounts.some((a) => a.id === body.accountId)
+      : passkeys.some((p) => p.id === body.id);
+  // Unknown ids fall through to the endpoint (not found / not yours).
+  if (removing && accounts.length + passkeys.length <= 1) throw LAST_LOGIN_METHOD;
+});
+
+export const createAuth = (env: ServerEnv, deps: AuthDeps = {}) => {
   const github =
     env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
       ? { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET }
       : undefined;
 
-  const db = createDb(env.DB);
+  const db = deps.db ?? createDb(env.DB);
   let services: Services | null = null;
-  const svc = (): Services => (services ??= buildServices(env));
+  const svc = (): Services => (services ??= deps.services?.() ?? buildServices(env));
+  const mailer = deps.mailer ?? mailerFor(env);
+  const { origin, host } = authOrigin(env);
+
+  /**
+   * Sends one auth email. Over the per-recipient rate limit, interactive endpoints answer 429;
+   * elsewhere (sign-up, password reset) the message is dropped so the response does not reveal
+   * whether the address has an account, and so a sign-up never fails after the user exists.
+   */
+  const deliver = async (to: string, content: EmailContent, request?: Request) => {
+    try {
+      await mailer.send({ to, ...content });
+    } catch (error) {
+      const interactive =
+        request !== undefined && INTERACTIVE_EMAIL_PATHS.test(new URL(request.url).pathname);
+      if (error instanceof EmailRateLimitError) {
+        if (interactive) {
+          throw new APIError('TOO_MANY_REQUESTS', {
+            message:
+              error.scope === 'minute'
+                ? 'An email was sent to this address less than a minute ago.'
+                : 'Too many emails were sent to this address today.',
+            code: 'EMAIL_RATE_LIMITED',
+          });
+        }
+        console.warn(`auth email to a rate-limited address dropped (${error.scope})`);
+        return;
+      }
+      console.error('auth email failed', error);
+      if (interactive) {
+        throw new APIError('INTERNAL_SERVER_ERROR', {
+          message: 'The email could not be sent.',
+          code: 'EMAIL_SEND_FAILED',
+        });
+      }
+    }
+  };
 
   return betterAuth({
     secret: env.BETTER_AUTH_SECRET,
@@ -28,10 +133,55 @@ const buildAuth = (env: ServerEnv) => {
         session: schema.sessions,
         account: schema.accounts,
         verification: schema.verifications,
+        passkey: schema.passkeys,
       },
     }),
-    emailAndPassword: { enabled: true },
+    emailAndPassword: {
+      enabled: true,
+      resetPasswordTokenExpiresIn: RESET_PASSWORD_TTL_SECONDS,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, url }, request) =>
+        deliver(
+          user.email,
+          resetPasswordEmail({
+            name: user.name,
+            url,
+            origin,
+            expiresInMinutes: RESET_PASSWORD_TTL_SECONDS / 60,
+          }),
+          request,
+        ),
+    },
+    // Verification is not required to sign in; unverified accounts cannot approve posts or
+    // issue invites while the instance sends email (ServiceConfig.requireVerifiedEmail).
+    emailVerification: {
+      sendOnSignUp: true,
+      autoSignInAfterVerification: true,
+      expiresIn: VERIFY_EMAIL_TTL_SECONDS,
+      sendVerificationEmail: async ({ user, url }, request) =>
+        deliver(user.email, verifyEmailEmail({ name: user.name, url, origin }), request),
+    },
     socialProviders: github ? { github } : {},
+    account: {
+      accountLinking: {
+        enabled: true,
+        // Never unlink the last account row (password or GitHub); see also lastLoginMethodGuard.
+        allowUnlinkingAll: false,
+        // Implicit linking on GitHub sign-in (same address) stays on Better Auth's defaults: it
+        // needs GitHub's verified email and a verified local address (requireLocalEmailVerified),
+        // and a GitHub identity already linked to another user is never moved.
+        // Linking from the account settings while signed in: the GitHub address may differ.
+        allowDifferentEmails: true,
+      },
+    },
+    hooks: { before: lastLoginMethodGuard },
+    plugins: [
+      passkey({
+        rpID: host,
+        rpName: 'mAIblog',
+        origin,
+      }),
+    ],
     databaseHooks: {
       user: {
         create: {
@@ -100,6 +250,17 @@ const buildAuth = (env: ServerEnv) => {
       },
     },
     user: {
+      changeEmail: {
+        enabled: true,
+        // A verified account confirms from the current address first; Better Auth then sends
+        // the verification to the new one (sendVerificationEmail).
+        sendChangeEmailConfirmation: async ({ user, newEmail, url }, request) =>
+          deliver(
+            user.email,
+            changeEmailConfirmationEmail({ name: user.name, newEmail, url, origin }),
+            request,
+          ),
+      },
       additionalFields: {
         role: { type: 'string', required: false, defaultValue: 'member', input: false },
         status: { type: 'string', required: false, defaultValue: 'active', input: false },
@@ -109,7 +270,7 @@ const buildAuth = (env: ServerEnv) => {
   });
 };
 
-export type Auth = ReturnType<typeof buildAuth>;
+export type Auth = ReturnType<typeof createAuth>;
 export type AuthSession = NonNullable<Awaited<ReturnType<Auth['api']['getSession']>>>;
 
 // env bindings are stable within an isolate, so reuse the instance per env object.
@@ -118,7 +279,7 @@ const cache = new WeakMap<object, Auth>();
 export const getAuth = (env: ServerEnv): Auth => {
   let auth = cache.get(env);
   if (!auth) {
-    auth = buildAuth(env);
+    auth = createAuth(env);
     cache.set(env, auth);
   }
   return auth;

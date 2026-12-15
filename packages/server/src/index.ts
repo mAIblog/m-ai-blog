@@ -6,7 +6,8 @@ export {
   type AppOptions,
   type ServerApp,
 } from './app.ts';
-export { getAuth, type Auth, type AuthSession } from './auth.ts';
+export { createAuth, getAuth, type Auth, type AuthDeps, type AuthSession } from './auth.ts';
+export { consoleEmail, emailDelivers, mailerFor, parseMailFrom } from './email.ts';
 export type { ServerEnv } from './env.ts';
 export { handleQueue } from './queue.ts';
 export { agentTools, buildMcpServer, UNTRUSTED_NOTICE } from './mcp/server.ts';

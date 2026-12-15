@@ -4,7 +4,11 @@ import { NotificationService } from '../notifications/notification-service.ts';
 import type { Principal } from '../principal.ts';
 import { audit } from '../services/audit.ts';
 import type { ServiceContext } from '../services/context.ts';
-import { requireInstanceAdmin, requireSessionPrincipal } from '../services/permissions.ts';
+import {
+  requireInstanceAdmin,
+  requireSessionPrincipal,
+  requireVerifiedEmail,
+} from '../services/permissions.ts';
 import { bootstrapTokenMatches, type BootstrapState } from './bootstrap-token.ts';
 import { hashInviteToken, isWellFormedInviteToken, newInviteToken } from './invite-token.ts';
 import { decideRegistration, type RegistrationDecision } from './registration-policy.ts';
@@ -394,6 +398,7 @@ export async function issueInstanceInvite(
   createdByUserId: Id,
   input: CreateInviteInput & { source: InviteSource },
 ): Promise<CreatedInvite> {
+  await requireVerifiedEmail(ctx, createdByUserId, 'issuing invites');
   const hours = input.expiresInHours ?? DEFAULT_INVITE_TTL_HOURS;
   if (!Number.isFinite(hours) || hours <= 0 || hours > MAX_INVITE_TTL_HOURS) {
     throw new DomainError('validation', `expiresInHours must be within 1..${MAX_INVITE_TTL_HOURS}`);

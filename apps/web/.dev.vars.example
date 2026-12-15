@@ -15,6 +15,10 @@ ALLOW_INSECURE_LOCAL_BOOTSTRAP=true
 # Development only: lets the ActivityPub plugin talk to localhost / private addresses over http
 # (two local instances, see docs/federation-dev.md). Never set this in production.
 # FEDERATION_ALLOW_PRIVATE_ADDRESS=true
-# Optional: enables GitHub login when both are set.
+# Emails (password reset, address verification, invites) are printed to this console locally.
+# Production sends them with Cloudflare Email Sending: the "send_email" binding EMAIL and the
+# MAIL_FROM var (e.g. "mAIblog <noreply@maiblog.dev>"); see README "本番デプロイ".
+# Optional: enables GitHub login when both are set
+# (callback URL: http://localhost:3000/api/auth/callback/github).
 # GITHUB_CLIENT_ID=
 # GITHUB_CLIENT_SECRET=

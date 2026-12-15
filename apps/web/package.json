@@ -11,6 +11,7 @@
     "cf-typegen": "wrangler types --include-runtime=false"
   },
   "dependencies": {
+    "@better-auth/passkey": "1.7.30",
     "@m-ai-blog/core": "workspace:*",
     "@m-ai-blog/markdown": "workspace:*",
     "@m-ai-blog/plugin-activitypub": "workspace:*",

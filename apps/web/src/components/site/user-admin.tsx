@@ -233,6 +233,17 @@ export function UserAdmin({ viewerId }: { viewerId: string }) {
   );
 }
 
+type InviteEmailDelivery = 'sent' | 'logged' | 'rate_limited' | 'failed';
+
+const EMAIL_DELIVERY_TEXT: Record<InviteEmailDelivery, string> = {
+  sent: '招待メールを送りました。',
+  logged:
+    'このインスタンスはメールを送らない設定のため、招待メールはサーバーのログに出力しました。下のリンクを直接渡してください。',
+  rate_limited:
+    'このアドレスには少し前にメールを送ったため、今回は送りませんでした。下のリンクを直接渡してください。',
+  failed: '招待メールを送れませんでした。下のリンクを直接渡してください。',
+};
+
 const fetchInvites = () => adminCall<{ invites: InviteJson[] }>('/api/admin/invites');
 
 function InvitePanel() {
@@ -273,18 +284,30 @@ function InvitePanel() {
     const uses = text('maxUses');
     setBusy(true);
     try {
-      const res = await adminCall<{ path: string }>('/api/admin/invites', {
-        method: 'POST',
-        body: JSON.stringify({
-          email: text('email') || null,
-          role: text('role') || 'member',
-          maxUses: uses === 'unlimited' ? null : Number(uses),
-          expiresInHours: Number(text('expiresInHours')),
-          note: text('note') || null,
-        }),
-      });
+      const sendEmail = form.get('sendEmail') === 'on' && Boolean(text('email'));
+      const res = await adminCall<{ path: string; emailDelivery?: InviteEmailDelivery }>(
+        '/api/admin/invites',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            email: text('email') || null,
+            role: text('role') || 'member',
+            maxUses: uses === 'unlimited' ? null : Number(uses),
+            expiresInHours: Number(text('expiresInHours')),
+            note: text('note') || null,
+            sendEmail,
+          }),
+        },
+      );
       setCreated(new URL(res.path, window.location.origin).toString());
-      setStatus(null);
+      setStatus(
+        res.emailDelivery
+          ? {
+              kind: res.emailDelivery === 'sent' || res.emailDelivery === 'logged' ? 'ok' : 'error',
+              text: EMAIL_DELIVERY_TEXT[res.emailDelivery],
+            }
+          : null,
+      );
       formElement.reset();
       await load();
     } catch (error) {
@@ -338,6 +361,15 @@ function InvitePanel() {
         <label>
           メモ (任意)
           <input name="note" maxLength={500} />
+        </label>
+        <label className="check">
+          <input type="checkbox" name="sendEmail" />
+          <span>
+            招待リンクをメールで送る{' '}
+            <span className="muted small">
+              (メールアドレスを指定したときだけ。メモは送りません)
+            </span>
+          </span>
         </label>
         <div className="actions">
           <button type="submit" className="button primary" disabled={busy}>

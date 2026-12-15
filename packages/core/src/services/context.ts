@@ -34,6 +34,11 @@ export interface ServiceConfig {
    * instance then stays closed until BOOTSTRAP_TOKEN is set.
    */
   requireBootstrapToken: boolean;
+  /**
+   * Approving posts and issuing instance invites need a verified email address. On when the
+   * instance can actually send email (otherwise nobody could ever verify).
+   */
+  requireVerifiedEmail: boolean;
 }
 
 export const defaultServiceConfig: ServiceConfig = {
@@ -45,6 +50,7 @@ export const defaultServiceConfig: ServiceConfig = {
   previewTtlSeconds: 24 * 60 * 60,
   bootstrapToken: null,
   requireBootstrapToken: false,
+  requireVerifiedEmail: false,
 };
 
 export interface ServiceContext {

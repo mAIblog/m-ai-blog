@@ -229,6 +229,18 @@ draft ──request_review──▶ awaiting_approval ──approve(rev)──�
 - B が A の API を呼ぶ先は、付与を出した Actor と同じオリジンの `/api/federated/posts/<id>` に限り、公開アドレスの https だけを許してリダイレクトには従わない (SSRF 対策)。
 - 付与の通知は `Offer{object: 付与の文書}`、取り消しは `Undo{Offer}`、Org からの返上は `Reject{Offer}`。権限の正本は常に A の `edit_grants`。
 
+## 7.4 認証 (2026-12-15 追加)
+
+- ログイン手段: メール + パスワード、GitHub (GITHUB_CLIENT_ID/SECRET があるときだけ)、パスキー (`@better-auth/passkey`、rpID は BETTER_AUTH_URL のホスト)。どのサインアップ経路も Better Auth の `databaseHooks.user.create.before` で登録方式・招待・BOOTSTRAP_TOKEN を通る。パスキーは既存アカウントへの追加だけで、パスキーによる新規登録はしない (`registration.requireSession` 既定のまま)。
+- メール: core の `EmailPort` (本番は Cloudflare Email Sending の `send_email` バインディング、ほかはコンソール出力)。同じ宛先に 1 分 1 通・1 日 10 通 (KV、宛先はハッシュで保存)。サインアップと再設定で上限に当たったときは黙って捨て (アカウントの有無を漏らさない・登録を失敗させない)、再送・メール変更では 429 を返す。
+- メールアドレスの確認は**ログインの必須条件にはしない**。理由: (1) GitHub / 招待リンク経由の利用者は既に到達性が担保されていることが多く、確認待ちで入口を止める利益が小さい、(2) メールを送らない構成 (ローカル・自前ホスト) でも動く必要がある、(3) 未確認アドレスで害が出るのは「他人に届く/他人を巻き込む」操作 (記事を外部へ公開・配信する承認、招待の発行) なので、そこだけを止めれば十分。よって `ServiceConfig.requireVerifiedEmail` (メール送信が設定済みのとき true) の間は、`PostService.approve` と `issueInstanceInvite` (管理者招待・Org からの未登録アドレス招待) が `forbidden / email_unverified` になる。
+- 二段階認証 (TOTP) は未実装。設計メモ:
+  - Better Auth 組み込みの `twoFactor` プラグイン (`better-auth/plugins/two-factor`) を使う。`users.two_factor_enabled` 列と `two_factors` テーブル (secret と backup codes を暗号化保存) のマイグレーションが要る。issuer は "mAIblog"。
+  - 対象はメール + パスワードのログインだけ。GitHub とパスキーは既に第二要素相当なので TOTP を求めない (プラグインの既定動作)。
+  - ログイン画面: `signIn.email` が `twoFactorRedirect` を返したら TOTP / バックアップコードの入力欄に切り替える。アカウント設定: パスワード再入力 → QR (otpauth URI) 表示 → コード確認で有効化、バックアップコードの再生成、無効化。
+  - 管理者には有効化を促すバナーを出す (強制はしない)。パスワード再設定メールでは 2FA を外さない (外すのは管理者のリセット操作として別途)。
+  - MCP / エージェントの OAuth 同意画面は Web セッション前提なので、2FA 済みセッションだけが同意できる形で自然に効く。
+
 ## 8. ロードマップ
 
 | Phase | 内容 |

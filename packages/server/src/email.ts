@@ -1,0 +1,82 @@
+import {
+  rateLimitedEmail,
+  systemClock,
+  type EmailPort,
+  type KeyValueStore,
+  type OutgoingEmail,
+} from '@m-ai-blog/core';
+import type { ServerEnv } from './env.ts';
+
+export interface MailAddress {
+  name: string;
+  email: string;
+}
+
+const ADDRESS = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+
+/** Parses MAIL_FROM: "Name <addr@domain>" or a bare address (named "mAIblog"). */
+export function parseMailFrom(value: string | undefined): MailAddress | null {
+  const raw = value?.trim();
+  if (!raw) return null;
+  const named = /^(.*?)\s*<([^<>]+)>$/.exec(raw);
+  const email = (named ? named[2] : raw)?.trim() ?? '';
+  if (!ADDRESS.test(email)) return null;
+  const name = named?.[1]?.trim().replace(/^"(.*)"$/, '$1') || 'mAIblog';
+  return { name, email };
+}
+
+/** Cloudflare Email Sending through the Workers binding (env.EMAIL.send with a message builder). */
+export function cloudflareEmail(binding: SendEmail, from: MailAddress): EmailPort {
+  return {
+    delivers: true,
+    async send(message: OutgoingEmail) {
+      await binding.send({
+        from,
+        to: message.to,
+        subject: message.subject,
+        text: message.text,
+        html: message.html,
+      });
+    },
+  };
+}
+
+/** Local development / no sender configured: prints the message (and its links) to the log. */
+export function consoleEmail(log: (line: string) => void = console.log): EmailPort {
+  return {
+    delivers: false,
+    async send(message: OutgoingEmail) {
+      log(
+        [
+          '──── mail (not sent: EMAIL / MAIL_FROM not configured) ────',
+          `To: ${message.to}`,
+          `Subject: ${message.subject}`,
+          '',
+          message.text,
+          '────────────────────────────────────────────────────────────',
+        ].join('\n'),
+      );
+    },
+  };
+}
+
+/** Whether this deployment really sends email (binding and a valid MAIL_FROM). */
+export const emailDelivers = (env: Pick<ServerEnv, 'EMAIL' | 'MAIL_FROM'>): boolean =>
+  Boolean(env.EMAIL && parseMailFrom(env.MAIL_FROM));
+
+const mailers = new WeakMap<object, EmailPort>();
+
+/**
+ * The instance mailer: Cloudflare Email Sending when configured, the console otherwise; rate
+ * limited per recipient (1 per minute, 10 per day) when KV is bound.
+ */
+export function mailerFor(env: ServerEnv): EmailPort {
+  let mailer = mailers.get(env);
+  if (!mailer) {
+    const from = parseMailFrom(env.MAIL_FROM);
+    const inner = env.EMAIL && from ? cloudflareEmail(env.EMAIL, from) : consoleEmail();
+    mailer = env.KV ? rateLimitedEmail(inner, env.KV as KeyValueStore, systemClock) : inner;
+    mailers.set(env, mailer);
+  }
+  return mailer;
+}

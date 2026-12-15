@@ -9,8 +9,14 @@ export async function adminCall<T>(input: string, init: RequestInit = {}): Promi
     const body = (await res.json().catch(() => null)) as {
       message?: string;
       error?: string;
+      details?: { reason?: unknown };
       issues?: { path: string; message: string }[];
     } | null;
+    if (body?.details?.reason === 'email_unverified') {
+      throw new Error(
+        'メールアドレスの確認が済んでいないため、この操作はできません。アカウント設定 (/account) から確認メールを送ってください。',
+      );
+    }
     const detail = body?.issues?.map((i) => `${i.path}: ${i.message}`).join(', ');
     throw new Error(
       [body?.message ?? body?.error ?? `HTTP ${res.status}`, detail].filter(Boolean).join(' — '),

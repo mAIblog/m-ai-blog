@@ -14,6 +14,8 @@ import type { getConfig as File_HandleIndex_getConfig } from './pages/@[handle]/
 // prettier-ignore
 import type { getConfig as File_HandleRemoteId_getConfig } from './pages/@[handle]/remote/[id]';
 // prettier-ignore
+import type { getConfig as File_Account_getConfig } from './pages/account';
+// prettier-ignore
 import type { getConfig as File_AdminPlugins_getConfig } from './pages/admin/plugins';
 // prettier-ignore
 import type { getConfig as File_AdminSite_getConfig } from './pages/admin/site';
@@ -42,6 +44,8 @@ import type { getConfig as File_DashboardPostsIdTranslations_getConfig } from '.
 // prettier-ignore
 import type { getConfig as File_DashboardRemoteGrantId_getConfig } from './pages/dashboard/remote/[grantId]';
 // prettier-ignore
+import type { getConfig as File_ForgotPassword_getConfig } from './pages/forgot-password';
+// prettier-ignore
 import type { getConfig as File_Index_getConfig } from './pages/index';
 // prettier-ignore
 import type { getConfig as File_Login_getConfig } from './pages/login';
@@ -49,6 +53,8 @@ import type { getConfig as File_Login_getConfig } from './pages/login';
 import type { getConfig as File_Me_getConfig } from './pages/me';
 // prettier-ignore
 import type { getConfig as File_PreviewToken_getConfig } from './pages/preview/[token]';
+// prettier-ignore
+import type { getConfig as File_ResetPassword_getConfig } from './pages/reset-password';
 // prettier-ignore
 import type { getConfig as File_Signup_getConfig } from './pages/signup';
 // prettier-ignore
@@ -63,6 +69,7 @@ type Page =
 | ({ path: '/@[handle]/[slug]/revisions' } & GetConfigResponse<typeof File_HandleSlugRevisions_getConfig>)
 | ({ path: '/@[handle]' } & GetConfigResponse<typeof File_HandleIndex_getConfig>)
 | ({ path: '/@[handle]/remote/[id]' } & GetConfigResponse<typeof File_HandleRemoteId_getConfig>)
+| ({ path: '/account' } & GetConfigResponse<typeof File_Account_getConfig>)
 | ({ path: '/admin/plugins' } & GetConfigResponse<typeof File_AdminPlugins_getConfig>)
 | ({ path: '/admin/site' } & GetConfigResponse<typeof File_AdminSite_getConfig>)
 | ({ path: '/admin/users' } & GetConfigResponse<typeof File_AdminUsers_getConfig>)
@@ -77,10 +84,12 @@ type Page =
 | ({ path: '/dashboard/posts/[id]/syndication' } & GetConfigResponse<typeof File_DashboardPostsIdSyndication_getConfig>)
 | ({ path: '/dashboard/posts/[id]/translations' } & GetConfigResponse<typeof File_DashboardPostsIdTranslations_getConfig>)
 | ({ path: '/dashboard/remote/[grantId]' } & GetConfigResponse<typeof File_DashboardRemoteGrantId_getConfig>)
+| ({ path: '/forgot-password' } & GetConfigResponse<typeof File_ForgotPassword_getConfig>)
 | ({ path: '/' } & GetConfigResponse<typeof File_Index_getConfig>)
 | ({ path: '/login' } & GetConfigResponse<typeof File_Login_getConfig>)
 | ({ path: '/me' } & GetConfigResponse<typeof File_Me_getConfig>)
 | ({ path: '/preview/[token]' } & GetConfigResponse<typeof File_PreviewToken_getConfig>)
+| ({ path: '/reset-password' } & GetConfigResponse<typeof File_ResetPassword_getConfig>)
 | ({ path: '/signup' } & GetConfigResponse<typeof File_Signup_getConfig>);
 
 // prettier-ignore

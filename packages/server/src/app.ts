@@ -1,6 +1,7 @@
-import type { Services } from '@m-ai-blog/core';
+import type { EmailPort, Services } from '@m-ai-blog/core';
 import { Hono } from 'hono';
 import { getAuth, isGithubEnabled } from './auth.ts';
+import { mailerFor } from './email.ts';
 import type { ServerEnv } from './env.ts';
 import { errorResponse } from './http.ts';
 import {
@@ -51,6 +52,8 @@ export interface AppOptions extends ServiceOptions {
   services?: (env: ServerEnv) => Services;
   /** Overrides how the acting principal is resolved (tests, future agent tokens). */
   resolvePrincipal?: PrincipalResolver;
+  /** Overrides the mailer (tests). */
+  mailer?: (env: ServerEnv) => EmailPort;
 }
 
 export const createApp = (options: AppOptions = {}) => {
@@ -69,12 +72,22 @@ export const createApp = (options: AppOptions = {}) => {
 
   app.on(['GET', 'POST'], '/api/auth/*', (c) => getAuth(c.env).handler(c.req.raw));
 
+  const mailer = (env: ServerEnv): EmailPort => (options.mailer ?? mailerFor)(env);
+
+  // What the login / sign-up screens offer. emailDelivery: whether emails really leave the
+  // instance (false: they are only logged, e.g. local development).
   app.get('/api/auth-config', (c) =>
-    c.json({ emailPassword: true, github: isGithubEnabled(c.env) }),
+    c.json({
+      emailPassword: true,
+      github: isGithubEnabled(c.env),
+      passkey: true,
+      emailDelivery: mailer(c.env).delivers,
+    }),
   );
 
   app.use('*', async (c, next) => {
     c.set('services', servicesFor(c.env));
+    c.set('mailer', mailer(c.env));
     await next();
   });
 

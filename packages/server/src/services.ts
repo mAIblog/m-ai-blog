@@ -15,6 +15,7 @@ import {
   type PluginRuntime,
 } from '@m-ai-blog/plugin-sdk';
 import { cloudflareJobQueue, r2BlobStore } from './adapters.ts';
+import { emailDelivers } from './email.ts';
 import type { ServerEnv } from './env.ts';
 import { createMarkdownRenderer } from './renderer.ts';
 
@@ -128,6 +129,7 @@ export function buildServices(env: ServerEnv, options: ServiceOptions = {}): Ser
       previewSecret: env.PREVIEW_SECRET ?? env.BETTER_AUTH_SECRET ?? null,
       bootstrapToken: env.BOOTSTRAP_TOKEN?.trim() || null,
       requireBootstrapToken: requiresBootstrapToken(env),
+      requireVerifiedEmail: emailDelivers(env),
       ...options.config,
     },
   });

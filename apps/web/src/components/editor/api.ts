@@ -53,5 +53,14 @@ export async function api<T>(
   return (await res.json()) as T;
 }
 
+export const EMAIL_UNVERIFIED_TEXT =
+  'メールアドレスの確認が済んでいないため、この操作はできません。アカウント設定 (/account) から確認メールを送ってください。';
+
 export const errorMessage = (error: unknown): string =>
-  isApiError(error) ? error.message : error instanceof Error ? error.message : String(error);
+  isApiError(error)
+    ? error.reason === 'email_unverified'
+      ? EMAIL_UNVERIFIED_TEXT
+      : error.message
+    : error instanceof Error
+      ? error.message
+      : String(error);

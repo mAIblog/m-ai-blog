@@ -21,6 +21,7 @@ import {
   loadBlog,
   requireBlogCapability,
   requireSessionPrincipal,
+  requireVerifiedEmail,
 } from './permissions.ts';
 
 /** Cloudflare Queues caps message delay at 12 hours; longer waits are re-enqueued. */
@@ -548,6 +549,7 @@ export class PostService {
     const { repo, clock } = this.#ctx;
     const { post, blog } = await this.#loadPost(postId);
     await requireBlogCapability(repo, blog, principal, 'approve');
+    await requireVerifiedEmail(this.#ctx, principal.userId, 'approving posts');
     if (post.status !== 'awaiting_approval') {
       throw new DomainError('invalid_state', `cannot approve from ${post.status}`);
     }

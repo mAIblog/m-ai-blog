@@ -69,7 +69,8 @@ cp apps/web/.dev.vars.example apps/web/.dev.vars   # BETTER_AUTH_SECRET を書�
 pnpm db:migrate:local                               # ローカル D1 にマイグレーションを適用
 ```
 
-GitHub ログインを使うときは `apps/web/.dev.vars` に `GITHUB_CLIENT_ID` と `GITHUB_CLIENT_SECRET` を設定します (両方あるときだけ有効)。
+GitHub ログインを使うときは `apps/web/.dev.vars` に `GITHUB_CLIENT_ID` と `GITHUB_CLIENT_SECRET` を設定します (両方あるときだけ有効。GitHub OAuth App の Authorization callback URL は `http://localhost:3000/api/auth/callback/github`)。
+ローカルではメール (パスワード再設定、メールアドレス確認、メール変更、招待) は送信されず、本文とリンクが `pnpm dev` / `wrangler dev` のコンソールに出力されます。パスキーはブラウザの都合で `http://localhost:3000` (BETTER_AUTH_URL と同じオリジン) で開いたときだけ登録・ログインできます。
 最初の管理者になるには、どの環境でも原則 `BOOTSTRAP_TOKEN` が必要です。ローカル開発では `.dev.vars` の `ALLOW_INSECURE_LOCAL_BOOTSTRAP=true` (`.dev.vars.example` に入っています) により、`BETTER_AUTH_URL` が localhost のときに限って最初にサインアップしたユーザーが管理者になります。このフラグは localhost 以外の URL では無視されます。
 
 ### コマンド
@@ -124,6 +125,8 @@ pnpm db:migrate:local   # wrangler d1 migrations apply DB --local
    - D1 / KV の ID をプレースホルダから実際の ID に置き換える。
    - `vars.BETTER_AUTH_URL` を公開 URL (例: `https://blog.example.com`) にする。Actor の URL、OAuth の issuer、MCP のリソース URL はここから決まるので、公開後は変えないでください。
    - 独自ドメインを使うなら `routes` を追加する。
+   - メール送信 (Cloudflare Email Sending) を使うなら、送信ドメインを Email Sending に登録し (`pnpm exec wrangler email sending enable <domain>`)、`"send_email": [{ "name": "EMAIL" }]` バインディングと `vars.MAIL_FROM` (例: `"mAIblog <noreply@maiblog.dev>"`。アドレスは登録済みドメインのもの) を追加する。公式インスタンスの `env.production` には両方入っています。どちらかが無いとメールは送られずログに出力されるだけで、パスワード再設定などがメールで届きません。
+   - パスキーの rpID は `BETTER_AUTH_URL` のホスト名になります。URL を変えると登録済みのパスキーは使えなくなります。
 
 3. シークレットを登録する:
 
@@ -134,6 +137,10 @@ pnpm db:migrate:local   # wrangler d1 migrations apply DB --local
    pnpm exec wrangler secret put GITHUB_CLIENT_ID       # 任意 (GitHub ログイン)
    pnpm exec wrangler secret put GITHUB_CLIENT_SECRET   # 任意
    ```
+
+   GitHub OAuth App の Authorization callback URL は `<公開 URL>/api/auth/callback/github` です。両方の secret があるときだけ、ログイン・登録画面に「GitHub でログイン」が出ます (`/api/auth-config` で判定)。GitHub 経由の登録にも、登録方式 (招待 / 承認 / 公開) と `BOOTSTRAP_TOKEN` の規則がメール登録と同じように効きます。
+
+   メールを送る設定 (`EMAIL` + `MAIL_FROM`) のインスタンスでは、メールアドレスを確認していないアカウントは記事の公開承認と招待の発行ができません (ログイン・執筆・レビュー依頼はできます)。登録時に確認メールが送られ、アカウント設定 (`/account`) から再送できます。同じ宛先へのメールは 1 分に 1 通、1 日 10 通までです (KV で数えます)。
 
    `FEDERATION_ALLOW_PRIVATE_ADDRESS` は開発専用です。本番では設定しないでください。
 

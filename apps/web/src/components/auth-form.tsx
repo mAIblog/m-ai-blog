@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { authClient } from '../lib/auth-client';
+import { authClient, authErrorText, fetchAuthConfig, type AuthConfig } from '../lib/auth-client';
 
 type Mode = 'login' | 'signup';
 
@@ -66,7 +66,7 @@ async function claimInvite(invite: InviteInfo | null): Promise<string | null> {
 export function AuthForm({ mode }: { mode: Mode }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [githubEnabled, setGithubEnabled] = useState(false);
+  const [config, setConfig] = useState<AuthConfig | null>(null);
   const [registrationMode, setRegistrationMode] = useState<string | null>(null);
   const [invite, setInvite] = useState<InviteInfo | null>(null);
   const [bootstrap, setBootstrap] = useState<BootstrapState | null>(null);
@@ -80,10 +80,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const { data: session } = authClient.useSession();
 
   useEffect(() => {
-    fetch('/api/auth-config')
-      .then((res) => res.json() as Promise<{ github: boolean }>)
-      .then((config) => setGithubEnabled(config.github))
-      .catch(() => setGithubEnabled(false));
+    fetchAuthConfig()
+      .then(setConfig)
+      .catch(() => setConfig(null));
     if (mode !== 'signup') return;
     fetch('/api/registration')
       .then((res) => res.json() as Promise<{ mode: string; bootstrap?: BootstrapState }>)
@@ -145,13 +144,18 @@ export function AuthForm({ mode }: { mode: Mode }) {
     }
     const result =
       mode === 'signup'
-        ? await authClient.signUp.email({ email, password, name: field('name') })
+        ? await authClient.signUp.email({
+            email,
+            password,
+            name: field('name'),
+            // Where the address-verification link lands.
+            callbackURL: '/account?verified=1',
+          })
         : await authClient.signIn.email({ email, password });
     setPending(false);
     if (result.error) {
       setError(
-        (result.error.code && SIGNUP_ERRORS[result.error.code]) ||
-          (result.error.message ?? '失敗しました'),
+        (result.error.code && SIGNUP_ERRORS[result.error.code]) || authErrorText(result.error),
       );
       return;
     }
@@ -233,8 +237,39 @@ export function AuthForm({ mode }: { mode: Mode }) {
         <button type="submit" disabled={pending}>
           {mode === 'signup' ? '登録する' : 'ログイン'}
         </button>
+        {mode === 'login' && (
+          <p className="small">
+            <a href="/forgot-password">パスワードを忘れた場合</a>
+          </p>
+        )}
+        {mode === 'signup' && (
+          <p className="muted small">
+            登録後、メールアドレスの確認メールを送ります。確認が済むまでも使えますが、記事の公開承認と招待の発行はできません。
+          </p>
+        )}
       </form>
-      {githubEnabled && (
+      {mode === 'login' && config?.passkey && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() =>
+            void (async () => {
+              setError(null);
+              const result = await authClient.signIn.passkey();
+              if (result?.error) {
+                setError(authErrorText(result.error, 'パスキーでログインできませんでした。'));
+                return;
+              }
+              window.location.href = safeNextPath(
+                new URLSearchParams(window.location.search).get('next'),
+              );
+            })()
+          }
+        >
+          パスキーでログイン
+        </button>
+      )}
+      {config?.github && (
         <button
           type="button"
           onClick={() =>
@@ -254,7 +289,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
             })()
           }
         >
-          GitHub で続ける
+          {mode === 'signup' ? 'GitHub で登録' : 'GitHub でログイン'}
         </button>
       )}
     </div>

@@ -31,4 +31,16 @@
   .error {
     color: #b04a4a;
   }
+
+  /* /account: password, GitHub and passkeys inside the ログイン方法 panel */
+  .login-method {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .login-method + .login-method {
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--mb-color-border);
+  }
 }

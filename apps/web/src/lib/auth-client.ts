@@ -1,3 +1,37 @@
+import { passkeyClient } from '@better-auth/passkey/client';
 import { createAuthClient } from 'better-auth/react';
 
-export const authClient = createAuthClient({ basePath: '/api/auth' });
+export const authClient = createAuthClient({ basePath: '/api/auth', plugins: [passkeyClient()] });
+
+/** GET /api/auth-config: which sign-in methods this instance offers. */
+export interface AuthConfig {
+  emailPassword: boolean;
+  github: boolean;
+  passkey: boolean;
+  /** Whether emails really leave the instance (false: they are only written to the log). */
+  emailDelivery: boolean;
+}
+
+export const fetchAuthConfig = (): Promise<AuthConfig> =>
+  fetch('/api/auth-config').then((res) => res.json() as Promise<AuthConfig>);
+
+/** Japanese text for Better Auth error codes shown on the auth screens. */
+export const AUTH_ERRORS: Record<string, string> = {
+  INVALID_EMAIL_OR_PASSWORD: 'メールアドレスかパスワードが違います。',
+  USER_ALREADY_EXISTS: 'このメールアドレスはすでに登録されています。',
+  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: 'このメールアドレスはすでに登録されています。',
+  INVALID_TOKEN: 'リンクが無効か、期限切れです。もう一度やり直してください。',
+  PASSWORD_TOO_SHORT: 'パスワードが短すぎます (8 文字以上)。',
+  EMAIL_RATE_LIMITED:
+    'このアドレスには少し前にメールを送りました。1 分ほど待ってからやり直してください。',
+  EMAIL_SEND_FAILED: 'メールを送れませんでした。しばらくしてからやり直してください。',
+  ACCOUNT_SUSPENDED: 'このアカウントは停止されています。',
+  FAILED_TO_UNLINK_LAST_ACCOUNT: '最後のログイン方法は外せません。',
+  LAST_LOGIN_METHOD: '最後のログイン方法は外せません。先に別の方法を追加してください。',
+  SOCIAL_ACCOUNT_ALREADY_LINKED: 'この GitHub アカウントは別のユーザーに連携されています。',
+};
+
+export const authErrorText = (
+  error: { code?: string | undefined; message?: string | undefined } | null | undefined,
+  fallback = '失敗しました',
+): string => (error?.code && AUTH_ERRORS[error.code]) || error?.message || fallback;

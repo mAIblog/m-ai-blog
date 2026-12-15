@@ -2,6 +2,7 @@ import type { Id, OrgRole } from '../domain.ts';
 import { DomainError, forbidden, notFound } from '../errors.ts';
 import type { Principal } from '../principal.ts';
 import type { BlogRecord, PostRecord, Repository } from '../repository.ts';
+import type { ServiceContext } from './context.ts';
 
 export type BlogCapability = 'read_drafts' | 'write' | 'approve' | 'manage';
 
@@ -90,6 +91,25 @@ export function requireSessionPrincipal(principal: Principal, action: string): v
   if (principal.via !== 'session') {
     throw new DomainError('forbidden', `${action} requires a web session`, {
       reason: 'session_required',
+    });
+  }
+}
+
+/**
+ * Actions that reach beyond the user's own drafts (approving a post for publication, inviting
+ * people) need a confirmed email address once the instance sends email (config
+ * requireVerifiedEmail). Signing in and writing do not.
+ */
+export async function requireVerifiedEmail(
+  ctx: Pick<ServiceContext, 'repo' | 'config'>,
+  userId: Id,
+  action: string,
+): Promise<void> {
+  if (!ctx.config.requireVerifiedEmail) return;
+  const user = await ctx.repo.getUserDetail(userId);
+  if (!user?.emailVerified) {
+    throw new DomainError('forbidden', `verify your email address before ${action}`, {
+      reason: 'email_unverified',
     });
   }
 }
