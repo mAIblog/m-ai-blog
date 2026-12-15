@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_a5c294f5-06e7-44f0-ad56-3bcb3b4d6778",
+  "agent_id": "ae8bbe3629d5e3a70",
+  "subagent_type": "general-purpose",
+  "task_description": "Fix quota bypass findings",
+  "token_usage": {
+    "input_tokens": 66,
+    "cache_creation_tokens": 149848,
+    "cache_read_tokens": 3815010,
+    "output_tokens": 44002,
+    "api_call_count": 124
+  },
+  "started_at": "2026-12-15T14:22:38.266455+09:00",
+  "completed_at": "2026-12-15T14:29:35.367189+09:00"
+}
