@@ -83,9 +83,9 @@ describe('email templates', () => {
     const url =
       'https://blog.maiblog.dev/api/auth/reset-password/tok?callbackURL=%2Freset-password';
     for (const content of [
-      resetPasswordEmail({ name: 'Ann', url, origin, expiresInMinutes: 60 }),
-      verifyEmailEmail({ name: 'Ann', url, origin }),
-      changeEmailConfirmationEmail({ name: 'Ann', newEmail: 'n@x.test', url, origin }),
+      resetPasswordEmail({ url, origin, expiresInMinutes: 60 }),
+      verifyEmailEmail({ url, origin }),
+      changeEmailConfirmationEmail({ newEmail: 'n@x.test', url, origin }),
       inviteEmail({
         siteName: 'mAIblog',
         inviterName: 'Root',
@@ -104,13 +104,25 @@ describe('email templates', () => {
   });
 
   it('escapes user-controlled text in HTML', () => {
-    const content = verifyEmailEmail({
-      name: '<script>alert(1)</script>',
+    const content = changeEmailConfirmationEmail({
+      newEmail: '<script>alert(1)</script>@x.test',
       url: 'https://x.test/?a=1&b="2"',
       origin,
     });
     expect(content.html).not.toContain('<script>');
     expect(content.html).toContain('&lt;script&gt;');
     expect(content.html).toContain('a=1&amp;b=&quot;2&quot;');
+  });
+
+  it('auth emails use a generic greeting, never the account name', () => {
+    const url = 'https://blog.maiblog.dev/x';
+    for (const content of [
+      resetPasswordEmail({ url, origin, expiresInMinutes: 60 }),
+      verifyEmailEmail({ url, origin }),
+      changeEmailConfirmationEmail({ newEmail: 'n@x.test', url, origin }),
+    ]) {
+      expect(content.text).toContain('mAIblog からのお知らせです。');
+      expect(content.text).not.toContain('さん');
+    }
   });
 });

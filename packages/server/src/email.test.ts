@@ -190,3 +190,78 @@ describe('verified email requirement (config.requireVerifiedEmail)', () => {
     await expect(h.services.admin.createInvite(root, {})).resolves.toBeTruthy();
   });
 });
+
+describe('verified email also gates agent and delegated publishing', () => {
+  const verify = (id: string) =>
+    h.database.sqlite.prepare('UPDATE users SET email_verified = 1 WHERE id = ?').run(id);
+  const refusal = (promise: Promise<unknown>) =>
+    expect(promise).rejects.toMatchObject({
+      code: 'forbidden',
+      details: { reason: 'email_unverified' },
+    });
+
+  it('agentPublish needs the authorizing user to be verified', async () => {
+    h = createHarness({ requireVerifiedEmail: true });
+    const alice = h.addUser('alice');
+    const { blog } = await h.services.blogs.createUserBlog(alice, {
+      handle: 'alice',
+      displayName: 'A',
+      title: 'A',
+    });
+    await h.services.agentPolicies.update(alice, blog.id, { autoPublishEnabled: true });
+    const agent = h.agent('alice', 'claude');
+    const { post, revision } = await h.services.posts.createDraft(agent, {
+      blogId: blog.id,
+      title: 'Post',
+      bodyMd: 'body\n',
+    });
+    await refusal(h.services.posts.agentPublish(agent, post.id, { revisionId: revision.id }));
+    verify('alice');
+    await expect(
+      h.services.posts.agentPublish(agent, post.id, { revisionId: revision.id }),
+    ).resolves.toBeTruthy();
+  });
+
+  it('publish grants need a verified grantor, at creation and when the delegate publishes', async () => {
+    h = createHarness({ requireVerifiedEmail: true });
+    const owner = h.addUser('owner');
+    const org = await h.services.blogs.createOrgBlog(owner, {
+      handle: 'team',
+      displayName: 'Team',
+      title: 'Team',
+    });
+    const draft = await h.services.posts.createDraft(owner, {
+      blogId: org.blog.id,
+      slug: 'hello',
+      title: 'Hello',
+      bodyMd: 'v1\n',
+    });
+    const grant = (operations: ('suggest' | 'edit' | 'publish')[]) =>
+      h.services.delegation.createGrant(owner, draft.post.id, {
+        granteeActorUri: 'https://b.example/users/org',
+        operations,
+        expiresAt: new Date(h.clock.now().getTime() + 86_400_000),
+      });
+    await refusal(grant(['edit', 'publish']));
+    // Grants without publish are fine.
+    await expect(grant(['suggest', 'edit'])).resolves.toBeTruthy();
+
+    verify('owner');
+    await grant(['publish']);
+    const verified = {
+      signerActorUri: 'https://b.example/users/bob',
+      orgActorUri: 'https://b.example/users/org',
+      signerIsMember: true,
+    };
+    const { delegate } = await h.services.delegation.authorize(verified, {
+      postId: draft.post.id,
+      action: 'publish',
+      ifMatch: draft.revision.id,
+    });
+    // The grantor's address stops being verified (e.g. after an email change).
+    h.database.sqlite.prepare('UPDATE users SET email_verified = 0').run();
+    await refusal(
+      h.services.posts.delegatedPublish(delegate, draft.post.id, { revisionId: draft.revision.id }),
+    );
+  });
+});

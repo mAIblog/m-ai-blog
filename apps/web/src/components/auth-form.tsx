@@ -223,7 +223,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         {mode === 'signup' && (
           <label>
             表示名
-            <input name="name" required autoComplete="nickname" />
+            <input name="name" required maxLength={50} autoComplete="nickname" />
           </label>
         )}
         <label>

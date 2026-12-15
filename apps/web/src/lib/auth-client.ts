@@ -29,6 +29,12 @@ export const AUTH_ERRORS: Record<string, string> = {
   FAILED_TO_UNLINK_LAST_ACCOUNT: '最後のログイン方法は外せません。',
   LAST_LOGIN_METHOD: '最後のログイン方法は外せません。先に別の方法を追加してください。',
   SOCIAL_ACCOUNT_ALREADY_LINKED: 'この GitHub アカウントは別のユーザーに連携されています。',
+  EMAIL_NOT_VERIFIED_FOR_LOGIN_METHOD:
+    'パスキーの登録と GitHub 連携は、メールアドレスを確認してからできます。',
+  DISPLAY_NAME_EMPTY: '表示名を入力してください。',
+  DISPLAY_NAME_TOO_LONG: '表示名は 50 文字以内にしてください。',
+  DISPLAY_NAME_LINE_BREAK: '表示名に改行は使えません。',
+  DISPLAY_NAME_URL: '表示名に URL やドメイン名は使えません。',
 };
 
 export const authErrorText = (

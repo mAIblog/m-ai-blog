@@ -11,10 +11,17 @@ import {
   type EmailPort,
   type Services,
 } from '@m-ai-blog/core';
-import { createDb, schema } from '@m-ai-blog/db';
+import { createDb, schema, type AnyDatabase } from '@m-ai-blog/db';
+import { and, eq, ne } from 'drizzle-orm';
 import { mailerFor } from './email.ts';
 import type { ServerEnv } from './env.ts';
-import { readBootstrapToken, readInviteToken } from './registration.ts';
+import {
+  displayNameProblem,
+  MAX_DISPLAY_NAME_LENGTH,
+  readBootstrapToken,
+  readInviteToken,
+  safeDisplayName,
+} from './registration.ts';
 import { buildServices } from './services.ts';
 
 const RESET_PASSWORD_TTL_SECONDS = 60 * 60;
@@ -55,7 +62,7 @@ const LAST_LOGIN_METHOD = new APIError('BAD_REQUEST', {
  * deleting a passkey must leave at least one of the two. Better Auth's own unlink check only
  * counts account rows; this also covers passkeys.
  */
-const lastLoginMethodGuard = createAuthMiddleware(async (ctx) => {
+const guardLastLoginMethod = async (ctx: AuthMiddlewareContext) => {
   if (ctx.path !== '/unlink-account' && ctx.path !== '/passkey/delete-passkey') return;
   const session = await getSessionFromCtx(ctx);
   if (!session) return; // the endpoint itself answers 401
@@ -74,7 +81,54 @@ const lastLoginMethodGuard = createAuthMiddleware(async (ctx) => {
       : passkeys.some((p) => p.id === body.id);
   // Unknown ids fall through to the endpoint (not found / not yours).
   if (removing && accounts.length + passkeys.length <= 1) throw LAST_LOGIN_METHOD;
+};
+
+/** Paths that attach a new way to sign in to the signed-in account. */
+const ATTACH_LOGIN_METHOD_PATHS = new Set([
+  '/passkey/generate-register-options',
+  '/passkey/verify-registration',
+  '/link-social',
+]);
+
+const EMAIL_NOT_VERIFIED = new APIError('FORBIDDEN', {
+  message: 'Verify your email address before adding a passkey or linking GitHub.',
+  code: 'EMAIL_NOT_VERIFIED_FOR_LOGIN_METHOD',
 });
+
+/**
+ * Account pre-hijacking: someone who signs up with another person's (unverified) address must
+ * not be able to plant a passkey or a GitHub link that survives once the real owner takes the
+ * account over by verifying or resetting the password. So, while the instance sends email,
+ * unverified accounts cannot add either (see also purgeUnverifiedAccess).
+ */
+const guardAttachLoginMethod = async (ctx: AuthMiddlewareContext) => {
+  if (!ATTACH_LOGIN_METHOD_PATHS.has(ctx.path)) return;
+  const session = await getSessionFromCtx(ctx);
+  if (session && !session.user.emailVerified) throw EMAIL_NOT_VERIFIED;
+};
+
+type AuthMiddlewareContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
+
+const DISPLAY_NAME_PATHS = new Set(['/sign-up/email', '/update-user']);
+
+/** Sign-up and profile updates: the display name ends up in pages and notifications. */
+const guardDisplayName = async (ctx: AuthMiddlewareContext) => {
+  if (!DISPLAY_NAME_PATHS.has(ctx.path)) return;
+  const name = (ctx.body as { name?: unknown } | undefined)?.name;
+  if (name === undefined && ctx.path === '/update-user') return;
+  const problem = displayNameProblem(name);
+  if (problem) {
+    throw new APIError('BAD_REQUEST', {
+      message:
+        problem === 'too_long'
+          ? `The display name must be at most ${MAX_DISPLAY_NAME_LENGTH} characters.`
+          : problem === 'empty'
+            ? 'The display name is required.'
+            : 'The display name cannot contain line breaks or links.',
+      code: `DISPLAY_NAME_${problem.toUpperCase()}`,
+    });
+  }
+};
 
 export const createAuth = (env: ServerEnv, deps: AuthDeps = {}) => {
   const github =
@@ -87,6 +141,23 @@ export const createAuth = (env: ServerEnv, deps: AuthDeps = {}) => {
   const svc = (): Services => (services ??= deps.services?.() ?? buildServices(env));
   const mailer = deps.mailer ?? mailerFor(env);
   const { origin, host } = authOrigin(env);
+  // Without email nobody can verify, so the verified-address requirements are off.
+  const requireVerified = mailer.delivers;
+
+  /**
+   * The real owner of an address just proved it (verified it, or reset the password through
+   * it) on an account that was not verified: whatever someone else may have attached before
+   * goes — passkeys, linked OAuth accounts and every session. The password stays (a reset
+   * replaces it; a verification keeps the owner's own sign-up password).
+   */
+  const purgeUnverifiedAccess = async (userId: string) => {
+    const sql = db as unknown as AnyDatabase;
+    await sql.delete(schema.passkeys).where(eq(schema.passkeys.userId, userId));
+    await sql
+      .delete(schema.accounts)
+      .where(and(eq(schema.accounts.userId, userId), ne(schema.accounts.providerId, 'credential')));
+    await sql.delete(schema.sessions).where(eq(schema.sessions.userId, userId));
+  };
 
   /**
    * Sends one auth email. Over the per-recipient rate limit, interactive endpoints answer 429;
@@ -140,11 +211,13 @@ export const createAuth = (env: ServerEnv, deps: AuthDeps = {}) => {
       enabled: true,
       resetPasswordTokenExpiresIn: RESET_PASSWORD_TTL_SECONDS,
       revokeSessionsOnPasswordReset: true,
+      onPasswordReset: async ({ user }) => {
+        if (!user.emailVerified) await purgeUnverifiedAccess(user.id);
+      },
       sendResetPassword: async ({ user, url }, request) =>
         deliver(
           user.email,
           resetPasswordEmail({
-            name: user.name,
             url,
             origin,
             expiresInMinutes: RESET_PASSWORD_TTL_SECONDS / 60,
@@ -155,11 +228,15 @@ export const createAuth = (env: ServerEnv, deps: AuthDeps = {}) => {
     // Verification is not required to sign in; unverified accounts cannot approve posts or
     // issue invites while the instance sends email (ServiceConfig.requireVerifiedEmail).
     emailVerification: {
+      // Only called for an account that was not verified yet (Better Auth skips verified ones).
+      beforeEmailVerification: async (user) => {
+        await purgeUnverifiedAccess(user.id);
+      },
       sendOnSignUp: true,
       autoSignInAfterVerification: true,
       expiresIn: VERIFY_EMAIL_TTL_SECONDS,
       sendVerificationEmail: async ({ user, url }, request) =>
-        deliver(user.email, verifyEmailEmail({ name: user.name, url, origin }), request),
+        deliver(user.email, verifyEmailEmail({ url, origin }), request),
     },
     socialProviders: github ? { github } : {},
     account: {
@@ -174,7 +251,13 @@ export const createAuth = (env: ServerEnv, deps: AuthDeps = {}) => {
         allowDifferentEmails: true,
       },
     },
-    hooks: { before: lastLoginMethodGuard },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        await guardDisplayName(ctx);
+        if (requireVerified) await guardAttachLoginMethod(ctx);
+        await guardLastLoginMethod(ctx);
+      }),
+    },
     plugins: [
       passkey({
         rpID: host,
@@ -213,6 +296,8 @@ export const createAuth = (env: ServerEnv, deps: AuthDeps = {}) => {
             return {
               data: {
                 ...user,
+                // Email sign-ups were checked by guardDisplayName; OAuth names are cleaned.
+                name: safeDisplayName(user.name),
                 role: decision.role,
                 status: decision.status,
                 inviteId: decision.inviteId ?? null,
@@ -255,11 +340,7 @@ export const createAuth = (env: ServerEnv, deps: AuthDeps = {}) => {
         // A verified account confirms from the current address first; Better Auth then sends
         // the verification to the new one (sendVerificationEmail).
         sendChangeEmailConfirmation: async ({ user, newEmail, url }, request) =>
-          deliver(
-            user.email,
-            changeEmailConfirmationEmail({ name: user.name, newEmail, url, origin }),
-            request,
-          ),
+          deliver(user.email, changeEmailConfirmationEmail({ newEmail, url, origin }), request),
       },
       additionalFields: {
         role: { type: 'string', required: false, defaultValue: 'member', input: false },

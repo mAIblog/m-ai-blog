@@ -269,13 +269,19 @@ function PasswordMethod({
   );
 }
 
+/** Why adding a passkey / linking GitHub waits for a verified address (account pre-hijacking). */
+const VERIFY_FIRST_NOTE =
+  'パスキーの登録と GitHub 連携は、メールアドレスを確認してからできます (他人がそのアドレスで先に登録していた場合に、ログイン手段を仕込まれないようにするためです)。';
+
 function GithubMethod({
   account,
   canRemove,
+  canAdd,
   reload,
 }: {
   account: LinkedAccount | undefined;
   canRemove: boolean;
+  canAdd: boolean;
   reload: () => Promise<void>;
 }) {
   // Client-only (mounted after the session loads). errorCallbackURL marks GitHub failures.
@@ -339,12 +345,13 @@ function GithubMethod({
             連携を解除
           </button>
         ) : (
-          <button type="button" className="button" onClick={() => void link()}>
+          <button type="button" className="button" disabled={!canAdd} onClick={() => void link()}>
             GitHub と連携
           </button>
         )}
       </div>
       {account && !canRemove && <p className="muted small">{LAST_METHOD_NOTE}</p>}
+      {!account && !canAdd && <p className="muted small">{VERIFY_FIRST_NOTE}</p>}
       <StatusLine status={status} />
     </div>
   );
@@ -353,10 +360,12 @@ function GithubMethod({
 function PasskeyMethod({
   passkeys,
   canRemove,
+  canAdd,
   reload,
 }: {
   passkeys: PasskeyRow[];
   canRemove: boolean;
+  canAdd: boolean;
   reload: () => Promise<void>;
 }) {
   const [status, setStatus] = useState<Status>(null);
@@ -428,11 +437,12 @@ function PasskeyMethod({
           <input name="name" maxLength={100} />
         </label>
         <div className="actions">
-          <button type="submit" className="button primary" disabled={busy || !supported}>
+          <button type="submit" className="button primary" disabled={busy || !supported || !canAdd}>
             パスキーを追加
           </button>
         </div>
         {!supported && <p className="muted small">このブラウザはパスキーに対応していません。</p>}
+        {supported && !canAdd && <p className="muted small">{VERIFY_FIRST_NOTE}</p>}
       </form>
       <StatusLine status={status} />
     </div>
@@ -446,12 +456,14 @@ function PasskeyMethod({
  */
 function LoginMethodsPanel({
   email,
+  verified,
   methods,
   githubEnabled,
   delivers,
   reload,
 }: {
   email: string;
+  verified: boolean;
   methods: LoginMethods;
   githubEnabled: boolean;
   delivers: boolean;
@@ -460,6 +472,8 @@ function LoginMethodsPanel({
   const { accounts, passkeys } = methods;
   const github = accounts.find((a) => a.providerId === 'github');
   const total = accounts.length + passkeys.length;
+  // The server enforces this too; without email delivery nobody could verify, so it is off.
+  const canAdd = verified || !delivers;
   return (
     <section className="admin-panel">
       <h2 className="admin-panel-title">ログイン方法</h2>
@@ -469,9 +483,14 @@ function LoginMethodsPanel({
         delivers={delivers}
       />
       {(githubEnabled || github) && (
-        <GithubMethod account={github} canRemove={accounts.length > 1} reload={reload} />
+        <GithubMethod
+          account={github}
+          canRemove={accounts.length > 1}
+          canAdd={canAdd}
+          reload={reload}
+        />
       )}
-      <PasskeyMethod passkeys={passkeys} canRemove={total > 1} reload={reload} />
+      <PasskeyMethod passkeys={passkeys} canRemove={total > 1} canAdd={canAdd} reload={reload} />
     </section>
   );
 }
@@ -525,6 +544,7 @@ export function AccountSettings() {
       {methods ? (
         <LoginMethodsPanel
           email={session.user.email}
+          verified={session.user.emailVerified}
           methods={methods}
           githubEnabled={config?.github ?? false}
           delivers={delivers}

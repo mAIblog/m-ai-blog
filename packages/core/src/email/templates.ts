@@ -70,11 +70,15 @@ const render = (layout: Layout): EmailContent => {
   return { subject, text, html };
 };
 
+// Auth emails do not quote the account's display name: whoever signs up chooses it, and it
+// would otherwise put attacker-written text into mail sent to someone else's address.
+const GREETING_JA = 'mAIblog からのお知らせです。';
+const GREETING_EN = 'This is a message from mAIblog.';
+
 const IGNORE_JA = '心当たりがない場合は、このメールを無視してください。';
 const IGNORE_EN = "If you didn't request this, you can ignore this email.";
 
 export function resetPasswordEmail(input: {
-  name: string;
   url: string;
   origin: string;
   expiresInMinutes: number;
@@ -82,7 +86,8 @@ export function resetPasswordEmail(input: {
   return render({
     subject: ['パスワードの再設定', 'Reset your password'],
     intro: [
-      `${input.name} さん`,
+      GREETING_JA,
+      GREETING_EN,
       `パスワードの再設定を受け付けました。${input.expiresInMinutes} 分以内に下のリンクから新しいパスワードを設定してください。`,
       `We received a request to reset your password. Use the link below within ${input.expiresInMinutes} minutes.`,
     ],
@@ -92,15 +97,12 @@ export function resetPasswordEmail(input: {
   });
 }
 
-export function verifyEmailEmail(input: {
-  name: string;
-  url: string;
-  origin: string;
-}): EmailContent {
+export function verifyEmailEmail(input: { url: string; origin: string }): EmailContent {
   return render({
     subject: ['メールアドレスの確認', 'Verify your email address'],
     intro: [
-      `${input.name} さん`,
+      GREETING_JA,
+      GREETING_EN,
       'このメールアドレスがあなたのものであることを確認するため、下のリンクを開いてください。確認が済むと、記事の公開承認や招待の発行ができるようになります。',
       'Please confirm this email address by opening the link below. Once verified, you can approve posts for publication and issue invitations.',
     ],
@@ -112,7 +114,6 @@ export function verifyEmailEmail(input: {
 
 /** Sent to the current address when the user asks to switch to `newEmail`. */
 export function changeEmailConfirmationEmail(input: {
-  name: string;
   newEmail: string;
   url: string;
   origin: string;
@@ -120,7 +121,8 @@ export function changeEmailConfirmationEmail(input: {
   return render({
     subject: ['メールアドレス変更の確認', 'Confirm your email change'],
     intro: [
-      `${input.name} さん`,
+      GREETING_JA,
+      GREETING_EN,
       `アカウントのメールアドレスを ${input.newEmail} に変更する申請を受け付けました。この変更を承認する場合は下のリンクを開いてください。続けて新しいアドレスに確認メールが届きます。`,
       `We received a request to change your account email to ${input.newEmail}. Open the link below to approve it; a confirmation will then be sent to the new address.`,
     ],

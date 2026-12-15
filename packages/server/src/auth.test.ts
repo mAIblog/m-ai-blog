@@ -324,6 +324,7 @@ describe('account linking and passkeys', () => {
 
   it('links a GitHub account (with another address) to a signed-in account and unlinks it', async () => {
     const jar = await signUpWithEmail();
+    h.database.sqlite.prepare('UPDATE users SET email_verified = 1').run();
     githubEmail = 'other-address@example.test';
     const location = await githubSignIn(jar, '/api/auth/link-social');
     expect(location).toBe('/dashboard');
@@ -356,6 +357,7 @@ describe('account linking and passkeys', () => {
 
   it('passkey registration options use BETTER_AUTH_URL as the relying party', async () => {
     const jar = await signUpWithEmail();
+    h.database.sqlite.prepare('UPDATE users SET email_verified = 1').run();
     const res = await call('/api/auth/passkey/generate-register-options', { jar });
     expect(res.status).toBe(200);
     const options = (await res.json()) as { rp: { id: string; name: string } };
@@ -384,6 +386,7 @@ describe('login methods', () => {
     expect(await githubSignIn(new Jar())).toBe('/dashboard');
     const owner = userRow(githubEmail);
     const jar = await signUpWithEmail('bob@example.test');
+    h.database.sqlite.prepare('UPDATE users SET email_verified = 1').run();
     const location = await githubSignIn(jar, '/api/auth/link-social');
     expect(location).toContain('account_already_linked_to_different_user');
     expect(githubAccounts()).toEqual([{ user_id: owner?.id }]);
@@ -475,5 +478,189 @@ describe('login methods', () => {
     expect(res.status).toBe(400);
     expect(((await res.json()) as { code?: string }).code).toBe('LAST_LOGIN_METHOD');
     expect(h.database.sqlite.prepare('SELECT count(*) AS n FROM passkeys').get()).toEqual({ n: 1 });
+  });
+});
+
+describe('account pre-hijacking', () => {
+  beforeEach(async () => {
+    setup();
+    await bootstrap();
+    await setMode('open');
+  });
+
+  const count = (sql: string, ...params: string[]) =>
+    (h.database.sqlite.prepare(sql).get(...params) as { n: number }).n;
+
+  it('an unverified account cannot add a passkey or link GitHub', async () => {
+    const jar = await signUpWithEmail();
+    const options = await call('/api/auth/passkey/generate-register-options', { jar });
+    expect(options.status).toBe(403);
+    expect(((await options.json()) as { code?: string }).code).toBe(
+      'EMAIL_NOT_VERIFIED_FOR_LOGIN_METHOD',
+    );
+    const verify = await call('/api/auth/passkey/verify-registration', {
+      body: { response: {} },
+      jar,
+    });
+    expect(verify.status).toBe(403);
+    const link = await call('/api/auth/link-social', {
+      body: { provider: 'github', callbackURL: '/account' },
+      jar,
+    });
+    expect(link.status).toBe(403);
+  });
+
+  it('is allowed when the instance does not send email (nobody could verify)', async () => {
+    setup({}, { mailer: { delivers: false, send: async () => undefined } });
+    await bootstrap();
+    await setMode('open');
+    const jar = await signUpWithEmail();
+    expect((await call('/api/auth/passkey/generate-register-options', { jar })).status).toBe(200);
+  });
+
+  /** A squatter's unverified account with a passkey, a GitHub link and a session. */
+  async function squat() {
+    const squatter = await signUpWithEmail('victim@example.test', 'squatter-pass-1');
+    const id = userRow('victim@example.test')?.id ?? '';
+    h.database.sqlite
+      .prepare(
+        `INSERT INTO passkeys (id, name, public_key, user_id, credential_id, counter, device_type, backed_up)
+         VALUES ('pk-squat', 'k', 'pk', ?, 'cred-squat', 0, 'singleDevice', 0)`,
+      )
+      .run(id);
+    h.database.sqlite
+      .prepare(
+        "INSERT INTO accounts (id, account_id, provider_id, user_id) VALUES ('acc-squat', '999', 'github', ?)",
+      )
+      .run(id);
+    expect(count('SELECT count(*) AS n FROM sessions WHERE user_id = ?', id)).toBe(1);
+    return { squatter, id };
+  }
+
+  const expectPurged = (id: string) => {
+    expect(count('SELECT count(*) AS n FROM passkeys WHERE user_id = ?', id)).toBe(0);
+    expect(
+      count(
+        "SELECT count(*) AS n FROM accounts WHERE user_id = ? AND provider_id <> 'credential'",
+        id,
+      ),
+    ).toBe(0);
+  };
+
+  it('verifying the address removes passkeys, OAuth links and old sessions', async () => {
+    const { squatter, id } = await squat();
+    const link = /https?:\/\/\S+verify-email\?token=\S+/.exec(mailer.sent.at(-1)?.text ?? '')?.[0];
+    expect(link).toBeTruthy();
+    const url = new URL(link as string);
+    await call(url.pathname + url.search); // the real owner, from their mailbox
+    expectPurged(id);
+    expect(userRow('victim@example.test')?.email_verified).toBe(1);
+    // The squatter's session is gone.
+    const session = await call('/api/auth/get-session', { jar: squatter });
+    expect(await session.json()).toBeNull();
+  });
+
+  it('a password reset of an unverified account does the same', async () => {
+    const { squatter, id } = await squat();
+    mailer.sent.length = 0;
+    await call('/api/auth/request-password-reset', {
+      body: { email: 'victim@example.test', redirectTo: '/reset-password' },
+    });
+    const link = /https?:\/\/\S+\/reset-password\/\S+/.exec(mailer.sent[0]?.text ?? '')?.[0];
+    const landing = await call(new URL(link as string).pathname + new URL(link as string).search);
+    const token = new URL(landing.headers.get('location') ?? '', ORIGIN).searchParams.get('token');
+    const reset = await call('/api/auth/reset-password', {
+      body: { token, newPassword: 'owner-pass-2' },
+    });
+    expect(reset.status).toBe(200);
+    expectPurged(id);
+    expect(await (await call('/api/auth/get-session', { jar: squatter })).json()).toBeNull();
+    expect(
+      (
+        await call('/api/auth/sign-in/email', {
+          body: { email: 'victim@example.test', password: 'squatter-pass-1' },
+        })
+      ).status,
+    ).toBe(401);
+  });
+
+  it('a verified account keeps its passkeys and links on a password reset', async () => {
+    await signUpWithEmail();
+    const id = userRow('ann@example.test')?.id ?? '';
+    h.database.sqlite.prepare('UPDATE users SET email_verified = 1').run();
+    h.database.sqlite
+      .prepare(
+        `INSERT INTO passkeys (id, name, public_key, user_id, credential_id, counter, device_type, backed_up)
+         VALUES ('pk-own', 'k', 'pk', ?, 'cred-own', 0, 'singleDevice', 0)`,
+      )
+      .run(id);
+    mailer.sent.length = 0;
+    await call('/api/auth/request-password-reset', {
+      body: { email: 'ann@example.test', redirectTo: '/reset-password' },
+    });
+    const link = /https?:\/\/\S+\/reset-password\/\S+/.exec(mailer.sent[0]?.text ?? '')?.[0];
+    const landing = await call(new URL(link as string).pathname + new URL(link as string).search);
+    const token = new URL(landing.headers.get('location') ?? '', ORIGIN).searchParams.get('token');
+    await call('/api/auth/reset-password', { body: { token, newPassword: 'ann-pass-2' } });
+    expect(count('SELECT count(*) AS n FROM passkeys WHERE user_id = ?', id)).toBe(1);
+  });
+});
+
+describe('display names', () => {
+  beforeEach(async () => {
+    setup();
+    await bootstrap();
+    await setMode('open');
+  });
+
+  const signUp = (name: string) =>
+    call('/api/auth/sign-up/email', {
+      body: { email: 'n@example.test', password: 'name-test-pass', name },
+    });
+
+  it('refuses long names, line breaks and links at sign-up', async () => {
+    for (const [name, code] of [
+      ['x'.repeat(51), 'DISPLAY_NAME_TOO_LONG'],
+      ['Ann\nClick here', 'DISPLAY_NAME_LINE_BREAK'],
+      ['Visit https://evil.example', 'DISPLAY_NAME_URL'],
+      ['evil.com support', 'DISPLAY_NAME_URL'],
+      ['   ', 'DISPLAY_NAME_EMPTY'],
+    ] as const) {
+      const res = await signUp(name);
+      expect(res.status, name).toBe(400);
+      expect(((await res.json()) as { code?: string }).code).toBe(code);
+    }
+    expect(userRow('n@example.test')).toBeUndefined();
+    expect((await signUp('Mr.Smith 山田 太郎')).status).toBe(200);
+  });
+
+  it('also on profile updates', async () => {
+    const jar = await signUpWithEmail();
+    const res = await call('/api/auth/update-user', { body: { name: 'see www.evil.test' }, jar });
+    expect(res.status).toBe(400);
+  });
+
+  it('cleans names that come from GitHub instead of refusing the sign-up', async () => {
+    githubEmail = 'gh-name@example.test';
+    const realFetch2 = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.host === 'api.github.com' && url.pathname === '/user') {
+        return Response.json({
+          id: 777,
+          login: 'gh',
+          name: `Octo\nhttps://evil.example ${'y'.repeat(80)}`,
+          email: githubEmail,
+        });
+      }
+      return realFetch2(input, init);
+    }) as typeof fetch;
+    expect(await githubSignIn(new Jar())).toBe('/dashboard');
+    const row = h.database.sqlite
+      .prepare('SELECT name FROM users WHERE email = ?')
+      .get('gh-name@example.test') as { name: string };
+    expect(row.name).not.toMatch(/https|\n/);
+    expect(Array.from(row.name).length).toBeLessThanOrEqual(50);
+    expect(row.name.startsWith('Octo')).toBe(true);
   });
 });

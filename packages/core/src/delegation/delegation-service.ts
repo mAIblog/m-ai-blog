@@ -9,6 +9,7 @@ import {
   loadBlog,
   requireBlogCapability,
   requireSessionPrincipal,
+  requireVerifiedEmail,
 } from '../services/permissions.ts';
 import type {
   ApproveResult,
@@ -100,6 +101,10 @@ export class DelegationService {
       throw new DomainError('validation', 'operations must be suggest, edit and / or publish', {
         field: 'operations',
       });
+    }
+    // A publish grant is an approval given in advance.
+    if (operations.includes('publish')) {
+      await requireVerifiedEmail(this.#ctx, principal.userId, 'granting publish access');
     }
     if (!isHttpUrl(input.granteeActorUri)) {
       throw new DomainError('validation', 'grantee must be an actor URL', { field: 'grantee' });
