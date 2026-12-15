@@ -50,7 +50,7 @@ function PostRow({
             : ''}
         </span>
       </div>
-      <div className="dash-row">
+      <div className="dash-row dash-actions">
         <StatusBadge status={post.status} />
         {post.publishedRevisionId && post.status !== 'published' && (
           <span className="dash-badge" data-status="published">
