@@ -123,8 +123,8 @@ export const accountRoutes = new Hono<AppEnv>()
       { confirmation: input.confirmation },
       {
         // Checked only after the plan and the confirmation passed, so a typo in the handle
-        // does not use up the emailed token.
-        beforeDelete: async () => {
+        // does not use up the emailed token, and before anything changes.
+        authorize: async () => {
           const checksSecret = input.password !== undefined || input.token !== undefined;
           if (checksSecret) {
             // Counted before the check and judged on the counter's own answer: one atomic
@@ -159,8 +159,8 @@ export const accountRoutes = new Hono<AppEnv>()
           }
           if (reason) throw new DomainError('forbidden', 'confirm it is you first', { reason });
           if (checksSecret) await repo.clearReauthAttempts(principal.userId);
-          await revokeAgentConnections(c, principal.userId);
         },
+        afterDelete: () => revokeAgentConnections(c, principal.userId),
       },
     );
     for (const cookie of await auth.expiredSessionCookies()) {

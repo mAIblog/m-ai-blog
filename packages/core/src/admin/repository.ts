@@ -86,6 +86,14 @@ export interface MembershipRepository {
     id: Id,
     patch: Partial<Pick<UserDetail, 'role' | 'status'>>,
   ): Promise<UserDetail | null>;
+  /**
+   * updateUser that refuses (null) when the change would leave no active admin: the other active
+   * admins are recounted inside the one conditional UPDATE. Use it for demotion and suspension.
+   */
+  updateUserKeepingAdmin(
+    id: Id,
+    patch: Partial<Pick<UserDetail, 'role' | 'status'>>,
+  ): Promise<UserDetail | null>;
   deleteUser(id: Id): Promise<void>;
   deleteSessionsOfUser(id: Id): Promise<void>;
   countActiveAdmins(): Promise<number>;
@@ -117,7 +125,14 @@ export interface MembershipRepository {
     },
   ): Promise<void>;
   updateOrgMemberRole(orgActorId: Id, userId: Id, role: OrgRole): Promise<void>;
+  /**
+   * Changes the role unless that takes away the org's last owner: the other owners are recounted
+   * inside the one conditional UPDATE. False when refused or when the member is gone.
+   */
+  updateOrgMemberRoleKeepingOwner(orgActorId: Id, userId: Id, role: OrgRole): Promise<boolean>;
   removeOrgMember(orgActorId: Id, userId: Id): Promise<void>;
+  /** Removes the member unless they are the org's last owner (one conditional DELETE). */
+  removeOrgMemberKeepingOwner(orgActorId: Id, userId: Id): Promise<boolean>;
   countOrgOwners(orgActorId: Id): Promise<number>;
 
   insertOrgInvitation(input: NewOrgInvitation): Promise<OrgInvitationRecord>;

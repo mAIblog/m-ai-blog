@@ -138,6 +138,22 @@ describe('org membership', () => {
     expect((await h.services.orgs.get(as('admin'), blogId)).myRole).toBe('owner');
   });
 
+  it('keeps an owner when two owners step down or leave at once', async () => {
+    await h.services.orgs.changeRole(owner, blogId, 'admin', 'owner');
+    const results = await Promise.allSettled([
+      h.services.orgs.changeRole(owner, blogId, 'owner', 'editor'),
+      h.services.orgs.leave(as('admin'), blogId),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const refused = results.find((r) => r.status === 'rejected');
+    expect(refused?.reason).toMatchObject({
+      code: 'invalid_state',
+      details: { reason: 'last_owner' },
+    });
+    const { actorId } = (await h.services.context.repo.getBlog(blogId))!;
+    expect(await h.services.context.repo.countOrgOwners(actorId)).toBe(1);
+  });
+
   it('lets members step down and leave, not promote themselves', async () => {
     expect(await outcome(h.services.orgs.changeRole(as('editor'), blogId, 'editor', 'admin'))).toBe(
       'forbidden',

@@ -301,6 +301,30 @@ describe('reports', () => {
     expect(reports.map((r) => r.postState)).toEqual(['unpublished', 'unpublished']);
   });
 
+  it('keeps an active admin when a suspension from a report races another suspension', async () => {
+    const second = h.addUser('second', 'admin');
+    const { blog } = await blogOf(second, 'second');
+    const post = await publishPost(second, blog.id, 'hello');
+    const report = await h.services.moderation.report(bob, {
+      target: { type: 'post', postId: post.id },
+      reason: 'abuse',
+    });
+    const results = await Promise.allSettled([
+      h.services.moderation.resolveReport(root, report.id, { action: 'suspend_user' }),
+      h.services.admin.updateUser(second, 'root', { status: 'suspended' }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const refused = results.find((r) => r.status === 'rejected');
+    expect(refused?.reason).toMatchObject({
+      code: 'invalid_state',
+      details: { reason: 'last_admin' },
+    });
+    const admins = h.database.sqlite
+      .prepare("SELECT count(*) AS n FROM users WHERE role = 'admin' AND status = 'active'")
+      .get() as { n: number };
+    expect(admins.n).toBe(1);
+  });
+
   it('suspends the reported user and blocks a reported server', async () => {
     const { blog } = await blogOf(alice, 'alice');
     const post = await publishPost(alice, blog.id, 'hello');

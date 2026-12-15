@@ -41,6 +41,18 @@ const isUniqueViolation = (error: unknown): boolean => {
   return false;
 };
 
+/**
+ * True for a row that is not an active admin, or when another active admin remains. Evaluated
+ * inside the UPDATE or DELETE that changes the row, so two requests cannot both take away "the
+ * other" admin: SQLite (D1) runs one statement at a time.
+ */
+const keepsAnAdmin = (id: string): SQL =>
+  sql`(${users.role} <> 'admin' OR ${users.status} <> 'active' OR (SELECT count(*) FROM ${users} AS other WHERE other.role = 'admin' AND other.status = 'active' AND other.id <> ${id}) >= 1)`;
+
+/** The same for org owners: the member is not an owner, or another owner remains. */
+const keepsAnOwner = (orgActorId: string, userId: string): SQL =>
+  sql`(${orgMembers.role} <> 'owner' OR (SELECT count(*) FROM ${orgMembers} AS other WHERE other.org_actor_id = ${orgActorId} AND other.role = 'owner' AND other.user_id <> ${userId}) >= 1)`;
+
 export function createMembershipRepository(db: AnyDatabase): MembershipRepository {
   return {
     async claimBootstrap() {
@@ -102,10 +114,22 @@ export function createMembershipRepository(db: AnyDatabase): MembershipRepositor
       return first(rows);
     },
 
+    async updateUserKeepingAdmin(id, patch) {
+      if (Object.keys(patch).length === 0) return this.getUserDetail(id);
+      const takesAdminAway =
+        (patch.role !== undefined && patch.role !== 'admin') ||
+        (patch.status !== undefined && patch.status !== 'active');
+      const rows: UserDetail[] = await db
+        .update(users)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(and(eq(users.id, id), takesAdminAway ? keepsAnAdmin(id) : undefined))
+        .returning(userColumns);
+      return first(rows);
+    },
+
     async deleteUser(id) {
       await db.delete(users).where(eq(users.id, id));
     },
-
     async deleteSessionsOfUser(id) {
       await db.delete(sessions).where(eq(sessions.userId, id));
     },
@@ -223,10 +247,39 @@ export function createMembershipRepository(db: AnyDatabase): MembershipRepositor
         .where(and(eq(orgMembers.orgActorId, orgActorId), eq(orgMembers.userId, userId)));
     },
 
+    async updateOrgMemberRoleKeepingOwner(orgActorId, userId, role) {
+      const rows = await db
+        .update(orgMembers)
+        .set({ role })
+        .where(
+          and(
+            eq(orgMembers.orgActorId, orgActorId),
+            eq(orgMembers.userId, userId),
+            role === 'owner' ? undefined : keepsAnOwner(orgActorId, userId),
+          ),
+        )
+        .returning({ userId: orgMembers.userId });
+      return rows.length === 1;
+    },
+
     async removeOrgMember(orgActorId, userId) {
       await db
         .delete(orgMembers)
         .where(and(eq(orgMembers.orgActorId, orgActorId), eq(orgMembers.userId, userId)));
+    },
+
+    async removeOrgMemberKeepingOwner(orgActorId, userId) {
+      const rows = await db
+        .delete(orgMembers)
+        .where(
+          and(
+            eq(orgMembers.orgActorId, orgActorId),
+            eq(orgMembers.userId, userId),
+            keepsAnOwner(orgActorId, userId),
+          ),
+        )
+        .returning({ userId: orgMembers.userId });
+      return rows.length === 1;
     },
 
     async countOrgOwners(orgActorId) {
