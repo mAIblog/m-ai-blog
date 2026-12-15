@@ -1,5 +1,9 @@
 # Copy to .dev.vars for local development.
 BETTER_AUTH_SECRET=change-me-to-a-random-32-char-string
+# Local development only: publish right after a human approval instead of scheduling it on the
+# queue after the grace period (agent publishes always keep the grace period). Production leaves
+# this unset.
+PUBLISH_MODE=immediate
 # Optional: HMAC key for signed preview URLs (/preview/:token). Defaults to BETTER_AUTH_SECRET.
 # PREVIEW_SECRET=
 # Development only: lets the ActivityPub plugin talk to localhost / private addresses over http

@@ -83,7 +83,11 @@ describe('agent publish policy', () => {
       'forbidden',
       'agent_policy',
     );
-    h.clock.advanceMinutes(24 * 60 + 1);
+    // audit_log.created_at is wall-clock time (the fake clock only drives the service), so the
+    // 24h window has to start after the real time of the quota rows written above.
+    h.clock.current = new Date(
+      Math.max(h.clock.now().getTime(), Date.now()) + (24 * 60 + 1) * 60_000,
+    );
     const later = await h.services.posts.agentPublish(agent(), second.post.id, {
       revisionId: second.revision.id,
     });
@@ -98,6 +102,35 @@ describe('agent publish policy', () => {
       .prepare("SELECT agent_client_id FROM audit_log WHERE action = 'post.publish'")
       .all();
     expect(audit).toEqual([{ agent_client_id: 'claude' }]);
+  });
+
+  it('lets a human publish an agent-scheduled post now, but never the agent', async () => {
+    await h.services.agentPolicies.update(alice, blogId, {
+      autoPublishEnabled: true,
+      graceMinutes: 60,
+    });
+    const { post, revision } = await draft(agent());
+    await h.services.posts.agentPublish(agent(), post.id, { revisionId: revision.id });
+    await expectDomainError(
+      h.services.posts.publishNow(agent(), post.id),
+      'forbidden',
+      'session_required',
+    );
+    const result = await h.services.posts.publishNow(alice, post.id);
+    expect(result.post).toMatchObject({ status: 'published', publishedRevisionId: revision.id });
+    h.clock.advanceMinutes(60);
+    expect(
+      await h.services.posts.executePublish({ postId: post.id, revisionId: revision.id }),
+    ).toEqual({ status: 'skipped', reason: 'not_scheduled' });
+    const audit = h.database.sqlite
+      .prepare(
+        "SELECT action, actor_user_id, agent_client_id FROM audit_log WHERE action LIKE 'post.publish%' ORDER BY created_at, rowid",
+      )
+      .all();
+    expect(audit).toEqual([
+      { action: 'post.publish', actor_user_id: 'alice', agent_client_id: 'claude' },
+      { action: 'post.publish_now', actor_user_id: 'alice', agent_client_id: null },
+    ]);
   });
 
   it('restricts topics and needs an approver behind the token', async () => {

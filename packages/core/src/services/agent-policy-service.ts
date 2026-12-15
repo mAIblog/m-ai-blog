@@ -1,4 +1,4 @@
-import { DEFAULT_AGENT_POLICY } from '../agent/policy.ts';
+import { DEFAULT_AGENT_POLICY, MAX_GRACE_MINUTES } from '../agent/policy.ts';
 import type { AgentScope } from '../agent/scopes.ts';
 import type { Id } from '../domain.ts';
 import { DomainError, notFound } from '../errors.ts';
@@ -69,7 +69,7 @@ export class AgentPolicyService {
     }
     if (
       patch.graceMinutes !== undefined &&
-      (patch.graceMinutes < 0 || patch.graceMinutes > 7 * 24 * 60)
+      (patch.graceMinutes < 0 || patch.graceMinutes > MAX_GRACE_MINUTES)
     ) {
       throw new DomainError('validation', 'graceMinutes is out of range', {
         field: 'graceMinutes',

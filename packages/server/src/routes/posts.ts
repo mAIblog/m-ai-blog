@@ -98,6 +98,10 @@ export const postRoutes = new Hono<AppEnv>()
     });
     return c.json(result);
   })
+  // Skips the rest of the grace period; human-only like approve (never an agent token / MCP).
+  .post('/:id/publish-now', requireWebSession(), async (c) =>
+    c.json(await c.var.services.posts.publishNow(principalOf(c), c.req.param('id'))),
+  )
   .get('/:id/publish-schedule', async (c) => {
     const { post } = await c.var.services.posts.getPost(principalOf(c), c.req.param('id'), 'head');
     return c.json({

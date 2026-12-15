@@ -77,6 +77,9 @@ draft ──request_review──▶ awaiting_approval ──approve(rev)──�
 - **人間の Approve は Web セッション(Passkey)でのみ受け付ける。MCP のトークンでは呼べない。**
 - `approve` は特定の `revision_id` を承認する。承認後に head が変われば承認は無効になる(承認した内容と公開される内容のずれを防ぐ)。
 - `scheduled` に取り消し猶予を設ける。ActivityPub への配信は猶予が明けてから(連合先に出た内容は取り消せない)。
+- 猶予はインスタンス設定 `publishGraceMinutes`(0〜10080 分、管理画面のサイト設定)。エージェント公開はブログのポリシーの猶予とこの値の長いほう。
+- **今すぐ公開**(`POST /api/posts/:id/publish-now`): `scheduled` の記事を猶予を待たずに公開する。Approve と同じく Web セッションと approve 権限が必要で、MCP ツールにはしない。承認が有効(head が承認済みリビジョンのまま)なときだけ通り、エージェント公開ポリシーで予約された記事にも使える。あとから届く遅延ジョブは状態が `scheduled` でないため何もしない。監査ログは `post.publish_now`。
+- `PUBLISH_MODE=immediate`(人間の承認の直後に公開)はローカル開発専用で、`apps/web/.dev.vars` にだけ書く。
 - 実装は Workflows で行う: `waitForEvent('approved')` → `sleep(猶予)` → 公開 → `afterPublish` フック(AP 配信など)。
 
 ### 4.1 公開済み記事を編集したとき

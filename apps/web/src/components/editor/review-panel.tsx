@@ -127,6 +127,17 @@ function ReviewBody({
       return 'レビュー依頼を取り下げました (下書きに戻りました)。';
     });
 
+  const publishNow = () => {
+    if (
+      !window.confirm('取り消し猶予を待たずに、今すぐ公開しますか? 公開後の配信は取り消せません。')
+    )
+      return;
+    return run(async () => {
+      await api(`/api/posts/${post.id}/publish-now`, { method: 'POST' });
+      return '公開しました。';
+    });
+  };
+
   const cancelSchedule = () => {
     if (!window.confirm('公開予約を取り消して下書きに戻しますか? 承認は無効になります。')) return;
     return run(async () => {
@@ -287,7 +298,17 @@ function ReviewBody({
           <p className="dash-small dash-muted">
             公開されるまでは取り消せます。公開後の配信 (ActivityPub など) は取り消せません。
           </p>
-          <div>
+          <div className="dash-row">
+            {canApprove && (
+              <button
+                type="button"
+                className="dash-primary"
+                disabled={pending}
+                onClick={() => void publishNow()}
+              >
+                今すぐ公開
+              </button>
+            )}
             <button
               type="button"
               className="dash-danger"

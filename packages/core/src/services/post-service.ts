@@ -694,6 +694,59 @@ export class PostService {
     return updated;
   }
 
+  /**
+   * Publishes a scheduled post right away, skipping the rest of the grace period (web session
+   * and approve capability only). Also allowed for posts scheduled by the agent policy: a human
+   * pressing the button is an approval of its own. The delayed queue job still arrives later
+   * and is skipped by executePublish, since the post is no longer `scheduled`.
+   */
+  async publishNow(principal: Principal, postId: Id): Promise<PostWithRevision> {
+    requireSessionPrincipal(principal, 'publish now');
+    const { repo } = this.#ctx;
+    const { post, blog } = await this.#loadPost(postId);
+    await requireBlogCapability(repo, blog, principal, 'approve');
+    if (post.status !== 'scheduled') {
+      throw new DomainError('invalid_state', `cannot publish now from ${post.status}`);
+    }
+    const revisionId = post.headRevisionId;
+    const approval = revisionId ? await repo.findActiveApproval(revisionId) : null;
+    if (!revisionId || !approval) {
+      throw new DomainError('conflict', 'the approval is no longer valid', {
+        reason: 'approval_stale',
+        headRevisionId: revisionId,
+      });
+    }
+    const outcome = await this.executePublish(
+      { postId: post.id, revisionId },
+      { ignoreSchedule: true },
+    );
+    if (outcome.status === 'blocked') {
+      throw new DomainError('invalid_state', `publishing was blocked: ${outcome.reason}`, {
+        reason: 'publish_blocked',
+        gateReason: outcome.reason,
+      });
+    }
+    if (outcome.status !== 'published') {
+      throw new DomainError('conflict', 'post changed concurrently', {
+        reason: outcome.status === 'skipped' ? outcome.reason : outcome.status,
+      });
+    }
+    await audit(this.#ctx, principal, {
+      blogId: blog.id,
+      action: 'post.publish_now',
+      targetType: 'post',
+      targetId: post.id,
+      revisionId: outcome.revision.id,
+      revisionHash: outcome.revision.contentHash,
+      metadata: {
+        approvalId: approval.id,
+        scheduledAt: post.scheduledAt?.toISOString() ?? null,
+        ...(approval.agentClientId && { scheduledByAgent: approval.agentClientId }),
+      },
+    });
+    return { post: outcome.post, revision: outcome.revision };
+  }
+
   /** Queue consumer entry point. Re-checks every precondition; safe to run more than once. */
   async executePublish(
     job: { postId: Id; revisionId: Id },

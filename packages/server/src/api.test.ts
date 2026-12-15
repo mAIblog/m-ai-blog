@@ -121,6 +121,70 @@ describe('REST API', () => {
     expect(await res.json()).toMatchObject({ reason: 'session_required' });
   });
 
+  it('publishes a scheduled post now from a web session only', async () => {
+    const { postId, revisionId } = await setupPost();
+    await api.request(`/api/posts/${postId}/review`, {
+      method: 'POST',
+      user: 'alice',
+      body: json({ revisionId }),
+    });
+    const early = await api.request(`/api/posts/${postId}/publish-now`, {
+      method: 'POST',
+      user: 'alice',
+    });
+    expect(early.status).toBe(409);
+    await api.request(`/api/posts/${postId}/approve`, {
+      method: 'POST',
+      user: 'alice',
+      body: json({ revisionId }),
+    });
+    const viaAgent = await api.request(`/api/posts/${postId}/publish-now`, {
+      method: 'POST',
+      user: 'alice',
+      agent: 'claude',
+    });
+    expect(viaAgent.status).toBe(403);
+    expect(await viaAgent.json()).toMatchObject({ reason: 'session_required' });
+    expect((await api.request(`/api/posts/${postId}/publish-now`, { method: 'POST' })).status).toBe(
+      401,
+    );
+
+    const res = await api.request(`/api/posts/${postId}/publish-now`, {
+      method: 'POST',
+      user: 'alice',
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      post: { status: 'published', publishedRevisionId: revisionId, scheduledAt: null },
+      revision: { id: revisionId },
+    });
+    const again = await api.request(`/api/posts/${postId}/publish-now`, {
+      method: 'POST',
+      user: 'alice',
+    });
+    expect(again.status).toBe(409);
+  });
+
+  it('bounds the instance grace period to 0..10080 minutes', async () => {
+    const put = (publishGraceMinutes: unknown) =>
+      api.request('/api/settings/instance', {
+        method: 'PUT',
+        user: 'admin',
+        body: json({ publishGraceMinutes }),
+      });
+    expect((await put(0)).status).toBe(200);
+    const max = await put(10080);
+    expect(max.status).toBe(200);
+    expect(await max.json()).toMatchObject({ publishGraceMinutes: 10080 });
+    for (const bad of [-1, 10081, 2.5, '10']) expect((await put(bad)).status).toBe(400);
+    const forbidden = await api.request('/api/settings/instance', {
+      method: 'PUT',
+      user: 'alice',
+      body: json({ publishGraceMinutes: 5 }),
+    });
+    expect(forbidden.status).toBe(403);
+  });
+
   it('exposes the publish schedule and lets it be cancelled', async () => {
     const { postId, revisionId } = await setupPost();
     await api.request(`/api/posts/${postId}/review`, {

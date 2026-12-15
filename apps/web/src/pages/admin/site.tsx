@@ -19,11 +19,12 @@ export default async function SiteAdminPage() {
     );
   }
   const services = getServices();
-  const [site, themes, revisionDisplay, registrationMode] = await Promise.all([
+  const [site, themes, revisionDisplay, registrationMode, general] = await Promise.all([
     services.site.getSite(),
     services.themes.list(viewer.principal),
     services.settings.getInstanceRevisionDisplay(),
     services.registration.getMode(),
+    services.settings.getInstanceGeneral(),
   ]);
   return (
     <section className="admin">
@@ -33,7 +34,12 @@ export default async function SiteAdminPage() {
       <p className="muted small">
         <a href="/admin/users">ユーザー管理 (承認待ち・招待リンク)</a>
       </p>
-      <SiteAdmin site={site} themes={themes} revisionDisplay={revisionDisplay} />
+      <SiteAdmin
+        site={site}
+        themes={themes}
+        revisionDisplay={revisionDisplay}
+        publishGraceMinutes={general.publishGraceMinutes}
+      />
       <RegistrationPanel initial={registrationMode} />
     </section>
   );

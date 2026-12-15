@@ -6,7 +6,7 @@ Cloudflare Workers (D1 / R2 / KV / Queues) の上で動きます。設計の詳�
 ## 機能
 
 - **執筆と公開**: Zenn 互換 Markdown (数式、コードハイライト、メッセージ / アコーディオン、埋め込み)、R2 への画像アップロード、自動保存、追記のみのリビジョン、リビジョン間の差分。
-- **承認フロー**: 下書き → レビュー依頼 → 承認 (リビジョン単位) → 取り消し猶予つきの公開予約 → 公開。承認後に本文が変わると承認は無効になります。承認は Web のセッションからしかできません。
+- **承認フロー**: 下書き → レビュー依頼 → 承認 (リビジョン単位) → 取り消し猶予つきの公開予約 → 公開。承認後に本文が変わると承認は無効になります。承認は Web のセッションからしかできません。猶予 (分) は管理画面のサイト設定で変えられ (0〜10080、0 なら承認後すぐ公開)、予約中の記事は承認できる人が「今すぐ公開」で猶予を待たずに公開できます (Web セッションのみ、MCP からは不可)。
 - **リビジョン表示**: 公開ページに「最終更新」「更新履歴」「リビジョンの差分」を出すかを、インスタンス → ブログ → 記事の順に設定 (上限はインスタンスが決める)。
 - **AI エージェント (MCP)**: `/mcp` の MCP サーバーと OAuth 2.1 (動的クライアント登録 + PKCE)。下書きの作成・更新、修正提案、プレビュー、画像アップロード、レビュー依頼、(二重のオプトインで) 公開予約。
 - **ユーザーと Org**: 招待制 / 承認制 / 公開の登録方式、インスタンス管理者、Org (owner / admin / editor / author)。
@@ -90,7 +90,7 @@ pnpm build
 pnpm --filter @m-ai-blog/web start -- --port 3000   # wrangler dev (ローカルのみ)
 ```
 
-- `apps/web/wrangler.jsonc` の `PUBLISH_MODE: "immediate"` はローカル用で、承認の直後に公開します。
+- `apps/web/.dev.vars` の `PUBLISH_MODE=immediate` (`.dev.vars.example` に入っています) はローカル専用で、人間の承認の直後に公開します。`wrangler.jsonc` には書かないので、本番では常に Queue 経由の公開予約になります。
 - ページを追加・削除したら `pnpm dev` を一度起動すると `apps/web/src/pages.gen.ts` (ルートの型) が再生成されます。
 - `videos/` は独立したプロジェクトで、ルートの `vp check` の対象外です。
 
@@ -123,7 +123,6 @@ pnpm db:migrate:local   # wrangler d1 migrations apply DB --local
 2. `apps/web/wrangler.jsonc` を本番用にする:
    - D1 / KV の ID をプレースホルダから実際の ID に置き換える。
    - `vars.BETTER_AUTH_URL` を公開 URL (例: `https://blog.example.com`) にする。Actor の URL、OAuth の issuer、MCP のリソース URL はここから決まるので、公開後は変えないでください。
-   - `vars.PUBLISH_MODE` を削除する (承認後の公開予約を Queue で処理する)。
    - 独自ドメインを使うなら `routes` を追加する。
 
 3. シークレットを登録する:

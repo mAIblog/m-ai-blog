@@ -47,7 +47,6 @@
   },
   "vars": {
     "BETTER_AUTH_URL": "http://localhost:3000",
-    // Local dev publishes right after approval; remove (or set "queue") for production.
-    "PUBLISH_MODE": "immediate",
+    // PUBLISH_MODE is local-only: set it in .dev.vars (see .dev.vars.example), never here.
   },
 }

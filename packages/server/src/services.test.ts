@@ -284,6 +284,113 @@ describe('approval and publishing', () => {
     ).toBe('skipped');
   });
 
+  it('publishes a scheduled post now, once, and only for approvers in a web session', async () => {
+    const published: string[] = [];
+    h.hooks.on('post:afterPublish', ({ revision }) => {
+      published.push(revision.id);
+    });
+    const { post, revision } = await draft();
+    await expectDomainError(h.services.posts.publishNow(alice, post.id), 'invalid_state');
+    await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
+    await expectDomainError(h.services.posts.publishNow(alice, post.id), 'invalid_state');
+    await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
+
+    // MCP / agent tokens never reach this, even for the user who could approve.
+    await expectDomainError(
+      h.services.posts.publishNow(h.agent('alice'), post.id),
+      'forbidden',
+      'session_required',
+    );
+    const mallory = h.addUser('mallory');
+    await expectDomainError(h.services.posts.publishNow(mallory, post.id), 'forbidden');
+
+    const result = await h.services.posts.publishNow(alice, post.id);
+    expect(result.post).toMatchObject({
+      status: 'published',
+      publishedRevisionId: revision.id,
+      scheduledAt: null,
+    });
+    expect(result.revision.html).toBe('<article>line one\nline two\n</article>');
+    expect(published).toEqual([revision.id]);
+
+    // The delayed job queued by approve arrives later and must not publish again.
+    expect(h.jobs.sent).toHaveLength(1);
+    h.clock.advanceMinutes(10);
+    expect(
+      await h.services.posts.executePublish({ postId: post.id, revisionId: revision.id }),
+    ).toEqual({ status: 'skipped', reason: 'not_scheduled' });
+    await expectDomainError(h.services.posts.publishNow(alice, post.id), 'invalid_state');
+    expect(published).toEqual([revision.id]);
+
+    const actions = h.database.sqlite
+      .prepare('SELECT action, actor_user_id FROM audit_log ORDER BY created_at, rowid')
+      .all() as Array<{ action: string; actor_user_id: string | null }>;
+    expect(actions.map((a) => a.action).slice(-2)).toEqual(['post.publish', 'post.publish_now']);
+    expect(actions.at(-1)?.actor_user_id).toBe('alice');
+  });
+
+  it('refuses publish now to members who cannot approve', async () => {
+    const { blog } = await h.services.blogs.createOrgBlog(alice, {
+      handle: 'team',
+      displayName: 'Team',
+      title: 'Team blog',
+    });
+    const author = h.addUser('author');
+    await h.services.blogs.addOrgMember(alice, blog.id, { userId: 'author', role: 'author' });
+    const { post, revision } = await h.services.posts.createDraft(author, {
+      blogId: blog.id,
+      title: 'By author',
+      bodyMd: 'text',
+    });
+    await h.services.posts.requestReview(author, post.id, { revisionId: revision.id });
+    await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
+    await expectDomainError(h.services.posts.publishNow(author, post.id), 'forbidden');
+    expect((await h.services.posts.publishNow(alice, post.id)).post.status).toBe('published');
+  });
+
+  it('refuses publish now once the approval is no longer valid', async () => {
+    const { post, revision } = await draft();
+    await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
+    await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
+    await h.services.context.repo.invalidateApprovals(post.id, h.clock.now());
+    await expectDomainError(
+      h.services.posts.publishNow(alice, post.id),
+      'conflict',
+      'approval_stale',
+    );
+    expect((await h.services.posts.getPost(alice, post.id)).post.status).toBe('scheduled');
+  });
+
+  it('keeps the post scheduled when a gate blocks publish now', async () => {
+    h.hooks.gate('post:beforePublish', () => ({ allow: false, reason: 'not yet' }));
+    const { post, revision } = await draft();
+    await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
+    await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
+    await expectDomainError(
+      h.services.posts.publishNow(alice, post.id),
+      'invalid_state',
+      'publish_blocked',
+    );
+    expect((await h.services.posts.getPost(alice, post.id)).post.status).toBe('scheduled');
+  });
+
+  it('validates the instance grace period range', async () => {
+    const admin = h.addUser('admin', 'admin');
+    expect(
+      await h.services.settings.updateInstanceGeneral(admin, { publishGraceMinutes: 0 }),
+    ).toMatchObject({ publishGraceMinutes: 0 });
+    expect(
+      await h.services.settings.updateInstanceGeneral(admin, { publishGraceMinutes: 10080 }),
+    ).toMatchObject({ publishGraceMinutes: 10080 });
+    for (const bad of [-1, 10081, 1.5]) {
+      await expectDomainError(
+        h.services.settings.updateInstanceGeneral(admin, { publishGraceMinutes: bad }),
+        'validation',
+      );
+    }
+    expect((await h.services.settings.getInstanceGeneral()).publishGraceMinutes).toBe(10080);
+  });
+
   it('honours the instance grace period and later publishAt', async () => {
     const admin = h.addUser('admin', 'admin');
     await h.services.settings.updateInstanceGeneral(admin, { publishGraceMinutes: 30 });

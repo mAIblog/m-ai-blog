@@ -1,5 +1,8 @@
 import type { AgentPolicyRecord } from '../repository.ts';
 
+/** Upper bound of every publish grace period (agent policy and instance setting): 7 days. */
+export const MAX_GRACE_MINUTES = 7 * 24 * 60;
+
 export const DEFAULT_AGENT_POLICY: Omit<AgentPolicyRecord, 'blogId' | 'updatedAt'> = {
   autoPublishEnabled: false,
   dailyLimit: 3,

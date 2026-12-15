@@ -1,3 +1,4 @@
+import { MAX_GRACE_MINUTES } from '../agent/policy.ts';
 import type { Id } from '../domain.ts';
 import { DomainError, notFound } from '../errors.ts';
 import type { Principal } from '../principal.ts';
@@ -108,8 +109,16 @@ export class SettingsService {
   ): Promise<Pick<InstanceSettingsRecord, 'name' | 'publishGraceMinutes'>> {
     const { repo } = this.#ctx;
     await requireInstanceAdmin(repo, principal);
-    if (patch.publishGraceMinutes !== undefined && patch.publishGraceMinutes < 0) {
-      throw new DomainError('validation', 'publishGraceMinutes must be >= 0');
+    const grace = patch.publishGraceMinutes;
+    if (
+      grace !== undefined &&
+      (!Number.isInteger(grace) || grace < 0 || grace > MAX_GRACE_MINUTES)
+    ) {
+      throw new DomainError(
+        'validation',
+        `publishGraceMinutes must be an integer in 0..${MAX_GRACE_MINUTES}`,
+        { field: 'publishGraceMinutes' },
+      );
     }
     const s = await repo.updateInstanceSettings(patch);
     await audit(this.#ctx, principal, {

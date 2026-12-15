@@ -92,14 +92,18 @@ function Panel({
   );
 }
 
+/** Same upper bound as the agent policy grace period (7 days). */
+const MAX_GRACE_MINUTES = 7 * 24 * 60;
+
 export function SiteAdmin(props: {
   site: PublicSite;
   themes: ThemeSummary[];
   revisionDisplay: InstanceRevisionDisplaySettings;
+  publishGraceMinutes: number;
 }) {
   return (
     <div className="admin-grid">
-      <GeneralPanel site={props.site} />
+      <GeneralPanel site={props.site} publishGraceMinutes={props.publishGraceMinutes} />
       <ImagesPanel site={props.site} />
       <ThemesPanel themes={props.themes} />
       <RevisionPanel settings={props.revisionDisplay} />
@@ -107,8 +111,15 @@ export function SiteAdmin(props: {
   );
 }
 
-function GeneralPanel({ site }: { site: PublicSite }) {
+function GeneralPanel({
+  site,
+  publishGraceMinutes,
+}: {
+  site: PublicSite;
+  publishGraceMinutes: number;
+}) {
   const [name, setName] = useState(site.name);
+  const [grace, setGrace] = useState(String(publishGraceMinutes));
   const [tagline, setTagline] = useState(site.tagline ?? '');
   const [allow, setAllow] = useState(site.allowBlogAppearanceOverride);
   const [status, setStatus] = useState<Status>(null);
@@ -126,6 +137,11 @@ function GeneralPanel({ site }: { site: PublicSite }) {
           allowBlogAppearanceOverride: allow,
         }),
       });
+      const saved = await call<{ publishGraceMinutes: number }>('/api/settings/instance', {
+        method: 'PUT',
+        body: JSON.stringify({ publishGraceMinutes: Number(grace) }),
+      });
+      setGrace(String(saved.publishGraceMinutes));
       setStatus({ kind: 'ok', text: '保存しました。' });
     } catch (error) {
       setStatus({ kind: 'error', text: (error as Error).message });
@@ -149,6 +165,22 @@ function GeneralPanel({ site }: { site: PublicSite }) {
           <input type="checkbox" checked={allow} onChange={(e) => setAllow(e.target.checked)} />
           ブログごとの見た目の上書き(アクセントカラー・ヘッダー画像・アイコン)を許可する
         </label>
+        <label>
+          公開までの猶予 (分)
+          <input
+            type="number"
+            min={0}
+            max={MAX_GRACE_MINUTES}
+            step={1}
+            required
+            value={grace}
+            onChange={(e) => setGrace(e.target.value)}
+          />
+        </label>
+        <p className="muted small">
+          承認から公開までの待ち時間。この間は予約を取り消せます。0
+          にすると承認後すぐ公開されます。エージェントによる公開は、ブログごとの猶予とこの値の長いほうが使われます。
+        </p>
         <div className="actions">
           <button type="submit" className="button primary" disabled={busy}>
             保存

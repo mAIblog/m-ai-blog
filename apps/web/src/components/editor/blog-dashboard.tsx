@@ -14,6 +14,7 @@ import {
   publicPostPath,
 } from './format.ts';
 import { useNow, useResource } from './hooks.ts';
+import { APPROVER_ROLES } from './post-data.ts';
 import { AgentPolicyForm } from './agent-policy-form.tsx';
 import { OrgPanel } from './org-panel.tsx';
 import { RevisionDisplayForm } from './revision-display-form.tsx';
@@ -22,7 +23,18 @@ import { ErrorText, StatusBadge } from './ui.tsx';
 
 const MANAGE_ROLES = new Set(['owner', 'admin']);
 
-function PostRow({ row, handle, now }: { row: PostSummaryJson; handle: string; now: Date }) {
+function PostRow({
+  row,
+  handle,
+  now,
+  onPublishNow,
+}: {
+  row: PostSummaryJson;
+  handle: string;
+  now: Date;
+  /** Set only for approvers; shown on scheduled posts. */
+  onPublishNow?: (row: PostSummaryJson) => void;
+}) {
   const { post } = row;
   const remaining = post.scheduledAt ? formatRemaining(post.scheduledAt, now) : null;
   return (
@@ -44,6 +56,11 @@ function PostRow({ row, handle, now }: { row: PostSummaryJson; handle: string; n
           <span className="dash-badge" data-status="published">
             公開中のリビジョンあり
           </span>
+        )}
+        {post.status === 'scheduled' && onPublishNow && (
+          <button type="button" className="dash-small" onClick={() => onPublishNow(row)}>
+            今すぐ公開
+          </button>
         )}
         {post.status !== 'draft' && (
           <Link to={`/dashboard/posts/${post.id}/review`} className="dash-small">
@@ -82,6 +99,25 @@ export function BlogDashboard({ blogId }: { blogId: string }) {
 
   const groups = groupByStatus(posts.data?.posts ?? []);
   const canManage = MANAGE_ROLES.has(entry.role);
+  const canApprove = APPROVER_ROLES.has(entry.role);
+
+  const publishNow = async (row: PostSummaryJson) => {
+    const title = row.title || '(無題)';
+    if (
+      !window.confirm(
+        `「${title}」を取り消し猶予を待たずに今すぐ公開しますか? 公開後の配信は取り消せません。`,
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    try {
+      await api(`/api/posts/${row.post.id}/publish-now`, { method: 'POST' });
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+    await posts.reload();
+  };
 
   const createPost = async () => {
     setCreating(true);
@@ -145,7 +181,13 @@ export function BlogDashboard({ blogId }: { blogId: string }) {
         ) : (
           <ul className="dash-list">
             {groups[tab].map((row) => (
-              <PostRow key={row.post.id} row={row} handle={entry.actor.handle} now={now} />
+              <PostRow
+                key={row.post.id}
+                row={row}
+                handle={entry.actor.handle}
+                now={now}
+                {...(canApprove && { onPublishNow: (r: PostSummaryJson) => void publishNow(r) })}
+              />
             ))}
           </ul>
         )}

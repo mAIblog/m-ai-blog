@@ -1,4 +1,4 @@
-import { REVISION_DISPLAY_LEVELS } from '@m-ai-blog/core';
+import { MAX_GRACE_MINUTES, REVISION_DISPLAY_LEVELS } from '@m-ai-blog/core';
 import { z } from 'zod';
 
 const id = z.string().min(1).max(64);
@@ -106,12 +106,7 @@ export const postRevisionDisplaySchema = z.object({
 
 export const instanceGeneralSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
-  publishGraceMinutes: z
-    .number()
-    .int()
-    .min(0)
-    .max(7 * 24 * 60)
-    .optional(),
+  publishGraceMinutes: z.number().int().min(0).max(MAX_GRACE_MINUTES).optional(),
 });
 
 export const suggestionsQuery = z.object({
@@ -137,12 +132,7 @@ export const agentPolicySchema = z.object({
   autoPublishEnabled: z.boolean().optional(),
   dailyLimit: z.number().int().min(0).max(100).optional(),
   allowedTopics: z.array(z.string().max(50)).max(50).nullable().optional(),
-  graceMinutes: z
-    .number()
-    .int()
-    .min(0)
-    .max(7 * 24 * 60)
-    .optional(),
+  graceMinutes: z.number().int().min(0).max(MAX_GRACE_MINUTES).optional(),
 });
 
 export const previewLinkSchema = z.object({
