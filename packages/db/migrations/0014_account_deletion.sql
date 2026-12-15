@@ -17,4 +17,10 @@ CREATE TABLE `__new_approvals` (
 INSERT INTO `__new_approvals`("id", "blog_id", "revision_id", "approved_by", "agent_client_id", "approved_at", "invalidated_at") SELECT "id", "blog_id", "revision_id", "approved_by", "agent_client_id", "approved_at", "invalidated_at" FROM `approvals`;--> statement-breakpoint
 DROP TABLE `approvals`;--> statement-breakpoint
 ALTER TABLE `__new_approvals` RENAME TO `approvals`;--> statement-breakpoint
-CREATE INDEX `approvals_revision_idx` ON `approvals` (`revision_id`);
+CREATE INDEX `approvals_revision_idx` ON `approvals` (`revision_id`);--> statement-breakpoint
+CREATE TABLE `reauth_attempts` (
+	`user_id` text PRIMARY KEY NOT NULL,
+	`count` integer NOT NULL,
+	`window_started_at` integer NOT NULL,
+	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade
+);

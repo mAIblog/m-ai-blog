@@ -4,7 +4,6 @@ import {
   DomainError,
   EmailRateLimitError,
   type BlogExport,
-  type KeyValueStore,
   type RevisionRecord,
 } from '@m-ai-blog/core';
 import { strToU8, zipSync, type Zippable } from 'fflate';
@@ -21,8 +20,8 @@ import type { AppEnv } from '../types.ts';
 /** A sign-in this recent (a passkey, or any other way) counts as re-authentication. */
 export const REAUTH_FRESH_SECONDS = 5 * 60;
 /** Wrong passwords / tokens before the deletion endpoint stops answering for a while. */
-const MAX_FAILED_ATTEMPTS = 5;
-const FAILED_ATTEMPTS_WINDOW_SECONDS = 15 * 60;
+const MAX_REAUTH_ATTEMPTS = 5;
+const REAUTH_ATTEMPTS_WINDOW_SECONDS = 15 * 60;
 /** Images put into a blog export; the rest is listed in export.json as skipped. */
 export const EXPORT_MEDIA_LIMIT_BYTES = 64 * 1024 * 1024;
 
@@ -48,21 +47,6 @@ const sameOriginJson = createMiddleware<AppEnv>(async (c, next) => {
   }
   await next();
 });
-
-const failureKey = (userId: string) => `account-delete-fail:${userId}`;
-
-async function failedAttempts(kv: KeyValueStore | null, userId: string): Promise<number> {
-  if (!kv) return 0;
-  return Number(await kv.get(failureKey(userId))) || 0;
-}
-
-async function recordFailure(kv: KeyValueStore | null, userId: string): Promise<void> {
-  if (!kv) return;
-  const count = (await failedAttempts(kv, userId)) + 1;
-  await kv.put(failureKey(userId), String(count), {
-    expirationTtl: FAILED_ATTEMPTS_WINDOW_SECONDS,
-  });
-}
 
 /** Grants (and with them every access / refresh token) of the user's agent connections. */
 async function revokeAgentConnections(c: Context<AppEnv>, userId: string): Promise<void> {
@@ -132,11 +116,8 @@ export const accountRoutes = new Hono<AppEnv>()
     const principal = principalOf(c);
     const input = await parseJson(c, deletionSchema);
     const { services } = c.var;
-    const { kv, clock } = services.context;
+    const { repo, clock } = services.context;
     const auth = accountAuthOf(c);
-    if ((await failedAttempts(kv, principal.userId)) >= MAX_FAILED_ATTEMPTS) {
-      return c.json({ error: 'rate_limited', reason: 'too_many_attempts' }, 429);
-    }
     const result = await services.accounts.deleteAccount(
       principal,
       { confirmation: input.confirmation },
@@ -144,6 +125,22 @@ export const accountRoutes = new Hono<AppEnv>()
         // Checked only after the plan and the confirmation passed, so a typo in the handle
         // does not use up the emailed token.
         beforeDelete: async () => {
+          const checksSecret = input.password !== undefined || input.token !== undefined;
+          if (checksSecret) {
+            // Counted before the check and judged on the counter's own answer: one atomic
+            // upsert in D1, so parallel requests cannot all read "4" and all get a guess.
+            const attempt = await repo.hitReauthAttempt(
+              principal.userId,
+              clock.now(),
+              REAUTH_ATTEMPTS_WINDOW_SECONDS * 1000,
+            );
+            if (attempt > MAX_REAUTH_ATTEMPTS) {
+              throw new DomainError('rate_limited', 'too many attempts, try again later', {
+                reason: 'too_many_attempts',
+                retry_after: REAUTH_ATTEMPTS_WINDOW_SECONDS,
+              });
+            }
+          }
           let reason: string | null = null;
           if (input.password !== undefined) {
             if (!(await auth.verifyPassword(c.req.raw.headers, input.password))) {
@@ -160,10 +157,8 @@ export const accountRoutes = new Hono<AppEnv>()
               clock.now().getTime() - createdAt.getTime() < REAUTH_FRESH_SECONDS * 1000;
             if (!fresh) reason = 'reauth_required';
           }
-          if (reason) {
-            if (reason !== 'reauth_required') await recordFailure(kv, principal.userId);
-            throw new DomainError('forbidden', 'confirm it is you first', { reason });
-          }
+          if (reason) throw new DomainError('forbidden', 'confirm it is you first', { reason });
+          if (checksSecret) await repo.clearReauthAttempts(principal.userId);
           await revokeAgentConnections(c, principal.userId);
         },
       },

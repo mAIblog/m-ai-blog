@@ -75,3 +75,13 @@ export const agentPolicies = sqliteTable('agent_policies', {
   updatedByUserId: text().references(() => users.id, { onDelete: 'set null' }),
   updatedAt: updatedAt(),
 });
+
+// Failed-or-pending re-authentication attempts before deleting the account (design §7.4.1).
+// One row per user, counted with one atomic upsert so parallel requests cannot pass the limit.
+export const reauthAttempts = sqliteTable('reauth_attempts', {
+  userId: text()
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  count: integer().notNull(),
+  windowStartedAt: integer({ mode: 'timestamp_ms' }).notNull(),
+});

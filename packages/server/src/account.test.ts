@@ -7,6 +7,8 @@ import {
 import { strFromU8, unzipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 import type { AccountAuth } from './account-auth.ts';
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 import { oauthHelpers } from './oauth/provider.ts';
 import { createHarness, createTestApp, createTestServer, type Harness } from './testing.ts';
 
@@ -326,7 +328,51 @@ describe('/api/account/deletion', () => {
     for (let i = 0; i < 5; i += 1) {
       expect((await post({ confirmation: 'alice', password: 'nope' })).status).toBe(403);
     }
-    expect((await post({ confirmation: 'alice', password: PASSWORD })).status).toBe(429);
+    const locked = await post({ confirmation: 'alice', password: PASSWORD });
+    expect(locked.status).toBe(429);
+    expect(await locked.json()).toMatchObject({ details: { reason: 'too_many_attempts' } });
+    expect(count('SELECT count(*) AS n FROM users WHERE id = ?', 'alice')).toBe(1);
+  });
+
+  it('checks at most 5 passwords even when the guesses arrive together', async () => {
+    await ownBlog(alice, 'alice');
+    let checked = 0;
+    const slow: AccountAuth = {
+      ...stubAuth(session),
+      async verifyPassword() {
+        checked += 1;
+        // Let the other requests run while this check is in flight.
+        await sleep(5);
+        return false;
+      },
+    };
+    const app = createTestApp(h, { accountAuth: slow, mailer: () => mailer });
+    const statuses = await Promise.all(
+      Array.from({ length: 10 }, async (_, i) => {
+        const res = await app.request('/api/account/deletion', {
+          method: 'POST',
+          user: 'alice',
+          body: JSON.stringify({ confirmation: 'alice', password: `guess-${i}` }),
+        });
+        return res.status;
+      }),
+    );
+    expect(checked).toBe(5);
+    expect(statuses.filter((s) => s === 403)).toHaveLength(5);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(5);
+  });
+
+  it('starts counting again after a success or once the window has passed', async () => {
+    await ownBlog(alice, 'alice');
+    const { repo } = h.services.context;
+    for (let i = 1; i <= 4; i += 1) {
+      expect((await post({ confirmation: 'alice', password: 'nope' })).status).toBe(403);
+    }
+    h.clock.advanceMinutes(16);
+    expect(await repo.hitReauthAttempt('alice', h.clock.now(), 15 * 60_000)).toBe(1);
+    await repo.clearReauthAttempts('alice');
+    expect(await repo.hitReauthAttempt('alice', h.clock.now(), 15 * 60_000)).toBe(1);
+    expect(await repo.hitReauthAttempt('alice', h.clock.now(), 15 * 60_000)).toBe(2);
   });
 
   it('keeps the token when the confirmation is mistyped', async () => {

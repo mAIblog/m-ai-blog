@@ -17,4 +17,12 @@ export interface AccountRepository {
    * blog's audit rows and the copies of its posts in local timelines go too.
    */
   purgeActor(actorId: Id, blogId: Id | null): Promise<void>;
+  /**
+   * Counts one re-authentication attempt of the user and returns the count in the current
+   * window (a window older than `windowMs` starts over at 1). One atomic upsert, so parallel
+   * requests each get a distinct count and cannot all pass the limit.
+   */
+  hitReauthAttempt(userId: Id, at: Date, windowMs: number): Promise<number>;
+  /** Forgets the user's re-authentication attempts (after one succeeded). */
+  clearReauthAttempts(userId: Id): Promise<void>;
 }

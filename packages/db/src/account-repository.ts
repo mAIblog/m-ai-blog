@@ -1,9 +1,9 @@
 import type { AccountRepository } from '@m-ai-blog/core';
-import { and, count, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, count, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { AnyDatabase } from './repository.ts';
 import * as schema from './schema/index.ts';
 
-const { actors, approvals, auditLog, inboxItems, posts, revisions } = schema;
+const { actors, approvals, auditLog, inboxItems, posts, reauthAttempts, revisions } = schema;
 
 export function createAccountRepository(db: AnyDatabase): AccountRepository {
   return {
@@ -68,6 +68,30 @@ export function createAccountRepository(db: AnyDatabase): AccountRepository {
         await db.delete(inboxItems).where(eq(inboxItems.localBlogId, blogId));
       }
       await db.delete(actors).where(eq(actors.id, actorId));
+    },
+
+    async hitReauthAttempt(userId, at, windowMs) {
+      const now = at.getTime();
+      const expired = sql`${reauthAttempts.windowStartedAt} <= ${now - windowMs}`;
+      // SET reads the row as it was before the update, so both CASEs see the old window.
+      const rows = await db
+        .insert(reauthAttempts)
+        .values({ userId, count: 1, windowStartedAt: at })
+        .onConflictDoUpdate({
+          target: reauthAttempts.userId,
+          set: {
+            count: sql`CASE WHEN ${expired} THEN 1 ELSE ${reauthAttempts.count} + 1 END`,
+            windowStartedAt: sql`CASE WHEN ${expired} THEN ${now} ELSE ${reauthAttempts.windowStartedAt} END`,
+          },
+        })
+        .returning({ count: reauthAttempts.count });
+      const hit = rows[0]?.count;
+      if (hit === undefined) throw new Error('reauth attempt upsert returned no row');
+      return hit;
+    },
+
+    async clearReauthAttempts(userId) {
+      await db.delete(reauthAttempts).where(eq(reauthAttempts.userId, userId));
     },
   };
 }
