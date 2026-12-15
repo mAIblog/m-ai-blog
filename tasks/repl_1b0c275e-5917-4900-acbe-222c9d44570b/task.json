@@ -1,0 +1,7 @@
+{
+  "tool_use_id": "repl_1b0c275e-5917-4900-acbe-222c9d44570b",
+  "agent_id": "aae2c1f72a3094cbd",
+  "subagent_type": "general-purpose",
+  "task_description": "Zenn import plugin",
+  "started_at": "2026-12-15T11:08:29.03788+09:00"
+}
