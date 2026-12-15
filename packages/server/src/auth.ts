@@ -1,6 +1,11 @@
 import { betterAuth } from 'better-auth/minimal';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
+import {
+  APIError,
+  createAuthMiddleware,
+  createEmailVerificationToken,
+  getSessionFromCtx,
+} from 'better-auth/api';
 import { passkey } from '@better-auth/passkey';
 import {
   changeEmailConfirmationEmail,
@@ -26,6 +31,8 @@ import { buildServices } from './services.ts';
 
 const RESET_PASSWORD_TTL_SECONDS = 60 * 60;
 const VERIFY_EMAIL_TTL_SECONDS = 24 * 60 * 60;
+/** Where a verification link lands: verifying never signs in (see autoSignInAfterVerification). */
+export const VERIFIED_CALLBACK = '/login?verified=1';
 
 /** Auth endpoints where the user waits for an email and should hear that it was not sent. */
 const INTERACTIVE_EMAIL_PATHS = /\/(send-verification-email|change-email|verify-email)$/;
@@ -82,6 +89,11 @@ const guardLastLoginMethod = async (ctx: AuthMiddlewareContext) => {
   // Unknown ids fall through to the endpoint (not found / not yours).
   if (removing && accounts.length + passkeys.length <= 1) throw LAST_LOGIN_METHOD;
 };
+
+const EMAIL_NOT_VERIFIED_SIGN_IN = new APIError('FORBIDDEN', {
+  message: 'Verify your email address first. A new verification link has been sent.',
+  code: 'EMAIL_NOT_VERIFIED',
+});
 
 /** Paths that attach a new way to sign in to the signed-in account. */
 const ATTACH_LOGIN_METHOD_PATHS = new Set([
@@ -143,6 +155,26 @@ export const createAuth = (env: ServerEnv, deps: AuthDeps = {}) => {
   const { origin, host } = authOrigin(env);
   // Without email nobody can verify, so the verified-address requirements are off.
   const requireVerified = mailer.delivers;
+
+  /**
+   * Sends a fresh verification link when an unverified account tries to sign in (Better Auth's
+   * sendOnSignIn only works with its all-or-nothing requireEmailVerification). Over the
+   * per-recipient rate limit it is dropped quietly: the last link is still valid.
+   */
+  const sendSignInVerification = async (
+    ctx: { context: { secret: string; baseURL: string }; request?: Request | undefined },
+    user: { id: string; email: string },
+  ) => {
+    const token = await createEmailVerificationToken(
+      ctx.context.secret,
+      user.email,
+      undefined,
+      VERIFY_EMAIL_TTL_SECONDS,
+      { userId: user.id },
+    );
+    const url = `${ctx.context.baseURL}/verify-email?token=${token}&callbackURL=${encodeURIComponent(VERIFIED_CALLBACK)}`;
+    await deliver(user.email, verifyEmailEmail({ url, origin }), ctx.request);
+  };
 
   /**
    * The real owner of an address just proved it (verified it, or reset the password through
@@ -211,8 +243,17 @@ export const createAuth = (env: ServerEnv, deps: AuthDeps = {}) => {
       enabled: true,
       resetPasswordTokenExpiresIn: RESET_PASSWORD_TTL_SECONDS,
       revokeSessionsOnPasswordReset: true,
+      // While the instance sends email, an unverified account cannot sign in with its password
+      // (see session.create.before), so sign-up does not sign in either.
+      autoSignIn: !requireVerified,
       onPasswordReset: async ({ user }) => {
-        if (!user.emailVerified) await purgeUnverifiedAccess(user.id);
+        if (user.emailVerified) return;
+        await purgeUnverifiedAccess(user.id);
+        // The reset link reached the mailbox, which is what verification proves.
+        await (db as unknown as AnyDatabase)
+          .update(schema.users)
+          .set({ emailVerified: true })
+          .where(eq(schema.users.id, user.id));
       },
       sendResetPassword: async ({ user, url }, request) =>
         deliver(
@@ -225,15 +266,18 @@ export const createAuth = (env: ServerEnv, deps: AuthDeps = {}) => {
           request,
         ),
     },
-    // Verification is not required to sign in; unverified accounts cannot approve posts or
-    // issue invites while the instance sends email (ServiceConfig.requireVerifiedEmail).
+    // While the instance sends email, password sign-in needs a verified address (instance
+    // admins excepted, see session.create.before); unverified accounts also cannot approve
+    // posts or issue invites (ServiceConfig.requireVerifiedEmail).
     emailVerification: {
       // Only called for an account that was not verified yet (Better Auth skips verified ones).
       beforeEmailVerification: async (user) => {
         await purgeUnverifiedAccess(user.id);
       },
       sendOnSignUp: true,
-      autoSignInAfterVerification: true,
+      // Opening the link proves the mailbox, not the password: whoever clicks signs in
+      // themselves afterwards. (A squatter's account must not hand its session to the owner.)
+      autoSignInAfterVerification: false,
       expiresIn: VERIFY_EMAIL_TTL_SECONDS,
       sendVerificationEmail: async ({ user, url }, request) =>
         deliver(user.email, verifyEmailEmail({ url, origin }), request),
@@ -322,13 +366,25 @@ export const createAuth = (env: ServerEnv, deps: AuthDeps = {}) => {
       session: {
         create: {
           // Suspended accounts cannot sign in. Pending ones can, but see nothing but their status.
-          before: async (session) => {
+          before: async (session, ctx) => {
             const user = await svc().context.repo.getUser(session.userId);
             if (user?.status === 'suspended') {
               throw new APIError('FORBIDDEN', {
                 message: 'This account is suspended.',
                 code: 'ACCOUNT_SUSPENDED',
               });
+            }
+            // Runs after the password was checked, so it reveals nothing to a wrong password.
+            if (requireVerified && ctx?.path === '/sign-in/email') {
+              const authUser = await ctx.context.internalAdapter.findUserById(session.userId);
+              if (
+                authUser &&
+                !authUser.emailVerified &&
+                (authUser as { role?: unknown }).role !== 'admin'
+              ) {
+                await sendSignInVerification(ctx, authUser);
+                throw EMAIL_NOT_VERIFIED_SIGN_IN;
+              }
             }
           },
         },

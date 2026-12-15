@@ -103,11 +103,14 @@ export function verifyEmailEmail(input: { url: string; origin: string }): EmailC
     intro: [
       GREETING_JA,
       GREETING_EN,
-      'このメールアドレスがあなたのものであることを確認するため、下のリンクを開いてください。確認が済むと、記事の公開承認や招待の発行ができるようになります。',
-      'Please confirm this email address by opening the link below. Once verified, you can approve posts for publication and issue invitations.',
+      'このメールアドレスで mAIblog のアカウントが登録されました。あなたの登録であれば、下のリンクを開いてアドレスを確認してください。確認が済むとログインできるようになります。',
+      'An mAIblog account was registered with this email address. If it was you, open the link below to confirm the address; you can sign in once it is confirmed.',
     ],
     action: { label: ['メールアドレスを確認する', 'Verify email'], url: input.url },
-    outro: [IGNORE_JA, IGNORE_EN],
+    outro: [
+      'この登録に心当たりがなければ、このメールは無視してください (アカウントは有効になりません)。リンクは開かないでください。',
+      "If you did not register, ignore this email (the account will not be activated). Please don't open the link.",
+    ],
     origin: input.origin,
   });
 }

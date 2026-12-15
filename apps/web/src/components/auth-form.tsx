@@ -35,6 +35,10 @@ const SIGNUP_ERRORS: Record<string, string> = {
   REGISTRATION_CLOSED: 'このサイトでは現在、新規登録を受け付けていません。',
 };
 
+const VERIFIED_NOTICE = 'メールアドレスを確認しました。ログインしてください。';
+const SIGNUP_VERIFY_NOTICE =
+  '登録しました。確認メールを送ったので、メール内のリンクでアドレスを確認してからログインしてください。';
+
 const BOOTSTRAP_LOCKED =
   'まだ管理者が作成されていません。運営者がサーバーに BOOTSTRAP_TOKEN を設定するまで登録できません。';
 
@@ -77,6 +81,7 @@ function GithubMark() {
 
 export function AuthForm({ mode }: { mode: Mode }) {
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [registrationMode, setRegistrationMode] = useState<string | null>(null);
@@ -95,6 +100,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
     fetchAuthConfig()
       .then(setConfig)
       .catch(() => setConfig(null));
+    if (mode === 'login' && new URLSearchParams(window.location.search).get('verified')) {
+      // After the emailed verification link (it never signs in by itself).
+      // oxlint-disable-next-line react/set-state-in-effect
+      setNotice(VERIFIED_NOTICE);
+    }
     if (mode !== 'signup') return;
     fetch('/api/registration')
       .then((res) => res.json() as Promise<{ mode: string; bootstrap?: BootstrapState }>)
@@ -162,8 +172,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
             email,
             password,
             name: field('name'),
-            // Where the address-verification link lands.
-            callbackURL: '/account?verified=1',
+            // Where the address-verification link lands (it does not sign in).
+            callbackURL: '/login?verified=1',
           })
         : await authClient.signIn.email({ email, password });
     setPending(false);
@@ -171,6 +181,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
       setError(
         (result.error.code && SIGNUP_ERRORS[result.error.code]) || authErrorText(result.error),
       );
+      return;
+    }
+    if (mode === 'signup' && !result.data?.token) {
+      // Email delivery is on: the account can sign in once the address is verified.
+      setNotice(SIGNUP_VERIFY_NOTICE);
       return;
     }
     window.location.href =
@@ -247,6 +262,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           />
         </label>
         {error && <p className="error">{error}</p>}
+        {notice && <p className="notice">{notice}</p>}
         <button type="submit" className="button primary auth-button auth-submit" disabled={pending}>
           {mode === 'signup' ? '登録する' : 'ログイン'}
         </button>

@@ -29,6 +29,8 @@ export const AUTH_ERRORS: Record<string, string> = {
   FAILED_TO_UNLINK_LAST_ACCOUNT: '最後のログイン方法は外せません。',
   LAST_LOGIN_METHOD: '最後のログイン方法は外せません。先に別の方法を追加してください。',
   SOCIAL_ACCOUNT_ALREADY_LINKED: 'この GitHub アカウントは別のユーザーに連携されています。',
+  EMAIL_NOT_VERIFIED:
+    'メールアドレスがまだ確認されていません。確認メールを送り直したので、メール内のリンクで確認してからログインしてください (届かない場合は 1 分ほど待ってからもう一度ログインしてください)。',
   EMAIL_NOT_VERIFIED_FOR_LOGIN_METHOD:
     'パスキーの登録と GitHub 連携は、メールアドレスを確認してからできます。',
   DISPLAY_NAME_EMPTY: '表示名を入力してください。',

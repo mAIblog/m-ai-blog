@@ -203,13 +203,26 @@ describe('GitHub sign-up goes through the registration rules (databaseHooks)', (
   });
 });
 
-async function signUpWithEmail(email = 'ann@example.test', password = 'correct-horse-1') {
+/**
+ * Signs up with email + password. With email delivery on, sign-up does not sign in and an
+ * unverified account cannot sign in, so by default the address is marked verified and the
+ * jar then signs in; `{ verified: false }` leaves the account unverified and the jar empty.
+ */
+async function signUpWithEmail(
+  email = 'ann@example.test',
+  password = 'correct-horse-1',
+  { verified = true } = {},
+) {
   const jar = new Jar();
   const res = await call('/api/auth/sign-up/email', {
     body: { email, password, name: 'Ann', callbackURL: '/account' },
     jar,
   });
   expect(res.status).toBe(200);
+  if (!verified) return jar;
+  h.database.sqlite.prepare('UPDATE users SET email_verified = 1 WHERE email = ?').run(email);
+  const signIn = await call('/api/auth/sign-in/email', { body: { email, password }, jar });
+  expect(signIn.status).toBe(200);
   return jar;
 }
 
@@ -221,7 +234,7 @@ describe('emails', () => {
   });
 
   it('sends a verification email at sign-up; the link verifies the address', async () => {
-    await signUpWithEmail();
+    await signUpWithEmail('ann@example.test', 'correct-horse-1', { verified: false });
     expect(mailer.sent).toHaveLength(1);
     const [mail] = mailer.sent;
     expect(mail?.to).toBe('ann@example.test');
@@ -298,7 +311,7 @@ describe('email rate limit inside auth', () => {
       services: () => h.services,
       mailer: rateLimitedEmail(inner, kv, h.clock),
     });
-    const jar = await signUpWithEmail();
+    await signUpWithEmail('ann@example.test', 'correct-horse-1', { verified: false });
     expect(inner.sent).toHaveLength(1); // verification at sign-up
 
     const reset = await call('/api/auth/request-password-reset', {
@@ -309,7 +322,6 @@ describe('email rate limit inside auth', () => {
 
     const resend = await call('/api/auth/send-verification-email', {
       body: { email: 'ann@example.test', callbackURL: '/account' },
-      jar,
     });
     expect(resend.status).toBe(429);
   });
@@ -393,7 +405,7 @@ describe('login methods', () => {
   });
 
   it('GitHub sign-in with the same address links only to a verified local account', async () => {
-    await signUpWithEmail('ann@example.test');
+    await signUpWithEmail('ann@example.test', 'correct-horse-1', { verified: false });
     githubEmail = 'ann@example.test';
     // Unverified local address: no implicit link, no second account.
     expect(await githubSignIn(new Jar())).toContain('error=');
@@ -492,7 +504,17 @@ describe('account pre-hijacking', () => {
     (h.database.sqlite.prepare(sql).get(...params) as { n: number }).n;
 
   it('an unverified account cannot add a passkey or link GitHub', async () => {
-    const jar = await signUpWithEmail();
+    // Only an instance admin can be signed in unverified (see the sign-in tests).
+    await signUpWithEmail('ann@example.test', 'correct-horse-1', { verified: false });
+    h.database.sqlite
+      .prepare("UPDATE users SET role = 'admin' WHERE email = 'ann@example.test'")
+      .run();
+    const jar = new Jar();
+    const signIn = await call('/api/auth/sign-in/email', {
+      body: { email: 'ann@example.test', password: 'correct-horse-1' },
+      jar,
+    });
+    expect(signIn.status).toBe(200);
     const options = await call('/api/auth/passkey/generate-register-options', { jar });
     expect(options.status).toBe(403);
     expect(((await options.json()) as { code?: string }).code).toBe(
@@ -514,13 +536,22 @@ describe('account pre-hijacking', () => {
     setup({}, { mailer: { delivers: false, send: async () => undefined } });
     await bootstrap();
     await setMode('open');
-    const jar = await signUpWithEmail();
+    const jar = new Jar();
+    const res = await call('/api/auth/sign-up/email', {
+      body: { email: 'ann@example.test', password: 'correct-horse-1', name: 'Ann' },
+      jar,
+    });
+    expect(res.status).toBe(200); // signed in right away: there is no way to verify
+    expect(userRow('ann@example.test')?.email_verified).toBe(0);
     expect((await call('/api/auth/passkey/generate-register-options', { jar })).status).toBe(200);
   });
 
-  /** A squatter's unverified account with a passkey, a GitHub link and a session. */
+  /**
+   * A squatter's unverified account with a passkey, a GitHub link and a session (planted
+   * directly: through the API an unverified account can no longer get any of them).
+   */
   async function squat() {
-    const squatter = await signUpWithEmail('victim@example.test', 'squatter-pass-1');
+    await signUpWithEmail('victim@example.test', 'squatter-pass-1', { verified: false });
     const id = userRow('victim@example.test')?.id ?? '';
     h.database.sqlite
       .prepare(
@@ -533,8 +564,12 @@ describe('account pre-hijacking', () => {
         "INSERT INTO accounts (id, account_id, provider_id, user_id) VALUES ('acc-squat', '999', 'github', ?)",
       )
       .run(id);
-    expect(count('SELECT count(*) AS n FROM sessions WHERE user_id = ?', id)).toBe(1);
-    return { squatter, id };
+    h.database.sqlite
+      .prepare(
+        "INSERT INTO sessions (id, expires_at, token, user_id) VALUES ('s-squat', ?, 'tok-squat', ?)",
+      )
+      .run(Date.now() + 86_400_000, id);
+    return { id };
   }
 
   const expectPurged = (id: string) => {
@@ -545,23 +580,24 @@ describe('account pre-hijacking', () => {
         id,
       ),
     ).toBe(0);
+    expect(count('SELECT count(*) AS n FROM sessions WHERE user_id = ?', id)).toBe(0);
   };
 
-  it('verifying the address removes passkeys, OAuth links and old sessions', async () => {
-    const { squatter, id } = await squat();
+  it('verifying the address removes passkeys, OAuth links and old sessions, and signs nobody in', async () => {
+    const { id } = await squat();
     const link = /https?:\/\/\S+verify-email\?token=\S+/.exec(mailer.sent.at(-1)?.text ?? '')?.[0];
     expect(link).toBeTruthy();
     const url = new URL(link as string);
-    await call(url.pathname + url.search); // the real owner, from their mailbox
+    const res = await call(url.pathname + url.search); // the real owner, from their mailbox
     expectPurged(id);
     expect(userRow('victim@example.test')?.email_verified).toBe(1);
-    // The squatter's session is gone.
-    const session = await call('/api/auth/get-session', { jar: squatter });
-    expect(await session.json()).toBeNull();
+    // No session for whoever opened the link: they go to the login page.
+    expect(res.headers.getSetCookie().some((c) => /session_token=[^;]/.test(c))).toBe(false);
+    expect(count('SELECT count(*) AS n FROM sessions WHERE user_id = ?', id)).toBe(0);
   });
 
-  it('a password reset of an unverified account does the same', async () => {
-    const { squatter, id } = await squat();
+  it('a password reset of an unverified account does the same and verifies the address', async () => {
+    const { id } = await squat();
     mailer.sent.length = 0;
     await call('/api/auth/request-password-reset', {
       body: { email: 'victim@example.test', redirectTo: '/reset-password' },
@@ -574,14 +610,11 @@ describe('account pre-hijacking', () => {
     });
     expect(reset.status).toBe(200);
     expectPurged(id);
-    expect(await (await call('/api/auth/get-session', { jar: squatter })).json()).toBeNull();
-    expect(
-      (
-        await call('/api/auth/sign-in/email', {
-          body: { email: 'victim@example.test', password: 'squatter-pass-1' },
-        })
-      ).status,
-    ).toBe(401);
+    expect(userRow('victim@example.test')?.email_verified).toBe(1);
+    const signIn = (password: string) =>
+      call('/api/auth/sign-in/email', { body: { email: 'victim@example.test', password } });
+    expect((await signIn('squatter-pass-1')).status).toBe(401);
+    expect((await signIn('owner-pass-2')).status).toBe(200);
   });
 
   it('a verified account keeps its passkeys and links on a password reset', async () => {
@@ -603,6 +636,55 @@ describe('account pre-hijacking', () => {
     const token = new URL(landing.headers.get('location') ?? '', ORIGIN).searchParams.get('token');
     await call('/api/auth/reset-password', { body: { token, newPassword: 'ann-pass-2' } });
     expect(count('SELECT count(*) AS n FROM passkeys WHERE user_id = ?', id)).toBe(1);
+  });
+});
+
+describe('password sign-in needs a verified address while email is sent', () => {
+  beforeEach(async () => {
+    setup();
+    await bootstrap();
+    await setMode('open');
+  });
+
+  const signIn = (email: string, password: string, jar = new Jar()) =>
+    call('/api/auth/sign-in/email', { body: { email, password }, jar });
+
+  it('sign-up does not sign in; signing in unverified is refused and resends the link', async () => {
+    const jar = await signUpWithEmail('squat@example.test', 'squatter-pass-1', { verified: false });
+    expect(jar.cookies.size).toBe(0);
+    mailer.sent.length = 0;
+
+    const refused = await signIn('squat@example.test', 'squatter-pass-1');
+    expect(refused.status).toBe(403);
+    expect(((await refused.json()) as { code?: string }).code).toBe('EMAIL_NOT_VERIFIED');
+    expect(refused.headers.getSetCookie().some((c) => /session_token=[^;]/.test(c))).toBe(false);
+    expect(mailer.sent).toHaveLength(1);
+    expect(mailer.sent[0]?.to).toBe('squat@example.test');
+    expect(mailer.sent[0]?.text).toContain(encodeURIComponent('/login?verified=1'));
+    expect(mailer.sent[0]?.text).toContain('アカウントは有効になりません');
+
+    // A wrong password says nothing about verification (and sends nothing).
+    mailer.sent.length = 0;
+    expect((await signIn('squat@example.test', 'wrong-password-1')).status).toBe(401);
+    expect(mailer.sent).toHaveLength(0);
+  });
+
+  it('after verifying, the owner signs in normally with the sign-up password', async () => {
+    await signUpWithEmail('ann@example.test', 'correct-horse-1', { verified: false });
+    const link = /https?:\/\/\S+verify-email\?token=\S+/.exec(mailer.sent.at(-1)?.text ?? '')?.[0];
+    const url = new URL(link as string);
+    const res = await call(url.pathname + url.search);
+    expect(res.headers.get('location')).toBe('/account'); // the sign-up's callbackURL, no session
+    expect(res.headers.getSetCookie().some((c) => /session_token=[^;]/.test(c))).toBe(false);
+    expect((await signIn('ann@example.test', 'correct-horse-1')).status).toBe(200);
+  });
+
+  it('instance admins are not locked out while unverified', async () => {
+    await signUpWithEmail('admin@example.test', 'admin-pass-123', { verified: false });
+    h.database.sqlite
+      .prepare("UPDATE users SET role = 'admin' WHERE email = 'admin@example.test'")
+      .run();
+    expect((await signIn('admin@example.test', 'admin-pass-123')).status).toBe(200);
   });
 });
 
