@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_2982ebdf-aa77-465d-9b69-212a9ba7dfb5",
+  "agent_id": "a2c40e5bda05fac31",
+  "subagent_type": "general-purpose",
+  "task_description": "退会 (アカウント削除)",
+  "token_usage": {
+    "input_tokens": 208,
+    "cache_creation_tokens": 486526,
+    "cache_read_tokens": 22400879,
+    "output_tokens": 117764,
+    "api_call_count": 376
+  },
+  "started_at": "2026-12-15T22:07:53.996048+09:00",
+  "completed_at": "2026-12-15T22:24:43.551022+09:00"
+}

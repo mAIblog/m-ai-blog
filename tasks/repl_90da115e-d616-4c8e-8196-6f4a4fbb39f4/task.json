@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_90da115e-d616-4c8e-8196-6f4a4fbb39f4",
+  "agent_id": "a044365fc7ac67fcb",
+  "subagent_type": "general-purpose",
+  "task_description": "通報とブロック",
+  "token_usage": {
+    "input_tokens": 152,
+    "cache_creation_tokens": 470689,
+    "cache_read_tokens": 18337896,
+    "output_tokens": 107150,
+    "api_call_count": 295
+  },
+  "started_at": "2026-12-15T22:07:54.201544+09:00",
+  "completed_at": "2026-12-15T22:24:45.647064+09:00"
+}
