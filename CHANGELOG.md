@@ -10,6 +10,10 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - `/robots.txt`: `/dashboard` `/admin` `/preview` `/api` `/mcp` `/oauth` を Disallow し、Sitemap の行を出します (`Cache-Control: public, max-age=86400`)。
 - プラグインのポートに任意のメソッド `TranslationPort.listGroups` と `PostMetaPort.externalCanonicalPostIds` を追加 (sitemap が一括で読むため)。i18n と zenn-import が実装しています。
 
+### Changed
+
+- 設計メモ (docs/design.md 7.4 認証) と README を現在の実装に合わせて書き直しました。未確認アドレスのパスワードログインの扱い、自動ログインしないこと、確認・再設定時のパスキーや連携の破棄、確認済みアドレスが要る操作、表示名の制限、`BOOTSTRAP_TOKEN` の fail-closed、受け入れたリスクを記載しています。
+
 ## [0.2.0] - 2026-12-15
 
 ### Added
