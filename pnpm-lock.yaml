@@ -365,6 +365,9 @@ importers:
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@opentelemetry/api@1.10.0)(kysely@0.29.9)
+      fflate:
+        specifier: 0.8.4
+        version: 0.8.4
       hono:
         specifier: 5.0.3
         version: 5.0.3
@@ -375,9 +378,6 @@ importers:
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
-      fflate:
-        specifier: 0.8.4
-        version: 0.8.4
 
   packages/theme:
     dependencies:

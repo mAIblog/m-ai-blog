@@ -60,11 +60,18 @@ export const activityPub = definePlugin({
     'post:afterDelete': async ({ post, delivered }, ctx) => {
       if (delivered) await (await runtimeOf(ctx)).remove(post);
     },
+    // Account deletion (design §3.1): the delivered posts and the actor are retracted.
+    'blog:afterDelete': async ({ actor, federatedPostIds }, ctx) =>
+      (await runtimeOf(ctx)).retractActor(actor.id, federatedPostIds),
   },
   jobs: {
     'flush-update': async (payload, ctx) => {
       const postId = (payload as { postId?: unknown } | null)?.postId;
       if (typeof postId === 'string') await (await runtimeOf(ctx)).flushUpdate(postId);
+    },
+    'retract-actor': async (payload, ctx) => {
+      const actorId = (payload as { actorId?: unknown } | null)?.actorId;
+      if (typeof actorId === 'string') await (await runtimeOf(ctx)).continueRetraction(actorId);
     },
   },
   queue: {

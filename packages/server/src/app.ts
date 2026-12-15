@@ -10,6 +10,8 @@ import {
   type PrincipalResolver,
 } from './middleware/principal.ts';
 import { requireSession } from './middleware/session.ts';
+import type { AccountAuth } from './account-auth.ts';
+import { accountRoutes, blogExportRoutes } from './routes/account.ts';
 import { assetRoutes, mediaRoutes, uploadRoutes } from './routes/assets.ts';
 import { blogRoutes } from './routes/blogs.ts';
 import { followRoutes, myPageRoutes } from './routes/follows.ts';
@@ -58,6 +60,8 @@ export interface AppOptions extends ServiceOptions {
   resolvePrincipal?: PrincipalResolver;
   /** Overrides the mailer (tests). */
   mailer?: (env: ServerEnv) => EmailPort;
+  /** Overrides Better Auth for re-authentication before account deletion (tests). */
+  accountAuth?: AccountAuth;
 }
 
 export const createApp = (options: AppOptions = {}) => {
@@ -92,6 +96,7 @@ export const createApp = (options: AppOptions = {}) => {
   app.use('*', async (c, next) => {
     c.set('services', servicesFor(c.env));
     c.set('mailer', mailer(c.env));
+    c.set('accountAuth', options.accountAuth);
     await next();
   });
 
@@ -125,10 +130,12 @@ export const createApp = (options: AppOptions = {}) => {
 
   app.get('/api/me', requireSession(), (c) => c.json({ user: c.get('user') }));
   app.route('/api/me', myPageRoutes);
+  app.route('/api/account', accountRoutes);
   app.route('/api/follows', followRoutes);
   app.route('/api/instance/plugins', pluginAdminRoutes);
 
   app.route('/api/blogs', appearanceRoutes);
+  app.route('/api/blogs', blogExportRoutes);
   app.route('/api/blogs', blogRoutes);
   app.route('/api/blogs', orgBlogRoutes);
   app.route('/api/org-invitations', orgInvitationRoutes);

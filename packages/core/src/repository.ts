@@ -17,6 +17,7 @@ import type { NotificationRepository } from './notifications/repository.ts';
 import type { SiteRepository } from './site/repository.ts';
 import type { FollowRepository } from './follow/repository.ts';
 import type { EditGrantRepository } from './delegation/repository.ts';
+import type { AccountRepository } from './account/repository.ts';
 
 // Persistence port for the service layer. packages/db implements it with Drizzle.
 
@@ -124,7 +125,8 @@ export interface ApprovalRecord {
   id: Id;
   blogId: Id;
   revisionId: Id;
-  approvedBy: Id;
+  /** null once the approving account was deleted. */
+  approvedBy: Id | null;
   /** Set when an agent published under the blog's auto-publish policy. */
   agentClientId: string | null;
   approvedAt: Date;
@@ -301,7 +303,8 @@ export interface Repository
     NotificationRepository,
     MembershipRepository,
     FollowRepository,
-    EditGrantRepository {
+    EditGrantRepository,
+    AccountRepository {
   getInstanceSettings(): Promise<InstanceSettingsRecord>;
   updateInstanceSettings(patch: Partial<InstanceSettingsRecord>): Promise<InstanceSettingsRecord>;
 

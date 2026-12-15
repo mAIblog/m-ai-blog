@@ -1,5 +1,5 @@
 import type { FollowRecord, RemoteActorRecord } from './follow/repository.ts';
-import type { BlogRecord, PostRecord, RevisionRecord } from './repository.ts';
+import type { ActorRecord, BlogRecord, PostRecord, RevisionRecord } from './repository.ts';
 
 export type FollowTarget =
   | { kind: 'local'; blog: BlogRecord }
@@ -16,6 +16,16 @@ export interface HookPayloads {
   'post:federate': { post: PostRecord; revision: RevisionRecord };
   /** `delivered`: the post had reached other servers, so they should be told to drop it. */
   'post:afterDelete': { post: PostRecord; reason: 'deleted' | 'unpublished'; delivered: boolean };
+  /**
+   * A blog and its actor were deleted with an account (design §3.1). `federatedPostIds`: its
+   * posts that had reached other servers; federation plugins retract them and the actor.
+   */
+  'blog:afterDelete': {
+    blog: BlogRecord;
+    actor: ActorRecord;
+    federatedPostIds: string[];
+    reason: 'account_deleted';
+  };
   'follow:afterCreate': { follow: FollowRecord; target: FollowTarget };
   'follow:afterDelete': { follow: FollowRecord; target: FollowTarget };
 }

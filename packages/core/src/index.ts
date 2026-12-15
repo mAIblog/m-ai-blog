@@ -1,3 +1,4 @@
+export * from './account/index.ts';
 export * from './admin/index.ts';
 export * from './agent/index.ts';
 export * from './delegation/index.ts';

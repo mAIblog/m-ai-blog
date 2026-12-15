@@ -411,6 +411,10 @@ describe('legal pages', () => {
     ]) {
       expect(privacy).toContain(topic);
     }
+    // Accounts are deleted by the user (design §7.4.1), not on request to the operator.
+    expect(privacy).toContain('アカウントを削除');
+    expect(privacy).toContain('エクスポート');
+    expect(privacy).not.toContain('運営者に連絡してください');
     const terms = legalTemplate('terms', '  ');
     expect(terms).toContain('# 利用規約');
     expect(terms).toContain('このサイト');

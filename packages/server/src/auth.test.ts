@@ -5,6 +5,7 @@ import {
   type OutgoingEmail,
 } from '@m-ai-blog/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
+import { betterAuthAccountAuth } from './account-auth.ts';
 import { createAuth, type AuthDeps } from './auth.ts';
 import type { ServerEnv } from './env.ts';
 import { createHarness, MemoryKV, type Harness } from './testing.ts';
@@ -744,5 +745,37 @@ describe('display names', () => {
     expect(row.name).not.toMatch(/https|\n/);
     expect(Array.from(row.name).length).toBeLessThanOrEqual(50);
     expect(row.name.startsWith('Octo')).toBe(true);
+  });
+});
+
+describe('re-authentication before account deletion (betterAuthAccountAuth)', () => {
+  it("checks the signed-in user's password and expires the session cookies", async () => {
+    setup();
+    await bootstrap();
+    await setMode('open');
+    const jar = await signUpWithEmail();
+    const accountAuth = betterAuthAccountAuth(auth);
+    const headers = new Headers({ origin: ORIGIN, cookie: jar.header() });
+    expect(await accountAuth.verifyPassword(headers, 'correct-horse-1')).toBe(true);
+    expect(await accountAuth.verifyPassword(headers, 'wrong-horse-1')).toBe(false);
+    // No session, no answer.
+    expect(
+      await accountAuth.verifyPassword(new Headers({ origin: ORIGIN }), 'correct-horse-1'),
+    ).toBe(false);
+    const cookies = await accountAuth.expiredSessionCookies();
+    expect(cookies.some((c) => c.startsWith('better-auth.session_token=;'))).toBe(true);
+    expect(cookies.every((c) => c.includes('Max-Age=0'))).toBe(true);
+  });
+
+  it('has no password to check for a GitHub-only account', async () => {
+    setup();
+    await bootstrap();
+    await setMode('open');
+    const jar = new Jar();
+    expect(await githubSignIn(jar)).toBe('/dashboard');
+    const headers = new Headers({ origin: ORIGIN, cookie: jar.header() });
+    expect(await betterAuthAccountAuth(auth).verifyPassword(headers, 'anything-at-all')).toBe(
+      false,
+    );
   });
 });

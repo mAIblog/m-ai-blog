@@ -9,6 +9,7 @@ import {
 } from '../ports.ts';
 import type { Repository } from '../repository.ts';
 import { AgentToolRegistry } from '../agent/tools.ts';
+import { AccountService } from '../account/account-service.ts';
 import { AgentPolicyService } from './agent-policy-service.ts';
 import { AgentQuotaService } from './agent-quota-service.ts';
 import { AssetService } from './asset-service.ts';
@@ -66,6 +67,8 @@ export interface Services {
   admin: AdminService;
   orgs: OrgService;
   delegation: DelegationService;
+  /** Account deletion (design §3.1). */
+  accounts: AccountService;
 }
 
 export function createServices(deps: ServiceDeps): Services {
@@ -106,6 +109,7 @@ export function createServices(deps: ServiceDeps): Services {
     admin: new AdminService(context),
     orgs: new OrgService(context),
     delegation: new DelegationService(context, posts, suggestions),
+    accounts: new AccountService(context),
   };
 }
 

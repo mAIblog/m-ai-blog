@@ -6,7 +6,9 @@ export default async function AccountPage() {
       <title>アカウント設定</title>
       <meta name="robots" content="noindex" />
       <h1 className="page-title">アカウント設定</h1>
-      <p className="page-lead">メールアドレスと、ログイン方法 (パスワード・GitHub・パスキー)。</p>
+      <p className="page-lead">
+        メールアドレス、ログイン方法 (パスワード・GitHub・パスキー)、アカウントの削除。
+      </p>
       <AccountSettings />
     </section>
   );
