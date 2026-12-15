@@ -62,6 +62,14 @@ export interface ContactSettings {
    * suspended, deleted): nothing is posted until a manager enters the URL again.
    */
   webhookActive: boolean;
+  /**
+   * At least one destination would receive a message now: a selected recipient who is still
+   * allowed (and email can be sent), or an active webhook. An enabled form without one is not
+   * published (404) until this is fixed.
+   */
+  deliverable: boolean;
+  /** The public page is up and takes messages (enabled, Turnstile keys, deliverable). */
+  published: boolean;
   /** Email can actually be sent (EMAIL + MAIL_FROM, or local development). */
   emailAvailable: boolean;
   dailyLimit: number;
@@ -115,10 +123,15 @@ export class ContactService {
     return this.#ctx.config.contactCaptchaSiteKey;
   }
 
-  /** Whether the form accepts messages (enabled, and the instance has Turnstile keys). */
+  /**
+   * Whether the form is public and accepts messages: enabled, the instance has Turnstile keys, and
+   * at least one destination would really receive a message (see #destinations).
+   */
   async isOpen(ref: ContactFormRef): Promise<boolean> {
     if (!this.captchaSiteKey) return false;
-    return (await this.#ctx.repo.getContactForm(ref)).enabled;
+    const record = await this.#ctx.repo.getContactForm(ref);
+    if (!record.enabled) return false;
+    return this.#deliverable(await this.#destinations(ref, record, null));
   }
 
   async getPublicInstanceForm(): Promise<PublicContactForm | null> {
@@ -243,6 +256,18 @@ export class ContactService {
           { reason: 'no_delivery_method' },
         );
       }
+      // Turning the form on: a stopped webhook (its setter no longer manages the form) or
+      // recipients who lost their verified address do not count.
+      if (!current.enabled) {
+        const destinations = await this.#destinations(ref, { ...current, ...next }, blog);
+        if (!this.#deliverable(destinations)) {
+          throw new DomainError(
+            'validation',
+            'none of the chosen destinations can receive messages',
+            { reason: 'no_delivery_method' },
+          );
+        }
+      }
     }
 
     const saved =
@@ -327,11 +352,10 @@ export class ContactService {
       actor = blog ? await repo.getActor(blog.actorId) : null;
       if (!blog || !actor) return null;
     }
-    const [site, candidates] = await Promise.all([
+    const [site, destinations] = await Promise.all([
       repo.getSiteSettings(),
-      this.#candidates(ref, blog),
+      this.#destinations(ref, record, blog),
     ]);
-    const selected = new Set(record.recipientUserIds);
     const path = actor ? `/@${actor.handle}/contact` : '/contact';
     return {
       label: {
@@ -341,12 +365,34 @@ export class ContactService {
         handle: actor?.handle ?? null,
         pageUrl: options.origin ? new URL(path, options.origin).toString() : null,
       },
-      recipients: candidates.filter((u) => selected.has(u.id)),
+      recipients: destinations.recipients,
       webhook:
-        record.webhookUrl && (await this.#managesForm(ref, record.webhookSetByUserId, blog))
+        record.webhookUrl && destinations.webhookActive
           ? { url: record.webhookUrl, format: record.webhookFormat, secret: record.webhookSecret }
           : null,
     };
+  }
+
+  /**
+   * Who would get a message now: the selected recipients still allowed (verified, active, owner /
+   * admin), and whether the webhook's setter still manages the form.
+   */
+  async #destinations(
+    ref: ContactFormRef,
+    record: ContactFormRecord,
+    blog: BlogRecord | null,
+  ): Promise<{ candidates: ContactUser[]; recipients: ContactUser[]; webhookActive: boolean }> {
+    const [candidates, webhookActive] = await Promise.all([
+      this.#candidates(ref, blog),
+      record.webhookUrl ? this.#managesForm(ref, record.webhookSetByUserId, blog) : false,
+    ]);
+    const selected = new Set(record.recipientUserIds);
+    return { candidates, recipients: candidates.filter((u) => selected.has(u.id)), webhookActive };
+  }
+
+  /** Email recipients count only where email can really be sent. */
+  #deliverable(d: { recipients: ContactUser[]; webhookActive: boolean }): boolean {
+    return d.webhookActive || (d.recipients.length > 0 && this.#ctx.config.contactEmailAvailable);
   }
 
   /** Whether the user still manages the form: an active admin, or an owner / admin of the blog. */
@@ -400,22 +446,24 @@ export class ContactService {
     blog: BlogRecord | null = null,
   ): Promise<ContactSettings> {
     const { repo, clock } = this.#ctx;
-    const [candidates, todayCount, webhookActive] = await Promise.all([
-      this.#candidates(ref, blog),
+    const [destinations, todayCount] = await Promise.all([
+      this.#destinations(ref, record, blog),
       repo.getContactDailyCount(contactFormKey(ref), clock.now().toISOString().slice(0, 10)),
-      record.webhookUrl ? this.#managesForm(ref, record.webhookSetByUserId, blog) : false,
     ]);
-    const selected = new Set(record.recipientUserIds);
+    const { candidates, recipients, webhookActive } = destinations;
+    const deliverable = this.#deliverable(destinations);
     return {
       form: ref.kind,
       enabled: record.enabled,
       captchaConfigured: Boolean(this.captchaSiteKey),
-      recipients: candidates.filter((u) => selected.has(u.id)),
+      recipients,
       candidates,
       webhookUrl: record.webhookUrl,
       webhookFormat: record.webhookFormat,
       webhookSecretMasked: maskWebhookSecret(record.webhookSecret),
       webhookActive,
+      deliverable,
+      published: record.enabled && Boolean(this.captchaSiteKey) && deliverable,
       emailAvailable: this.#ctx.config.contactEmailAvailable,
       dailyLimit: CONTACT_DAILY_LIMIT,
       todayCount: Math.min(todayCount, CONTACT_DAILY_LIMIT),

@@ -689,6 +689,87 @@ describe('contact forms', () => {
     expect((await plan())?.webhook?.url).toBe('https://hooks.example.com/in2');
   });
 
+  it('unpublishes a form that has no destination left that would receive', async () => {
+    const admin = { via: 'session' as const, userId: 'admin' };
+    await h.services.contact.updateSettings(
+      admin,
+      { kind: 'instance' },
+      {
+        enabled: true,
+        webhookUrl: 'https://hooks.example.com/in',
+        webhookFormat: 'slack',
+      },
+    );
+    expect(await h.services.contact.getPublicInstanceForm()).not.toBeNull();
+    expect((await h.services.site.getSite()).contactForm).toBe(true);
+
+    h.database.sqlite.prepare("UPDATE users SET role = 'member' WHERE id = 'admin'").run();
+    expect(await h.services.contact.getPublicInstanceForm()).toBeNull();
+    expect((await h.services.site.getSite()).contactForm).toBe(false);
+    expect((await request('/api/contact', { method: 'POST', body: message() })).status).toBe(404);
+    expect(fetchCalls).toHaveLength(0);
+    expect(contactJobs()).toHaveLength(0);
+    const settings = (await (await request('/api/site/contact', { user: 'admin2' })).json()) as {
+      enabled: boolean;
+      deliverable: boolean;
+      published: boolean;
+    };
+    expect(settings).toMatchObject({ enabled: true, deliverable: false, published: false });
+
+    // A manager entering a webhook again publishes it.
+    await h.services.contact.updateSettings(
+      { via: 'session', userId: 'admin2' },
+      { kind: 'instance' },
+      {
+        webhookUrl: 'https://hooks.example.com/in2',
+      },
+    );
+    expect(await h.services.contact.getPublicInstanceForm()).not.toBeNull();
+    expect((await request('/api/contact', { method: 'POST', body: message() })).status).toBe(202);
+  });
+
+  it('unpublishes a blog form whose only recipient lost the verified address', async () => {
+    await request(`/api/blogs/${blogId}/contact`, {
+      method: 'PUT',
+      user: 'alice',
+      body: json({ enabled: true, recipientUserIds: ['alice'] }),
+    });
+    expect(await h.services.contact.isOpen({ kind: 'blog', blogId })).toBe(true);
+    h.database.sqlite.prepare('UPDATE users SET email_verified = 0 WHERE id = ?').run('alice');
+    expect(await h.services.contact.isOpen({ kind: 'blog', blogId })).toBe(false);
+    expect(await h.services.contact.getPublicBlogForm('alice')).toBeNull();
+    expect(
+      (await request('/api/contact/blogs/alice', { method: 'POST', body: message() })).status,
+    ).toBe(404);
+  });
+
+  it('does not count a stopped webhook when enabling a form', async () => {
+    await h.services.contact.updateSettings(
+      { via: 'session', userId: 'admin' },
+      { kind: 'instance' },
+      {
+        webhookUrl: 'https://hooks.example.com/in',
+        webhookFormat: 'slack',
+      },
+    );
+    h.database.sqlite.prepare("UPDATE users SET status = 'suspended' WHERE id = 'admin'").run();
+    const res = await request('/api/site/contact', {
+      method: 'PUT',
+      user: 'admin2',
+      body: json({ enabled: true }),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ details: { reason: 'no_delivery_method' } });
+    expect(
+      (
+        await h.services.contact.getSettings(
+          { via: 'session', userId: 'admin2' },
+          { kind: 'instance' },
+        )
+      ).enabled,
+    ).toBe(false);
+  });
+
   it('stops a blog webhook once its setter no longer manages the blog', async () => {
     await h.services.contact.updateSettings(
       { via: 'session', userId: 'org-admin' },

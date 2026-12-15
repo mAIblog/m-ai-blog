@@ -3,6 +3,7 @@ import type { Id } from '../domain.ts';
 import { DomainError, notFound } from '../errors.ts';
 import type { Principal } from '../principal.ts';
 import type { BlobObject, BlobStore } from '../ports.ts';
+import { ContactService } from '../contact/contact-service.ts';
 import { audit } from '../services/audit.ts';
 import type { ServiceContext } from '../services/context.ts';
 import {
@@ -421,7 +422,9 @@ export class SiteService {
       activeThemeId: s.activeThemeId,
       allowBlogAppearanceOverride: s.allowBlogAppearanceOverride,
       legal: { terms: Boolean(s.termsMarkdown), privacy: Boolean(s.privacyMarkdown) },
-      contactForm: s.contactEnabled && Boolean(this.#ctx.config.contactCaptchaSiteKey),
+      // Only when the form is really published (it also needs a destination that receives).
+      contactForm:
+        s.contactEnabled && (await new ContactService(this.#ctx).isOpen({ kind: 'instance' })),
     };
   }
 

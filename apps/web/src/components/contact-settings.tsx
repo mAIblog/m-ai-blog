@@ -161,6 +161,12 @@ export function ContactSettingsForm({
           が設定されていません。キーが設定されるまで、フォームは有効にできず公開もされません。
         </p>
       )}
+      {settings.enabled && !settings.deliverable && (
+        <p className={cls.notice} role="status">
+          現在届く送り先がないため公開されていません。確認済みのメールの送り先を選ぶか
+          (メールを送れるインスタンスのみ)、Webhook の URL を入力し直してください。
+        </p>
+      )}
       {settings.limitReachedToday && (
         <p className={cls.notice} role="status">
           本日上限到達: 今日 (UTC) はすでに {settings.dailyLimit}{' '}
@@ -292,7 +298,7 @@ export function ContactSettingsForm({
             秘密鍵を作り直す
           </button>
         )}
-        {settings.enabled && (
+        {settings.published && (
           <a className={cls.button} href={publicPath} target="_blank" rel="noopener">
             公開ページを見る
           </a>
