@@ -1,0 +1,18 @@
+{
+  "tool_use_id": "repl_f3ecd936-e706-4db0-8bf9-f33b3b868781",
+  "agent_id": "a79548e1f5028310a",
+  "subagent_type": "general-purpose",
+  "task_description": "Landing site and bootstrap token",
+  "files": [
+    "packages/core/src/services/context.ts"
+  ],
+  "token_usage": {
+    "input_tokens": 98,
+    "cache_creation_tokens": 246768,
+    "cache_read_tokens": 7387588,
+    "output_tokens": 83155,
+    "api_call_count": 207
+  },
+  "started_at": "2026-12-15T11:05:05.90802+09:00",
+  "completed_at": "2026-12-15T11:18:51.420699+09:00"
+}
