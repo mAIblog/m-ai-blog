@@ -1326,8 +1326,13 @@ describe('moderation (design §7.6)', () => {
         activity('https://ok.example/users/m'),
       );
       expect(rfc.status).toBe(403);
-      // The activity claims an actor there.
-      expect((await post({}, activity('https://evil.example/users/m'))).status).toBe(403);
+      // The activity claims an actor there (read only from a body of a declared length).
+      const claimed = activity('https://evil.example/users/m');
+      const length = { 'content-length': String(new TextEncoder().encode(claimed).byteLength) };
+      expect((await post(length, claimed)).status).toBe(403);
+      // Without a length the body is not peeked: Fedify wants a signature, and its key and
+      // actor are checked from there.
+      expect((await post({}, claimed)).status).not.toBe(200);
       // Others reach Fedify (which wants a signature).
       expect((await post({}, activity('https://ok.example/users/m'))).status).not.toBe(403);
     });
