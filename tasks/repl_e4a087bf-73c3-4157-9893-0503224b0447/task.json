@@ -1,0 +1,7 @@
+{
+  "tool_use_id": "repl_e4a087bf-73c3-4157-9893-0503224b0447",
+  "agent_id": "a68e3d5338f774344",
+  "subagent_type": "general-purpose",
+  "task_description": "Editor TOC toggle",
+  "started_at": "2026-12-15T14:06:12.453315+09:00"
+}

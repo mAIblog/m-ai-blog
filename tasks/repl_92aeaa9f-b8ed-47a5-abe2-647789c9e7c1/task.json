@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_92aeaa9f-b8ed-47a5-abe2-647789c9e7c1",
+  "agent_id": "aa8425f60067e0ce9",
+  "subagent_type": "general-purpose",
+  "task_description": "Post table of contents",
+  "token_usage": {
+    "input_tokens": 78,
+    "cache_creation_tokens": 155554,
+    "cache_read_tokens": 4245733,
+    "output_tokens": 34007,
+    "api_call_count": 161
+  },
+  "started_at": "2026-12-15T13:43:44.475107+09:00",
+  "completed_at": "2026-12-15T13:51:49.825369+09:00"
+}
