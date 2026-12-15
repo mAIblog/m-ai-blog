@@ -9,6 +9,7 @@ import {
 import { Follow, isActor, Undo, type Actor } from '@fedify/vocab';
 import {
   DomainError,
+  MAIBLOG_VERSION,
   type ActorRecord,
   type FederationPort,
   type PostRecord,
@@ -18,7 +19,7 @@ import type { PluginContext, PluginQueueMessage } from '@m-ai-blog/plugin-sdk';
 import { acceptOf, FOLLOW_PATH, registerFederation } from './federation.ts';
 import { buildCreate, buildDelete, buildUpdate, loadPublishedPost } from './objects.ts';
 import { isBlocked, recipientOf, saveRemoteActor } from './remote.ts';
-import { PLUGIN_VERSION, type ApSettings } from './settings.ts';
+import type { ApSettings } from './settings.ts';
 import { ApStore, type FollowerWithActor } from './store.ts';
 import { SyndicationService } from './syndication-service.ts';
 import type { ApData } from './types.ts';
@@ -346,7 +347,7 @@ async function build(plugin: PluginContext<ApSettings>): Promise<ApRuntime> {
     ...(queue && { queue, manuallyStartQueue: true }),
     ...(plugin.origin && { origin: plugin.origin }),
     allowPrivateAddress,
-    userAgent: { software: `maiblog/${PLUGIN_VERSION}` },
+    userAgent: { software: `maiblog/${MAIBLOG_VERSION}` },
   });
   return new ApRuntime(plugin, federation, {
     allowPrivateAddress,

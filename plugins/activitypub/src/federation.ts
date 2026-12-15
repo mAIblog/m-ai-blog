@@ -23,7 +23,13 @@ import {
   type Object as ApObject,
 } from '@fedify/vocab';
 export { isOwnObject } from './content.ts';
-import { approversOf, SOFTWARE_NAME } from '@m-ai-blog/core';
+import {
+  approversOf,
+  MAIBLOG_HOMEPAGE_URL,
+  MAIBLOG_REPOSITORY_URL,
+  MAIBLOG_VERSION,
+  SOFTWARE_NAME,
+} from '@m-ai-blog/core';
 import { contentOf, fetchAnnounced, isOwnObject } from './content.ts';
 import { buildActor, buildArticle, buildCreate, loadPublishedPost } from './objects.ts';
 import { isBlocked, saveRemoteActor } from './remote.ts';
@@ -35,7 +41,6 @@ import {
   refreshSubmissions,
   removeSubmissions,
 } from './syndication.ts';
-import { PLUGIN_VERSION } from './settings.ts';
 import type { KeyKind } from './store.ts';
 import { repoOf, type ApData } from './types.ts';
 
@@ -250,7 +255,12 @@ export function registerFederation(federation: Federatable<ApData>): void {
     const usage = await c.data.store.instanceUsage();
     const settings = await repoOf(c.data).getInstanceSettings();
     return {
-      software: { name: SOFTWARE_NAME, version: PLUGIN_VERSION },
+      software: {
+        name: SOFTWARE_NAME,
+        version: MAIBLOG_VERSION,
+        repository: new URL(MAIBLOG_REPOSITORY_URL),
+        homepage: new URL(MAIBLOG_HOMEPAGE_URL),
+      },
       protocols: ['activitypub'],
       openRegistrations: settings.registrationMode === 'open',
       usage: { users: { total: usage.users }, localPosts: usage.posts, localComments: 0 },

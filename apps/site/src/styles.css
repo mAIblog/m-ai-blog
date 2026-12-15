@@ -895,6 +895,12 @@ details.transcript ol {
   font-size: 1.3rem;
 }
 
+.site-footer__version {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin-left: 0.4rem;
+}
+
 .site-footer__links {
   display: flex;
   flex-wrap: wrap;

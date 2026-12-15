@@ -15,7 +15,7 @@ import {
   Undo,
   Update,
 } from '@fedify/vocab';
-import type { Principal } from '@m-ai-blog/core';
+import { MAIBLOG_VERSION, type Principal } from '@m-ai-blog/core';
 import type { PluginContext, PluginRuntime } from '@m-ai-blog/plugin-sdk';
 import { sqlitePluginDatabase } from '@m-ai-blog/plugin-sdk/testing';
 import { attachPlugins, createApp, type ServerEnv } from '@m-ai-blog/server';
@@ -973,9 +973,12 @@ describe('HTTP endpoints (real Fedify)', () => {
     const discovery = await server.request(`${ORIGIN}/.well-known/nodeinfo`, {}, env);
     expect(discovery.status).toBe(200);
     const nodeinfo = await server.request(`${ORIGIN}/nodeinfo/2.1`, {}, env);
-    expect(((await nodeinfo.json()) as { software: { name: string } }).software.name).toBe(
-      'maiblog',
-    );
+    expect(((await nodeinfo.json()) as { software: unknown }).software).toEqual({
+      name: 'maiblog',
+      version: MAIBLOG_VERSION,
+      repository: 'https://github.com/mAIblog/m-ai-blog',
+      homepage: 'https://maiblog.dev/',
+    });
 
     const outbox = await server.request(`${ORIGIN}/users/${actor.id}/outbox`, { headers: AP }, env);
     expect(((await outbox.json()) as { totalItems: number }).totalItems).toBe(1);

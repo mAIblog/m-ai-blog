@@ -194,14 +194,17 @@ function header(page: PageMeta): string {
     </header>`;
 }
 
-function footer(page: PageMeta): string {
+function footer(page: PageMeta, version: string): string {
   const t = UI[page.lang];
   const home = homeOf(page.lang);
   return `<footer class="site-footer">
       <div class="wrap site-footer__inner">
         <div class="site-footer__brand">
           <img src="/brand/mAIblog-mark.svg" alt="" width="40" height="40" />
-          <p>mAIblog</p>
+          <p>
+            mAIblog
+            <a class="site-footer__version" href="${REPO_URL}/releases/tag/v${version}">v${version}</a>
+          </p>
         </div>
         <ul class="site-footer__links">
           <li><a href="${INSTANCE_URL}">${t.instance}</a></li>
@@ -222,14 +225,21 @@ const pathOf = (htmlPath: string): string => {
   return htmlPath.replace(/index\.html$/, '');
 };
 
-/** Fills the placeholders of one page: head, header, footer and the video base URL. */
-export function renderPage(html: string, htmlPath: string, options: { mediaBase: string }): string {
+/**
+ * Fills the placeholders of one page: head, header, footer (with the product version) and the
+ * video base URL.
+ */
+export function renderPage(
+  html: string,
+  htmlPath: string,
+  options: { mediaBase: string; version: string },
+): string {
   const path = pathOf(htmlPath);
   const page = PAGES[path];
   if (!page) throw new Error(`apps/site: no page metadata for ${htmlPath}`);
   return html
     .replace('<!-- site:head -->', head(path, page))
     .replace('<!-- site:header -->', header(page))
-    .replace('<!-- site:footer -->', footer(page))
+    .replace('<!-- site:footer -->', footer(page, options.version))
     .replaceAll('%MEDIA_BASE%', options.mediaBase);
 }

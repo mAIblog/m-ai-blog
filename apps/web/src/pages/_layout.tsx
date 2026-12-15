@@ -1,3 +1,4 @@
+import { MAIBLOG_VERSION, releaseUrlOf } from '@m-ai-blog/core';
 import type { ReactNode } from 'react';
 import { ThemeToggle } from '../components/site/theme-toggle.tsx';
 import { pageOwnsOgImage } from '../lib/og-image.ts';
@@ -119,7 +120,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <div className="site-footer-inner">
             <span>{site.name}</span>
             <a href="/feed.xml">RSS</a>
-            <span className="muted">Powered by mAIblog</span>
+            <span className="muted">
+              Powered by mAIblog{' '}
+              <a href={releaseUrlOf()} rel="noopener">
+                v{MAIBLOG_VERSION}
+              </a>
+            </span>
             {serverEnv().OGP && (
               <span className="muted">
                 OGP 画像の絵文字:{' '}

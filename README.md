@@ -361,6 +361,16 @@ MAI_OGP=1 pnpm dev    # apps/web/waku.config.ts が auxiliaryWorkers: [{ configP
 2. `pnpm --filter @m-ai-blog/ogp deploy` (公開ルートなし: `workers_dev: false`。本体からの service binding 専用)。
 3. 本体の `apps/web/wrangler.jsonc` の `services` (`{ "binding": "OGP", "service": "m-ai-blog-ogp" }`) を、本番なら `env.production` にも足して本体をデプロイする。
 
+## バージョン
+
+mAIblog は [Semantic Versioning](https://semver.org/lang/ja/) でバージョンを付けます。製品のバージョンは 1 つで、ルートの `package.json` と `apps/*`・`packages/*` が同じ値を持ち、`packages/core` の `MAIBLOG_VERSION` がそれと一致することをテストで確かめています (プラグインは各自のバージョン)。サイトのフッター、紹介サイトのフッター、NodeInfo に表示されます。1.0.0 までは minor の更新でも互換性のない変更が入ることがあります。変更の記録は [CHANGELOG.md](CHANGELOG.md)。
+
+リリースの手順:
+
+1. ルートと `apps/*`・`packages/*` の `package.json`、`packages/core/src/version.ts` のバージョンを上げる
+2. [CHANGELOG.md](CHANGELOG.md) に変更を書く
+3. コミットして `git tag vX.Y.Z` を付ける
+
 ## メモ
 
 - `@cloudflare/vite-plugin` は v1 系 (1.72.x) に固定しています。v2 は `cloudflare.config.ts` と `cf` CLI 前提で、Waku 1.0.0-rc.6 の Cloudflare アダプタ (wrangler 設定を前提にした build) と組み合わせられないためです。

@@ -2,6 +2,7 @@ import { Offer, Reject } from '@fedify/vocab';
 import { getDocumentLoader } from '@fedify/vocab-runtime';
 import {
   DomainError,
+  MAIBLOG_VERSION,
   requireBlogCapability,
   requireSessionPrincipal,
   SOFTWARE_NAME,
@@ -25,7 +26,6 @@ import {
 import { articleUri, loadPublishedPost } from './objects.ts';
 import { recipientOf } from './remote.ts';
 import type { ApRuntime } from './runtime.ts';
-import { PLUGIN_VERSION } from './settings.ts';
 import type { PlacementRow, RemoteGrantRow, SubmissionRow, SubmissionStatus } from './store.ts';
 import {
   buildGrantDocument,
@@ -393,7 +393,7 @@ export class SyndicationService {
     // Fedify's loader caches documents; rotated keys and member lists need the live answer.
     const fresh = getDocumentLoader({
       allowPrivateAddress: this.#runtime.allowPrivateAddress,
-      userAgent: { software: `maiblog/${PLUGIN_VERSION}` },
+      userAgent: { software: `maiblog/${MAIBLOG_VERSION}` },
     });
     const signature = await verifyDelegatedRequest(request, {
       ...loaders,
