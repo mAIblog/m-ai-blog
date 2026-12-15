@@ -49,7 +49,7 @@
         "title": "~ — zsh",
         "steps": [
           {
-            "cmd": "git clone https://github.com/sasagar/m-ai-blog.git",
+            "cmd": "git clone https://github.com/mAIblog/m-ai-blog.git",
             "output": [
               "Cloning into 'm-ai-blog'...",
               "done."
@@ -84,6 +84,9 @@
           },
           {
             "comment": "# 出力を apps/web/.dev.vars の BETTER_AUTH_SECRET に設定"
+          },
+          {
+            "comment": "# ALLOW_INSECURE_LOCAL_BOOTSTRAP=true は見本のまま (localhost だけ、最初の登録が管理者に)"
           }
         ]
       }
@@ -99,8 +102,8 @@
             "cmd": "pnpm db:migrate:local",
             "output": [
               "Migrations to be applied:",
-              "0000_init.sql … 0010_delegation_and_actor_url.sql",
-              "✅ Applied 11 migrations (local)"
+              "0000_init.sql … 0012_passkeys.sql",
+              "✅ Applied 13 migrations (local)"
             ]
           }
         ]
@@ -204,7 +207,7 @@
           {
             "cmd": "grep -n \"_id\\|\\\"id\\\"\" apps/web/wrangler.jsonc",
             "output": [
-              "17:      \"database_id\": \"<D1 の ID>\",",
+              "18:      \"database_id\": \"<D1 の ID>\",",
               "31:      \"id\": \"<KV の ID>\",",
               "36:      \"id\": \"<OAUTH_KV の ID>\","
             ]
@@ -224,6 +227,21 @@
             "output": [
               "✔ Enter a secret value: ********",
               "✨ Success! Uploaded secret BETTER_AUTH_SECRET"
+            ]
+          },
+          {
+            "comment": "# 最初の管理者を作るためのトークン (必須)"
+          },
+          {
+            "cmd": "openssl rand -hex 32",
+            "output": [
+              "9f2c…(ランダムな文字列)"
+            ]
+          },
+          {
+            "cmd": "pnpm --filter @m-ai-blog/web exec wrangler secret put BOOTSTRAP_TOKEN",
+            "output": [
+              "✨ Success! Uploaded secret BOOTSTRAP_TOKEN"
             ]
           },
           {
@@ -257,9 +275,9 @@
           {
             "cmd": "pnpm --filter @m-ai-blog/web exec wrangler d1 migrations apply DB --remote",
             "output": [
-              "Migrations to be applied: 11",
-              "? About to apply 11 migration(s). Ok to proceed? › yes",
-              "✅ Applied 11 migrations (remote)"
+              "Migrations to be applied: 13",
+              "? About to apply 13 migration(s). Ok to proceed? › yes",
+              "✅ Applied 13 migrations (remote)"
             ]
           }
         ]
@@ -286,6 +304,9 @@
               "Deployed m-ai-blog triggers",
               "  https://m-ai-blog.<account>.workers.dev"
             ]
+          },
+          {
+            "comment": "# 公開 URL の /signup?bootstrap=<BOOTSTRAP_TOKEN> で最初の管理者を登録"
           }
         ]
       }
