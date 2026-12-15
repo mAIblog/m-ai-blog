@@ -1,0 +1,139 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9W29TNW9YE1W2ENR5GM43PZ",
+  "session_id": "af8fc394-474e-432c-884a-adf74ca07079",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-15T05:20:17.784184Z",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "save_step_count": 2,
+  "files_touched": [
+    "apps/web/src/components/editor/agent-policy-form.tsx",
+    "apps/web/src/components/editor/agent-quotas.ts",
+    "apps/web/src/components/editor/agents-page.tsx",
+    "apps/web/src/components/editor/types.ts",
+    "apps/web/src/components/site/site-admin.tsx",
+    "apps/web/src/pages/admin/site.tsx",
+    "apps/web/src/styles/site.css",
+    "packages/core/src/agent/index.ts",
+    "packages/core/src/agent/policy.ts",
+    "packages/core/src/agent/quota.ts",
+    "packages/core/src/agent/tools.ts",
+    "packages/core/src/errors.ts",
+    "packages/core/src/principal.ts",
+    "packages/core/src/repository.ts",
+    "packages/core/src/services/agent-policy-service.ts",
+    "packages/core/src/services/agent-quota-service.ts",
+    "packages/core/src/services/audit.ts",
+    "packages/core/src/services/index.ts",
+    "packages/core/src/services/post-service.ts",
+    "packages/core/src/services/settings-service.ts",
+    "packages/db/migrations/meta/_journal.json",
+    "packages/db/src/repository.ts",
+    "packages/db/src/schema/governance.ts",
+    "packages/db/src/schema/instance.ts",
+    "packages/server/src/agent-flow.test.ts",
+    "packages/server/src/agent-services.test.ts",
+    "packages/server/src/env.ts",
+    "packages/server/src/http.ts",
+    "packages/server/src/mcp/rate-limit.ts",
+    "packages/server/src/mcp/server.ts",
+    "packages/server/src/mcp/tools.ts",
+    "packages/server/src/oauth/provider.ts",
+    "packages/server/src/oauth/routes.ts",
+    "packages/server/src/rate-limit.test.ts",
+    "packages/server/src/schemas.ts",
+    "plugins/activitypub/src/routes.ts",
+    "plugins/activitypub/src/syndication.test.ts",
+    "plugins/i18n/src/routes.ts",
+    "plugins/zenn-import/src/mcp.ts",
+    "plugins/zenn-import/src/routes.ts",
+    "plugins/zenn-import/src/service.ts",
+    "plugins/zenn-import/src/zenn-import.test.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "06bf0b5b1d24",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 2,
+    "cache_creation_tokens": 631,
+    "cache_read_tokens": 366092,
+    "output_tokens": 431,
+    "api_call_count": 1,
+    "subagent_tokens": {
+      "input_tokens": 22,
+      "cache_creation_tokens": 24296,
+      "cache_read_tokens": 2953650,
+      "output_tokens": 8736,
+      "api_call_count": 11
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 1178,
+    "cache_creation_tokens": 1427507,
+    "cache_read_tokens": 127749988,
+    "output_tokens": 353093,
+    "api_call_count": 565,
+    "subagent_tokens": {
+      "input_tokens": 3996,
+      "cache_creation_tokens": 9623263,
+      "cache_read_tokens": 367279438,
+      "output_tokens": 2563197,
+      "api_call_count": 1987
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 600,
+    "layers": {
+      "betterleaks": 6,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 34,
+      "credentialed_uri": 0,
+      "entropy": 581,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-repl_7d2873f1-bc58-41d9-92cf-240b16752d64",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "anthropic-skills:my-writing-style"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "21e18184e250",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 19366,
+        "end": 19367,
+        "entry_ids": [
+          "b7b6eebc-b2d2-49ff-8887-7e70c42d5f8d"
+        ],
+        "tool_use_id": "repl_7d2873f1-bc58-41d9-92cf-240b16752d64"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "repl_7d2873f1-bc58-41d9-92cf-240b16752d64"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: anthropic-skills:my-writing-style",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 73
+  }
+}
