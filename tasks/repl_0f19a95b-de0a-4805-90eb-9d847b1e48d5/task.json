@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_0f19a95b-de0a-4805-90eb-9d847b1e48d5",
+  "agent_id": "a249c36457b7ed16e",
+  "subagent_type": "general-purpose",
+  "task_description": "Publish-now, grace UI, PUBLISH_MODE",
+  "token_usage": {
+    "input_tokens": 92,
+    "cache_creation_tokens": 181580,
+    "cache_read_tokens": 5617071,
+    "output_tokens": 33826,
+    "api_call_count": 171
+  },
+  "started_at": "2026-12-15T09:21:03.247213+09:00",
+  "completed_at": "2026-12-15T09:27:21.784341+09:00"
+}
