@@ -4,6 +4,8 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+
 ### Added
 
 - ブロック: マイページから、リモートのアカウント (`@user@host` / URL) やサーバー (ホスト名、サブドメインを含む) をブロックできます。ブロックした相手は自分のブログをフォローできなくなり (今のフォロワーからも外します)、自分のフォローも解除し、タイムラインから除きます。フォロワーとタイムラインに「ブロック」ボタン。
@@ -15,6 +17,9 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - 利用規約とプライバシーポリシー。インスタンス管理者がサイト設定 (`/admin/site`) で Markdown で書き、`/terms` と `/privacy` で公開します (記事と同じ Markdown のレンダリングとサニタイズ)。設定したものだけ、フッターと新規登録の画面にリンクが出ます。両方を設定すると、新規登録のボタンが「利用規約とプライバシーポリシーに同意して登録」になります。保存する情報 (メールアドレス、表示名、記事とリビジョン、画像、エージェントの接続と監査ログ、ActivityPub でほかのサーバーに送られる情報、Cookie) と削除の方法をまとめた日本語の雛形を「雛形を挿入」で入れられます。変更は監査ログ (`site.update_legal`) に記録し、編集は Web のセッションからだけできます。
 - 紹介サイトのセットアップに、利用規約とプライバシーポリシーの設定の案内を追加。
 - 退会とモデレーション: 退会するユーザーのブロックは削除し、本人が出した通報は通報者と自由記述を消して (理由と対象は管理者のために残します) 残します。退会の `Delete` は、ブロックしたサーバーには送りません (ほかの配信と同じ除外)。退会で消えたブログへの通報は、消えた内容 (タイトル・URL・ハンドル) を消して自動で閉じます。
+- `/sitemap.xml`: サイトのトップ、記事のあるブログのトップ、配信済みの記事を載せます。`lastmod` は公開リビジョンの日時、翻訳バージョンは `hreflang` の alternates つきです。猶予時間中・配信を取り消した記事、プレビュー、正規 URL が Zenn にある取り込み記事は載せません。5 万件を超えると `?page=N` に分けた sitemap index を返します (`Cache-Control: public, max-age=3600`)。
+- `/robots.txt`: `/dashboard` `/admin` `/preview` `/api` `/mcp` `/oauth` を Disallow し、Sitemap の行を出します (`Cache-Control: public, max-age=86400`)。
+- プラグインのポートに任意のメソッド `TranslationPort.listGroups` と `PostMetaPort.externalCanonicalPostIds` を追加 (sitemap が一括で読むため)。i18n と zenn-import が実装しています。
 
 ### Changed
 
@@ -35,9 +40,6 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
   - `0014_account_deletion`: `approvals` の作り直しと `reauth_attempts` の追加。
   - `0015_moderation`: `user_blocks`・`domain_blocks`・`reports` の追加。
   - `0016_legal_pages`: `instance_settings` に利用規約とプライバシーポリシーの列を追加。
-- `/sitemap.xml`: サイトのトップ、記事のあるブログのトップ、配信済みの記事を載せます。`lastmod` は公開リビジョンの日時、翻訳バージョンは `hreflang` の alternates つきです。猶予時間中・配信を取り消した記事、プレビュー、正規 URL が Zenn にある取り込み記事は載せません。5 万件を超えると `?page=N` に分けた sitemap index を返します (`Cache-Control: public, max-age=3600`)。
-- `/robots.txt`: `/dashboard` `/admin` `/preview` `/api` `/mcp` `/oauth` を Disallow し、Sitemap の行を出します (`Cache-Control: public, max-age=86400`)。
-- プラグインのポートに任意のメソッド `TranslationPort.listGroups` と `PostMetaPort.externalCanonicalPostIds` を追加 (sitemap が一括で読むため)。i18n と zenn-import が実装しています。
 
 ## [0.2.0] - 2026-12-15
 
@@ -79,6 +81,7 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - フッターと NodeInfo に製品のバージョンを表示。
 - 紹介サイト (`apps/site`、https://maiblog.dev)。
 
-[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/mAIblog/m-ai-blog/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/mAIblog/m-ai-blog/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mAIblog/m-ai-blog/releases/tag/v0.1.0
