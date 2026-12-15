@@ -14,6 +14,9 @@ export const ORG_INVITATION_TTL_DAYS = 14;
 
 const RANK: Record<OrgRole, number> = { owner: 4, admin: 3, editor: 2, author: 1 };
 
+const lastOwner = () =>
+  new DomainError('invalid_state', 'an org needs at least one owner', { reason: 'last_owner' });
+
 export interface OrgSettings {
   blogId: Id;
   actorId: Id;
@@ -325,7 +328,10 @@ export class OrgService {
     const allowed = self ? RANK[role] < RANK[target] : canManageMember(actorRole, target, role);
     if (!allowed) throw forbidden(`${actorRole} cannot change ${target} to ${role}`);
     if (target === 'owner') await this.#assertNotLastOwner(loaded.actor.id);
-    await repo.updateOrgMemberRole(loaded.actor.id, userId, role);
+    // Recounted in the UPDATE itself: two owners stepping down at once cannot both pass.
+    if (!(await repo.updateOrgMemberRoleKeepingOwner(loaded.actor.id, userId, role))) {
+      throw await this.#refusal(loaded.actor.id, userId);
+    }
     await audit(this.#ctx, principal, {
       blogId: loaded.blog.id,
       action: 'org.change_role',
@@ -347,7 +353,9 @@ export class OrgService {
       throw forbidden(`${actorRole} cannot remove ${target}`);
     }
     if (target === 'owner') await this.#assertNotLastOwner(loaded.actor.id);
-    await repo.removeOrgMember(loaded.actor.id, userId);
+    if (!(await repo.removeOrgMemberKeepingOwner(loaded.actor.id, userId))) {
+      throw await this.#refusal(loaded.actor.id, userId);
+    }
     await audit(this.#ctx, principal, {
       blogId: loaded.blog.id,
       action: self ? 'org.leave' : 'org.remove_member',
@@ -362,11 +370,13 @@ export class OrgService {
   }
 
   async #assertNotLastOwner(orgActorId: Id): Promise<void> {
-    if ((await this.#ctx.repo.countOrgOwners(orgActorId)) <= 1) {
-      throw new DomainError('invalid_state', 'an org needs at least one owner', {
-        reason: 'last_owner',
-      });
-    }
+    if ((await this.#ctx.repo.countOrgOwners(orgActorId)) <= 1) throw lastOwner();
+  }
+
+  /** Why a guarded change touched no row: the member left meanwhile, or the last owner stays. */
+  async #refusal(orgActorId: Id, userId: Id): Promise<DomainError> {
+    const role = await this.#ctx.repo.getOrgRole(orgActorId, userId);
+    return role ? lastOwner() : notFound('member');
   }
 
   async #load(blogId: Id): Promise<{ blog: BlogRecord; actor: ActorRecord; org: OrgRecord }> {
