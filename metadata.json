@@ -1,0 +1,74 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9WXDGXVMX46R89QEW8AWAWS",
+  "strategy": "manual-commit",
+  "branch": "feat/legal-pages",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "CHANGELOG.md",
+    "README.md",
+    "apps/site/en/setup/index.html",
+    "apps/site/setup/index.html",
+    "apps/web/src/components/auth-form.test.ts",
+    "apps/web/src/components/auth-form.tsx",
+    "apps/web/src/components/site/legal-page.tsx",
+    "apps/web/src/components/site/site-admin.tsx",
+    "apps/web/src/pages.gen.ts",
+    "apps/web/src/pages/_layout.tsx",
+    "apps/web/src/pages/admin/site.tsx",
+    "apps/web/src/pages/privacy.tsx",
+    "apps/web/src/pages/signup.tsx",
+    "apps/web/src/pages/terms.tsx",
+    "apps/web/src/styles/site.css",
+    "docs/design.md",
+    "packages/core/src/site/index.ts",
+    "packages/core/src/site/legal.ts",
+    "packages/core/src/site/repository.ts",
+    "packages/core/src/site/site-service.ts",
+    "packages/db/migrations/0016_legal_pages.sql",
+    "packages/db/migrations/meta/0016_snapshot.json",
+    "packages/db/migrations/meta/_journal.json",
+    "packages/db/src/schema/instance.ts",
+    "packages/db/src/site-repository.ts",
+    "packages/server/src/routes/site.ts",
+    "packages/server/src/site.test.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0,
+    "subagent_tokens": {
+      "input_tokens": 2,
+      "cache_creation_tokens": 2035,
+      "cache_read_tokens": 158011,
+      "output_tokens": 698,
+      "api_call_count": 1
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 698,
+    "layers": {
+      "betterleaks": 6,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 34,
+      "credentialed_uri": 0,
+      "entropy": 679,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
