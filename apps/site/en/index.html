@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- site:head -->
+  </head>
+  <body>
+    <!-- site:header -->
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="wrap hero__grid">
+          <div class="hero__copy">
+            <p class="eyebrow"><span class="band">AI</span>Self-hosted blog platform</p>
+            <h1 id="hero-title">
+              <span class="line">Write with AI.</span>
+              <span class="line">Publish only what</span>
+              <span class="line">you have checked.</span>
+            </h1>
+            <p class="lede">
+              mAIblog is a self-hosted blog platform. AI agents such as Claude Code connect over MCP
+              to draft and suggest edits; a human approves every publish. It runs on Cloudflare
+              Workers.
+            </p>
+            <div class="actions">
+              <a class="btn btn--primary" href="https://blog.maiblog.dev"
+                >Use the official instance <span class="arrow" aria-hidden="true">→</span></a
+              >
+              <a class="btn" href="https://github.com/sasagar/m-ai-blog">GitHub</a>
+              <a class="btn btn--quiet" href="#setup">Host it yourself</a>
+            </div>
+          </div>
+          <div class="ledger" role="group" aria-labelledby="ledger-title">
+            <p class="ledger__title" id="ledger-title">
+              <span>From draft to delivery</span><span aria-hidden="true">Who</span>
+            </p>
+            <ol>
+              <li>
+                <span class="ledger__step"
+                  >Draft<small>In the editor, or by an agent over MCP</small></span
+                >
+                <span class="ledger__who">You / AI</span>
+              </li>
+              <li>
+                <span class="ledger__step"
+                  >Suggestions<small>AI edits arrive as suggestions, not rewrites</small></span
+                >
+                <span class="ledger__who">AI</span>
+              </li>
+              <li>
+                <span class="ledger__step"
+                  >Review request<small>With a change note, major or minor</small></span
+                >
+                <span class="ledger__who">You / AI</span>
+              </li>
+              <li class="is-human">
+                <span class="ledger__step"
+                  >Approval<small>Per revision, after the diff and preview</small></span
+                >
+                <span class="ledger__who">You</span>
+              </li>
+              <li>
+                <span class="ledger__step"
+                  >On the site<small>Right away, or at the scheduled time</small></span
+                >
+                <span class="ledger__who">Site</span>
+              </li>
+              <li class="is-wait">
+                <span class="ledger__step"
+                  >Grace period<small>Withhold, unpublish or deliver now</small></span
+                >
+                <span class="ledger__who">0–10080 min</span>
+              </li>
+              <li>
+                <span class="ledger__step"
+                  >Delivery<small>To other servers (ActivityPub) and RSS</small></span
+                >
+                <span class="ledger__who">Fediverse / RSS</span>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="video-title">
+        <div class="wrap">
+          <div class="section__head">
+            <p class="eyebrow">Intro</p>
+            <h2 id="video-title">mAIblog in a minute</h2>
+            <p>The videos are narrated and subtitled in Japanese.</p>
+          </div>
+          <figure class="video">
+            <div class="video__frame">
+              <video
+                controls
+                preload="none"
+                playsinline
+                poster="/posters/intro.webp"
+                width="1920"
+                height="1080"
+                aria-label="Introduction video"
+              >
+                <source src="%MEDIA_BASE%/intro.mp4" type="video/mp4" />
+                <p>
+                  Your browser cannot play this video.
+                  <a href="%MEDIA_BASE%/intro.mp4">Open the MP4 file</a> instead.
+                </p>
+              </video>
+            </div>
+            <figcaption>
+              <span>Introduction (Japanese narration and subtitles)</span>
+              <span class="meta">Intro · 1:08</span>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="section" id="features" aria-labelledby="features-title">
+        <div class="wrap">
+          <div class="section__head">
+            <p class="eyebrow">Features</p>
+            <h2 id="features-title">What the AI does, and what you decide</h2>
+          </div>
+          <ol class="features">
+            <li class="feature">
+              <h3>Editing with AI</h3>
+              <p>
+                Zenn-compatible Markdown with live preview. Agent edits arrive as suggestions you
+                accept or reject from a diff.
+              </p>
+            </li>
+            <li class="feature">
+              <h3>MCP</h3>
+              <p>
+                An MCP server at <code>/mcp</code> with OAuth 2.1 (dynamic client registration +
+                PKCE). Agents create and update drafts, upload images, render previews and request
+                reviews.
+              </p>
+            </li>
+            <li class="feature">
+              <h3>Human approval by default</h3>
+              <p>
+                Approval is per revision and only from a web session; editing afterwards voids it.
+                Agent publishing is off by default and needs a blog policy as well.
+              </p>
+            </li>
+            <li class="feature">
+              <h3>Visible revisions</h3>
+              <p>
+                Append-only revisions. Show nothing, the last update, the history or diffs on public
+                pages, set per instance, blog and post.
+              </p>
+            </li>
+            <li class="feature">
+              <h3>Plugins</h3>
+              <p>
+                Native plugins with hooks, gates, routes, tables, MCP tools and Markdown extensions.
+                ActivityPub and i18n ship enabled.
+              </p>
+            </li>
+            <li class="feature">
+              <h3>Themes and branding</h3>
+              <p>
+                Replace the site name, logo, favicon and OGP image. Themes are design tokens + CSS
+                in a zip, previewed before they apply.
+              </p>
+            </li>
+            <li class="feature">
+              <h3>Users and orgs</h3>
+              <p>
+                Invite-only, approval or open registration. Orgs with owner, admin, editor and
+                author roles.
+              </p>
+            </li>
+            <li class="feature">
+              <h3>Across servers</h3>
+              <p>
+                Blogs are ActivityPub actors: follow them from other mAIblogs or Mastodon,
+                co-publish to an org on another server, and delegate editing per post for a limited
+                time.
+              </p>
+            </li>
+            <li class="feature">
+              <h3>Delivery grace period</h3>
+              <p>
+                Approval publishes on the site at once; federation and RSS wait for a grace period
+                (0–10080 minutes) you can cut short or cancel.
+              </p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section" id="setup" aria-labelledby="setup-title">
+        <div class="wrap">
+          <div class="section__head">
+            <p class="eyebrow">Self-host</p>
+            <h2 id="setup-title">Host it yourself</h2>
+            <p>
+              One Cloudflare Worker with D1, R2, KV and Queues. One deployment is one instance, with
+              as many users and orgs as you like.
+            </p>
+          </div>
+          <div class="setup-cols">
+            <div class="setup-col">
+              <h3><span class="num">01</span>Run it locally</h3>
+              <pre tabindex="0"><code>git clone https://github.com/sasagar/m-ai-blog.git
+cd m-ai-blog
+pnpm install
+pnpm db:migrate:local
+pnpm dev</code></pre>
+            </div>
+            <div class="setup-col">
+              <h3><span class="num">02</span>Create resources</h3>
+              <p>
+                Create D1, R2, KV and Queues, put the IDs in <code>wrangler.jsonc</code>, and set
+                the <code>BETTER_AUTH_SECRET</code> and <code>BOOTSTRAP_TOKEN</code> secrets.
+              </p>
+            </div>
+            <div class="setup-col">
+              <h3><span class="num">03</span>Deploy</h3>
+              <p>
+                Apply the remote migrations, build and deploy, then create the first admin at
+                <code>/signup?bootstrap=…</code>.
+              </p>
+            </div>
+          </div>
+          <div class="actions">
+            <a class="btn btn--primary" href="/en/setup/"
+              >Read the setup steps <span class="arrow" aria-hidden="true">→</span></a
+            >
+            <a class="btn" href="/en/guide/">Read the guide</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="closing" aria-labelledby="closing-title">
+        <div class="wrap closing__inner">
+          <h2 id="closing-title">Start on the official instance.</h2>
+          <p>
+            blog.maiblog.dev is the official mAIblog instance. Its registration mode (invite,
+            approval or open) is up to its settings. The interface is in Japanese.
+          </p>
+          <div class="actions">
+            <a class="btn btn--primary" href="https://blog.maiblog.dev"
+              >Use the official instance <span class="arrow" aria-hidden="true">→</span></a
+            >
+            <a class="btn" href="https://github.com/sasagar/m-ai-blog">View the source</a>
+          </div>
+        </div>
+      </section>
+    </main>
+    <!-- site:footer -->
+  </body>
+</html>

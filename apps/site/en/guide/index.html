@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- site:head -->
+  </head>
+  <body>
+    <!-- site:header -->
+    <main id="main">
+      <div class="wrap doc-hero">
+        <p class="eyebrow">Guide</p>
+        <h1>Guide</h1>
+        <p class="lede">
+          From signing up to delivery, using the official instance
+          <a href="https://blog.maiblog.dev">blog.maiblog.dev</a> as the example. The app's
+          interface is in Japanese.
+        </p>
+      </div>
+      <div class="wrap doc-layout">
+        <nav class="toc" aria-labelledby="toc-title">
+          <h2 id="toc-title">Contents</h2>
+          <ol>
+            <li><a href="#video">Video</a></li>
+            <li><a href="#signup">1. Sign up</a></li>
+            <li><a href="#write">2. Write</a></li>
+            <li><a href="#agent">3. Connect an agent</a></li>
+            <li><a href="#review">4. Request a review</a></li>
+            <li><a href="#approve">5. Approve</a></li>
+            <li><a href="#deliver">6. Delivery</a></li>
+          </ol>
+        </nav>
+        <div class="doc">
+          <section class="step" id="video" aria-labelledby="video-title">
+            <h2 id="video-title">Video</h2>
+            <figure class="video">
+              <div class="video__frame">
+                <video
+                  controls
+                  preload="none"
+                  playsinline
+                  poster="/posters/usage.webp"
+                  width="1920"
+                  height="1080"
+                  aria-label="Usage video"
+                >
+                  <source src="%MEDIA_BASE%/usage.mp4" type="video/mp4" />
+                  <p>
+                    Your browser cannot play this video.
+                    <a href="%MEDIA_BASE%/usage.mp4">Open the MP4 file</a> instead.
+                  </p>
+                </video>
+              </div>
+              <figcaption>
+                <span>Usage (Japanese narration and subtitles)</span>
+                <span class="meta">Usage · 4:53</span>
+              </figcaption>
+            </figure>
+          </section>
+          <section class="step" id="signup" aria-labelledby="signup-title">
+            <h2 id="signup-title"><span class="num">1</span>Sign up</h2>
+            <p>
+              Sign up at <a href="https://blog.maiblog.dev/signup">/signup</a> (or with GitHub where
+              enabled). Invite-only instances need the invite link; approval instances activate you
+              once an admin approves. Then create a blog from the dashboard.
+            </p>
+          </section>
+          <section class="step" id="write" aria-labelledby="write-title">
+            <h2 id="write-title"><span class="num">2</span>Write</h2>
+            <p>
+              Press “new post”. Set the title, emoji, topics and slug, write Zenn-compatible
+              Markdown with a live preview, and drop or paste images to upload them. Everything
+              autosaves; revisions are append-only.
+            </p>
+          </section>
+          <section class="step" id="agent" aria-labelledby="agent-title">
+            <h2 id="agent-title"><span class="num">3</span>Connect an agent</h2>
+            <p>
+              The MCP server is at <code>https://blog.maiblog.dev/mcp</code> (Streamable HTTP) with
+              OAuth 2.1 (dynamic client registration + PKCE). With Claude Code:
+            </p>
+            <pre
+              tabindex="0"
+            ><code>claude mcp add --transport http maiblog https://blog.maiblog.dev/mcp
+<span class="c"># then /mcp → maiblog → Authenticate</span></code></pre>
+            <p>
+              On the consent screen, choose the scopes and the blogs. <code>posts:publish</code> and
+              <code>posts:expedite</code> are off by default and need blog settings as well.
+              Disconnect agents any time from the dashboard.
+            </p>
+          </section>
+          <section class="step" id="review" aria-labelledby="review-title">
+            <h2 id="review-title"><span class="num">4</span>Request a review</h2>
+            <p>
+              From the review tab (or <code>request_review</code> over MCP), with a change note and
+              major/minor. Agent suggestions land in the editor's suggestion list.
+            </p>
+          </section>
+          <section class="step" id="approve" aria-labelledby="approve-title">
+            <h2 id="approve-title"><span class="num">5</span>Approve</h2>
+            <p>
+              Check the diff against the published revision and the preview, then approve. Approval
+              binds to that revision, is voided by later edits, and only works from a signed-in web
+              session.
+            </p>
+          </section>
+          <section class="step" id="deliver" aria-labelledby="deliver-title">
+            <h2 id="deliver-title"><span class="num">6</span>Delivery</h2>
+            <p>
+              The post goes on the site at once. ActivityPub and RSS delivery wait for the
+              instance's grace period; meanwhile you can deliver now, withhold delivery (the post
+              stays on the site) or unpublish without sending anything out.
+            </p>
+          </section>
+        </div>
+      </div>
+    </main>
+    <!-- site:footer -->
+  </body>
+</html>

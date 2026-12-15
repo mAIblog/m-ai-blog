@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://maiblog.dev/</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://maiblog.dev/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://maiblog.dev/en/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://maiblog.dev/" />
+  </url>
+  <url>
+    <loc>https://maiblog.dev/en/</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://maiblog.dev/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://maiblog.dev/en/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://maiblog.dev/" />
+  </url>
+  <url>
+    <loc>https://maiblog.dev/guide/</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://maiblog.dev/guide/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://maiblog.dev/en/guide/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://maiblog.dev/guide/" />
+  </url>
+  <url>
+    <loc>https://maiblog.dev/en/guide/</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://maiblog.dev/guide/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://maiblog.dev/en/guide/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://maiblog.dev/guide/" />
+  </url>
+  <url>
+    <loc>https://maiblog.dev/setup/</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://maiblog.dev/setup/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://maiblog.dev/en/setup/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://maiblog.dev/setup/" />
+  </url>
+  <url>
+    <loc>https://maiblog.dev/en/setup/</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://maiblog.dev/setup/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://maiblog.dev/en/setup/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://maiblog.dev/setup/" />
+  </url>
+</urlset>

@@ -1,0 +1,15 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // maiblog.dev: the static introduction site. Assets only, no Worker script.
+  "name": "maiblog-site",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // /guide/ and /setup/ are directories with index.html.
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+  },
+  // Not deployed yet. Uncomment to serve the site on maiblog.dev (the zone is on Cloudflare);
+  // the custom domain creates the DNS record and certificate on deploy.
+  // "routes": [{ "pattern": "maiblog.dev", "custom_domain": true }],
+}

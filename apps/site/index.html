@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <!-- site:head -->
+  </head>
+  <body>
+    <!-- site:header -->
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="wrap hero__grid">
+          <div class="hero__copy">
+            <p class="eyebrow"><span class="band">AI</span>Self-hosted blog platform</p>
+            <h1 id="hero-title">
+              <span class="line">AI と推敲して、</span>
+              <span class="line">あなたが確かめてから</span>
+              <span class="line">公開する。</span>
+            </h1>
+            <p class="lede">
+              mAIblog は、セルフホスト型のブログ基盤です。Claude Code などの AI エージェントと MCP
+              でつながり、下書きや修正案を受け取りながら書けます。公開するかどうかを決めるのは、いつも人間です。Cloudflare
+              Workers の上で動きます。
+            </p>
+            <div class="actions">
+              <a class="btn btn--primary" href="https://blog.maiblog.dev"
+                >公式インスタンスを使う <span class="arrow" aria-hidden="true">→</span></a
+              >
+              <a class="btn" href="https://github.com/sasagar/m-ai-blog">GitHub</a>
+              <a class="btn btn--quiet" href="#setup">自分のサーバーに入れる</a>
+            </div>
+          </div>
+          <div class="ledger" role="group" aria-labelledby="ledger-title">
+            <p class="ledger__title" id="ledger-title">
+              <span>1 本の記事が届くまで</span><span aria-hidden="true">Who</span>
+            </p>
+            <ol>
+              <li>
+                <span class="ledger__step"
+                  >下書き<small>エディタで書くか、エージェントが MCP で作る</small></span
+                >
+                <span class="ledger__who">You / AI</span>
+              </li>
+              <li>
+                <span class="ledger__step"
+                  >修正提案<small>AI の案は本文を書き換えず、提案一覧に届く</small></span
+                >
+                <span class="ledger__who">AI</span>
+              </li>
+              <li>
+                <span class="ledger__step"
+                  >レビュー依頼<small>変更メモと、大きな変更か軽微な修正かを添える</small></span
+                >
+                <span class="ledger__who">You / AI</span>
+              </li>
+              <li class="is-human">
+                <span class="ledger__step"
+                  >承認<small>差分とプレビューを見て、リビジョン単位で承認する</small></span
+                >
+                <span class="ledger__who">You</span>
+              </li>
+              <li>
+                <span class="ledger__step"
+                  >サイトに公開<small>承認するとすぐ (公開日時の指定があればその時刻)</small></span
+                >
+                <span class="ledger__who">Site</span>
+              </li>
+              <li class="is-wait">
+                <span class="ledger__step"
+                  >猶予<small>配信を取り消す・非公開に戻す・今すぐ配信できる</small></span
+                >
+                <span class="ledger__who">0–10080 min</span>
+              </li>
+              <li>
+                <span class="ledger__step"
+                  >配信<small>ほかのサーバー (ActivityPub) と RSS へ</small></span
+                >
+                <span class="ledger__who">Fediverse / RSS</span>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="video-title">
+        <div class="wrap">
+          <div class="section__head">
+            <p class="eyebrow">Intro</p>
+            <h2 id="video-title">1 分でわかる mAIblog</h2>
+          </div>
+          <figure class="video">
+            <div class="video__frame">
+              <video
+                controls
+                preload="none"
+                playsinline
+                poster="/posters/intro.webp"
+                width="1920"
+                height="1080"
+                aria-label="紹介動画"
+              >
+                <source src="%MEDIA_BASE%/intro.mp4" type="video/mp4" />
+                <p>
+                  お使いのブラウザでは動画を再生できません。<a href="%MEDIA_BASE%/intro.mp4"
+                    >動画ファイル (MP4)</a
+                  >
+                  を直接開いてください。
+                </p>
+              </video>
+            </div>
+            <figcaption>
+              <span>紹介動画 (日本語ナレーション・字幕付き)</span>
+              <span class="meta">Intro · 1:08</span>
+            </figcaption>
+          </figure>
+          <details class="transcript">
+            <summary>ナレーションの原稿</summary>
+            <ol>
+              <li>書くことに、AI という相棒を。</li>
+              <li>
+                mAIblog は、AI
+                と一緒に推敲して、あなたが確かめてから公開できる、セルフホスト型のブログ基盤です。
+              </li>
+              <li>
+                エディタは Zenn 互換のマークダウン。書いた内容は、その場でプレビューできます。
+              </li>
+              <li>
+                Claude Code などの AI エージェントとは、MCP
+                でつながります。下書きの作成も、画像のアップロードも、エージェントに任せられます。
+              </li>
+              <li>
+                ただし、公開ボタンを押すのは、あなたです。AI
+                が出した変更は差分で確かめ、承認したものだけが公開されます。
+              </li>
+              <li>
+                記事の更新履歴は、読者にもわかる形で残せます。見せ方は、サイトごとに選べます。
+              </li>
+              <li>
+                テーマやロゴ、サイト名は自由に変えられ、テーマファイルの読み込みにも対応しています。
+              </li>
+              <li>
+                ActivityPub に対応しているので、ほかの mAIblog
+                やマストドンから、あなたのブログをフォローできます。
+              </li>
+              <li>チームで書くなら Org を。サーバーをまたいだ共同公開にも対応しています。</li>
+              <li>Cloudflare に、あなたのブログを。mAIblog。</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+
+      <section class="section" id="features" aria-labelledby="features-title">
+        <div class="wrap">
+          <div class="section__head">
+            <p class="eyebrow">Features</p>
+            <h2 id="features-title">AI に任せるところと、人が決めるところ</h2>
+            <p>
+              書く・直す・整えるは AI
+              と分け合い、公開と配信の判断は人間に残す。そのための仕組みをひととおり備えています。
+            </p>
+          </div>
+          <ol class="features">
+            <li class="feature">
+              <h3>AI との推敲</h3>
+              <p>
+                Zenn 互換の Markdown (数式、コードハイライト、メッセージ、アコーディオン、埋め込み)
+                をその場でプレビュー。エージェントの修正案は本文を書き換えず「提案」として届き、差分を見て採用か却下かを選べます。
+              </p>
+            </li>
+            <li class="feature">
+              <h3>MCP 連携</h3>
+              <p>
+                <code>/mcp</code> が MCP サーバー。認可は OAuth 2.1 (動的クライアント登録 + PKCE)
+                で、同意画面で任せる操作と対象のブログを選びます。下書きの作成・更新、画像のアップロード、プレビュー、レビュー依頼をエージェントから行えます。
+              </p>
+              <ul class="tags" aria-label="主なツール">
+                <li>create_draft</li>
+                <li>suggest_edits</li>
+                <li>request_upload_url</li>
+                <li>request_review</li>
+              </ul>
+            </li>
+            <li class="feature">
+              <h3>人間の承認がデフォルト</h3>
+              <p>
+                承認はリビジョン単位で、承認後に本文が変わると承認は無効になります。承認は Web
+                のセッションからだけ。エージェントの公開権限は同意画面で既定オフで、さらにブログ側の公開ポリシーを満たしたときにだけ使えます。
+              </p>
+            </li>
+            <li class="feature">
+              <h3>リビジョン表示</h3>
+              <p>
+                リビジョンは追記のみ。公開ページに「最終更新」「更新履歴」「リビジョンの差分」をどこまで出すかを、インスタンス
+                → ブログ → 記事の順に設定できます (上限はインスタンスが決めます)。
+              </p>
+            </li>
+            <li class="feature">
+              <h3>プラグイン</h3>
+              <p>
+                フック、ゲート、ルート、独自テーブル、MCP ツール、Markdown
+                拡張を持つネイティブプラグイン。ActivityPub と多言語
+                (記事の翻訳バージョン、<code>hreflang</code>、<code>translate_post</code>)
+                が既定で有効です。
+              </p>
+            </li>
+            <li class="feature">
+              <h3>テーマとサイトのカスタマイズ</h3>
+              <p>
+                サイト名・ロゴ・ファビコン・OGP 画像を差し替え、テーマはデザイントークン + CSS の
+                zip
+                で読み込み。スクリプトは含められず、適用前にプレビューできます。ブログごとのアクセントカラーも。
+              </p>
+            </li>
+            <li class="feature">
+              <h3>マルチユーザーと Org</h3>
+              <p>
+                登録方式は招待制・承認制・公開の 3 つ。インスタンス管理者のもとで、複数人で 1
+                つのブログを運営する Org (owner / admin / editor / author) を作れます。
+              </p>
+            </li>
+            <li class="feature">
+              <h3>サーバーをまたいだつながり</h3>
+              <p>
+                各ブログは ActivityPub の Actor。ほかの mAIblog や Mastodon
+                からフォローでき、マイページでフォロー中のブログの新着を読めます。別のサーバーの Org
+                への掲載 (共同公開) と、記事ごと・期限付きの編集の委任にも対応しています。
+              </p>
+            </li>
+            <li class="feature">
+              <h3>配信の猶予</h3>
+              <p>
+                承認するとサイトにはすぐ公開し、取り返せない ActivityPub と RSS
+                への配信だけを猶予時間 (0〜10080 分)
+                のあとに行います。その間は「今すぐ配信」「配信を取り消す」「非公開に戻す」を選べます。
+              </p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section" id="setup" aria-labelledby="setup-title">
+        <div class="wrap">
+          <div class="section__head">
+            <p class="eyebrow">Self-host</p>
+            <h2 id="setup-title">自分のサーバーに入れる</h2>
+            <p>
+              mAIblog は 1 つの Cloudflare Worker と D1・R2・KV・Queues で動きます。1 デプロイが 1
+              インスタンスで、複数のユーザーと Org を置けます。
+            </p>
+          </div>
+          <div class="setup-cols">
+            <div class="setup-col">
+              <h3><span class="num">01</span>手元で動かす</h3>
+              <p>Node.js 24 と pnpm 12 を用意して、リポジトリを取得します。</p>
+              <pre tabindex="0"><code>git clone https://github.com/sasagar/m-ai-blog.git
+cd m-ai-blog
+pnpm install
+pnpm db:migrate:local
+pnpm dev</code></pre>
+            </div>
+            <div class="setup-col">
+              <h3><span class="num">02</span>Cloudflare に作る</h3>
+              <p>
+                D1・R2・KV・Queues を作って <code>wrangler.jsonc</code> に ID を書き、<code
+                  >BETTER_AUTH_SECRET</code
+                >
+                と初期管理者トークン <code>BOOTSTRAP_TOKEN</code> をシークレットに登録します。
+              </p>
+            </div>
+            <div class="setup-col">
+              <h3><span class="num">03</span>デプロイする</h3>
+              <p>
+                リモートの D1
+                にマイグレーションを適用し、ビルドしてデプロイ。カスタムドメインを付けたら、<code
+                  >/signup?bootstrap=…</code
+                >
+                で最初の管理者を作ります。
+              </p>
+            </div>
+          </div>
+          <div class="actions">
+            <a class="btn btn--primary" href="/setup/"
+              >セットアップの手順を見る <span class="arrow" aria-hidden="true">→</span></a
+            >
+            <a class="btn" href="/guide/">使い方を見る</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="closing" aria-labelledby="closing-title">
+        <div class="wrap closing__inner">
+          <h2 id="closing-title">まずは公式インスタンスで。</h2>
+          <p>
+            blog.maiblog.dev は mAIblog の公式インスタンスです。サーバーを用意せずに、エディタや AI
+            エージェントとの連携を使えます。登録の受け付け方 (招待制・承認制・公開)
+            はインスタンスの設定に従います。
+          </p>
+          <div class="actions">
+            <a class="btn btn--primary" href="https://blog.maiblog.dev"
+              >公式インスタンスを使う <span class="arrow" aria-hidden="true">→</span></a
+            >
+            <a class="btn" href="https://github.com/sasagar/m-ai-blog">GitHub でソースを見る</a>
+          </div>
+        </div>
+      </section>
+    </main>
+    <!-- site:footer -->
+  </body>
+</html>

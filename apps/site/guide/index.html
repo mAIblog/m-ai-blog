@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <!-- site:head -->
+  </head>
+  <body>
+    <!-- site:header -->
+    <main id="main">
+      <div class="wrap doc-hero">
+        <p class="eyebrow">Guide</p>
+        <h1>使い方</h1>
+        <p class="lede">
+          登録してから、記事を書き、AI
+          エージェントをつなぎ、レビューと承認を経て配信されるまでを順に説明します。例は公式インスタンス
+          <a href="https://blog.maiblog.dev">blog.maiblog.dev</a> です。自分のサーバーなら URL
+          を読み替えてください。
+        </p>
+      </div>
+      <div class="wrap doc-layout">
+        <nav class="toc" aria-labelledby="toc-title">
+          <h2 id="toc-title">目次</h2>
+          <ol>
+            <li><a href="#video">動画で見る</a></li>
+            <li><a href="#signup">1. 登録する</a></li>
+            <li><a href="#write">2. 記事を書く</a></li>
+            <li><a href="#agent">3. AI エージェントをつなぐ</a></li>
+            <li><a href="#review">4. レビューを依頼する</a></li>
+            <li><a href="#approve">5. 承認する</a></li>
+            <li><a href="#deliver">6. 配信される</a></li>
+            <li><a href="#more">ほかにできること</a></li>
+          </ol>
+        </nav>
+        <div class="doc">
+          <section class="step" id="video" aria-labelledby="video-title">
+            <h2 id="video-title">動画で見る</h2>
+            <figure class="video">
+              <div class="video__frame">
+                <video
+                  controls
+                  preload="none"
+                  playsinline
+                  poster="/posters/usage.webp"
+                  width="1920"
+                  height="1080"
+                  aria-label="使い方の動画"
+                >
+                  <source src="%MEDIA_BASE%/usage.mp4" type="video/mp4" />
+                  <p>
+                    お使いのブラウザでは動画を再生できません。<a href="%MEDIA_BASE%/usage.mp4"
+                      >動画ファイル (MP4)</a
+                    >
+                    を直接開いてください。
+                  </p>
+                </video>
+              </div>
+              <figcaption>
+                <span>使い方の動画 (日本語ナレーション・字幕付き)</span>
+                <span class="meta">Usage · 4:53</span>
+              </figcaption>
+            </figure>
+          </section>
+
+          <section class="step" id="signup" aria-labelledby="signup-title">
+            <h2 id="signup-title"><span class="num">1</span>登録する</h2>
+            <p>
+              <a href="https://blog.maiblog.dev/signup">/signup</a>
+              で表示名・メールアドレス・パスワードを入れて登録します。GitHub
+              ログインが有効なインスタンスでは「GitHub で続ける」も使えます。
+            </p>
+            <ul>
+              <li>
+                招待制のインスタンスでは、受け取った招待リンク (<code>/signup?invite=…</code>)
+                から登録します。
+              </li>
+              <li>承認制のインスタンスでは、管理者が承認すると使えるようになります。</li>
+            </ul>
+            <p>
+              ログインするとダッシュボードが開きます。まずブログを作りましょう。ブログ名と説明を入れるだけで準備できます。
+            </p>
+          </section>
+
+          <section class="step" id="write" aria-labelledby="write-title">
+            <h2 id="write-title"><span class="num">2</span>記事を書く</h2>
+            <p>ダッシュボードで「新しい記事」を押すとエディタが開きます。</p>
+            <ul>
+              <li>上の欄にタイトル、絵文字、トピック (最大 5 つ)、slug を入れます。</li>
+              <li>
+                本文は Zenn 互換の
+                Markdown。プレビューは入力に合わせて更新され、ツールバーから見出し・リンク・コード・メッセージ・アコーディオンを挿入できます。
+              </li>
+              <li>
+                画像はドラッグ&amp;ドロップか貼り付けでアップロードされ、本文に記法が入ります。
+              </li>
+              <li>
+                入力は自動で保存されます。リビジョンは追記のみで、過去のリビジョンは消えません。別の画面で同時に編集していた場合は、差分を見比べてどちらを残すかを選べます。
+              </li>
+            </ul>
+          </section>
+
+          <section class="step" id="agent" aria-labelledby="agent-title">
+            <h2 id="agent-title"><span class="num">3</span>AI エージェントをつなぐ</h2>
+            <p>
+              MCP サーバーの URL は <code>https://blog.maiblog.dev/mcp</code> です (Streamable
+              HTTP)。認可は OAuth 2.1 (動的クライアント登録 + PKCE) なので、クライアント ID
+              やトークンを手で貼る必要はありません。Claude Code なら:
+            </p>
+            <pre
+              tabindex="0"
+            ><code>claude mcp add --transport http maiblog https://blog.maiblog.dev/mcp
+<span class="c"># Claude Code で /mcp → maiblog → Authenticate</span></code></pre>
+            <ol>
+              <li>
+                ブラウザが開き、ログインしていればそのまま同意画面
+                (<code>/dashboard/agents/consent</code>) に進みます。
+              </li>
+              <li>エージェントに任せる操作 (スコープ) と、対象のブログを選んで許可します。</li>
+              <li>接続の一覧と解除は、ダッシュボードの「接続中のエージェント」にあります。</li>
+            </ol>
+            <dl class="kv">
+              <dt>posts:read</dt>
+              <dd>記事の一覧・取得、プレビュー (必須)</dd>
+              <dt>drafts:write</dt>
+              <dd>下書きの作成と更新、修正提案</dd>
+              <dt>assets:write</dt>
+              <dd>画像のアップロード</dd>
+              <dt>review:request</dt>
+              <dd>レビュー依頼</dd>
+              <dt>posts:publish</dt>
+              <dd>
+                承認なしの公開。既定オフ。ブログの「エージェント公開ポリシー」(既定オフ)
+                も満たしたときだけ使えます
+              </dd>
+              <dt>posts:expedite</dt>
+              <dd>配信の前倒し。既定オフ。インスタンスとブログの設定と、二段階の確認が必要です</dd>
+            </dl>
+            <p>
+              エージェントの修正案はエディタの提案一覧に届きます。差分を見て採用か却下かを選びます。AI
+              が関わったリビジョンには印が付きます。
+            </p>
+          </section>
+
+          <section class="step" id="review" aria-labelledby="review-title">
+            <h2 id="review-title"><span class="num">4</span>レビューを依頼する</h2>
+            <p>
+              書き終えたら「レビュー・承認」タブからレビューを依頼します (エージェントも
+              <code>request_review</code> で依頼できます)。変更メモと、大きな変更 (major)
+              か軽微な修正 (minor) かを添えられます。変更メモは公開時の更新履歴に載ります。
+            </p>
+          </section>
+
+          <section class="step" id="approve" aria-labelledby="approve-title">
+            <h2 id="approve-title"><span class="num">5</span>承認する</h2>
+            <p>
+              承認の画面では、公開中のリビジョンとの差分と、仕上がりのプレビューを確認できます。問題がなければ承認します。
+            </p>
+            <ul>
+              <li>
+                承認は、そのリビジョンに対して行われます。承認したあとに本文が変わると、承認は自動で無効になります。
+              </li>
+              <li>公開日時を指定すると、その時刻にサイトに公開されます。</li>
+              <li>
+                承認できるのは、ログイン中の Web のセッションだけです。MCP
+                のトークンでは承認できません。
+              </li>
+            </ul>
+          </section>
+
+          <section class="step" id="deliver" aria-labelledby="deliver-title">
+            <h2 id="deliver-title"><span class="num">6</span>配信される</h2>
+            <p>
+              承認すると、記事はすぐにサイトに公開されます。ほかのサーバー (ActivityPub) と RSS
+              への配信は取り返せないので、インスタンスで決めた猶予時間 (0〜10080 分)
+              のあとに行います。
+            </p>
+            <p>配信待ちの間は、承認できる人が次の操作を選べます。</p>
+            <ul>
+              <li><strong>今すぐ配信</strong>: 猶予を待たずに配信します。</li>
+              <li>
+                <strong>配信を取り消す</strong>:
+                サイトには残したまま、配信だけ止めます。あとで「配信する」で再開できます。
+              </li>
+              <li>
+                <strong>非公開に戻す</strong>: 配信前なので、ほかのサーバーには何も送りません。
+              </li>
+            </ul>
+            <p class="note">
+              猶予中に更新して承認した場合も、配信は最後のリビジョンの 1
+              回だけです。配信済みの記事を更新すると、新しいリビジョンが承認されたときに更新が配られます。
+            </p>
+          </section>
+
+          <section class="step" id="more" aria-labelledby="more-title">
+            <h2 id="more-title">ほかにできること</h2>
+            <ul>
+              <li>
+                <strong>リビジョン表示</strong>:
+                公開ページに出す更新履歴を、なし・最終更新日・更新履歴・差分から選べます。設定はインスタンス
+                → ブログ → 記事の順に引き継がれます。
+              </li>
+              <li>
+                <strong>フォローとマイページ</strong>:
+                ブログのフォローボタンか、ほかのサーバーのハンドル (<code>@blog@host</code>)
+                でフォローし、マイページで新着を読めます。
+              </li>
+              <li>
+                <strong>Org</strong>: 複数のメンバーで 1 つのブログを運営できます。別のサーバーの
+                Org に記事の掲載を申請したり、記事ごとに期限付きで編集を任せたりできます。
+              </li>
+              <li>
+                <strong>翻訳</strong>: 記事の「翻訳」タブで翻訳バージョンを作れます。エージェントは
+                <code>translate_post</code> で翻訳の下書きを作れます。
+              </li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </main>
+    <!-- site:footer -->
+  </body>
+</html>
