@@ -45,6 +45,10 @@
     ],
     "consumers": [{ "queue": "m-ai-blog-jobs" }, { "queue": "m-ai-blog-federation" }],
   },
+  // OGP image Worker (apps/ogp). Without it (or when it is not running) pages keep the site-wide
+  // OGP image. Local dev: README「OGP 画像」. For production, deploy apps/ogp first, then add the
+  // same line to env.production.
+  "services": [{ "binding": "OGP", "service": "m-ai-blog-ogp" }],
   "vars": {
     "BETTER_AUTH_URL": "http://localhost:3000",
     // PUBLISH_MODE is local-only: set it in .dev.vars (see .dev.vars.example), never here.
@@ -53,7 +57,7 @@
   // in production. With a non-local BETTER_AUTH_URL and no BOOTSTRAP_TOKEN, the instance refuses
   // every sign-up, so nobody but the holder of the token can become the first admin.
   // (secrets.required is not used: it would hide the optional .dev.vars keys from wrangler dev.)
-// Official instance (https://blog.maiblog.dev). Build and deploy with CLOUDFLARE_ENV=production.
+  // Official instance (https://blog.maiblog.dev). Build and deploy with CLOUDFLARE_ENV=production.
   // Bindings and vars are not inherited by environments, so they are repeated here.
   "env": {
     "production": {
