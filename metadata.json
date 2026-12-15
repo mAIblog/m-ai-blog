@@ -1,0 +1,53 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9VGM2BAKS2TH01TW5B5WCZV",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "videos/narration/setup.json",
+    "videos/narration/usage.json",
+    "videos/package.json",
+    "videos/scripts/loudnorm.ts",
+    "videos/scripts/make-bgm.ts",
+    "videos/scripts/prepare-assets.ts",
+    "videos/src/Root.tsx",
+    "videos/src/VideoComposition.tsx",
+    "videos/src/lib/bgm.ts",
+    "videos/src/lib/timeline.ts",
+    "videos/src/lib/types.ts",
+    "videos/storyboard/setup.json",
+    "videos/storyboard/usage.json",
+    "videos/test/timeline.test.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 66,
+    "cache_creation_tokens": 183377,
+    "cache_read_tokens": 3315723,
+    "output_tokens": 10172,
+    "api_call_count": 30
+  },
+  "redaction": {
+    "replacements": 9,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 9,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
