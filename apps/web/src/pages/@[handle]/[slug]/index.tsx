@@ -1,5 +1,6 @@
 import type { PageProps } from 'waku/router';
 import { requestNotFound } from 'waku/router/server';
+import { OgImageMeta } from '../../../components/site/og-image.tsx';
 import { accentStyle } from '../../../lib/blog-page.ts';
 import { formatDate, isoDate } from '../../../lib/format.ts';
 import { atLeast, languageLabel, loadPublicPost, wasUpdated } from '../../../lib/post-page.ts';
@@ -13,7 +14,7 @@ export default async function PostPage({ handle, slug, query }: PageProps<'/@[ha
     requestNotFound();
     return null;
   }
-  const { post, appearance, reactions, languages } = loaded;
+  const { post, appearance, reactions, languages, ogImage } = loaded;
   const current = languages.find((l) => l.current);
   const xDefault = languages.find((l) => l.source);
   const reacted = reactions !== null && reactions.likes + reactions.announces > 0;
@@ -31,6 +32,7 @@ export default async function PostPage({ handle, slug, query }: PageProps<'/@[ha
       <title>{post.title}</title>
       <meta property="og:title" content={post.title} />
       <meta property="og:type" content="article" />
+      {ogImage && <OgImageMeta src={new URL(ogImage, url.origin).toString()} alt={post.title} />}
       <meta property="og:url" content={pageUrl} />
       {post.excerpt && <meta property="og:description" content={post.excerpt} />}
       {post.excerpt && <meta name="description" content={post.excerpt} />}

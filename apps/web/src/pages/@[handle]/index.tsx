@@ -1,8 +1,10 @@
 import { requestNotFound } from 'waku/router/server';
+import { blogOgImage } from '@m-ai-blog/server';
 import { FollowButton } from '../../components/site/follow-button.tsx';
+import { OgImageMeta } from '../../components/site/og-image.tsx';
 import { PostList } from '../../components/site/post-list.tsx';
 import { accentStyle, pageFromUrl, PAGE_SIZE_DEFAULT } from '../../lib/blog-page.ts';
-import { getServices, getViewer, orNull, requestUrl } from '../../lib/site-server.ts';
+import { getServices, getViewer, orNull, requestUrl, serverEnv } from '../../lib/site-server.ts';
 
 export default async function BlogPage({ handle }: { handle: string }) {
   const services = getServices();
@@ -13,9 +15,13 @@ export default async function BlogPage({ handle }: { handle: string }) {
     requestNotFound();
     return null;
   }
-  const [appearance, viewer] = await Promise.all([
+  const [appearance, viewer, ogImage] = await Promise.all([
     orNull(() => services.site.getBlogAppearance(profile.blog.id)),
     getViewer(),
+    blogOgImage(services, serverEnv(), profile.blog.id).catch((error: unknown) => {
+      console.error('blog og:image failed', error);
+      return null;
+    }),
   ]);
   const { federation } = services.context;
   const [followState, ownActor, syndicated] = await Promise.all([
@@ -42,6 +48,7 @@ export default async function BlogPage({ handle }: { handle: string }) {
       <meta property="og:type" content="website" />
       {description && <meta property="og:description" content={description} />}
       {description && <meta name="description" content={description} />}
+      {ogImage && <OgImageMeta src={new URL(ogImage, url.origin).toString()} alt={title} />}
       <link rel="alternate" type="application/rss+xml" title={title} href={`${base}/feed.xml`} />
       <link rel="canonical" href={new URL(base, url.origin).toString()} />
 

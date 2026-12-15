@@ -319,6 +319,48 @@ export default defineConfig({ plugins: [activityPub, i18n, hello] });
 - `layout.list`: `list` / `cards` / `magazine`、`layout.header`: `simple` / `centered`、`scheme`: `auto` / `light-only` / `dark-only`。
 - トークンは CSS カスタムプロパティ (`--mb-color-bg` など) として出力されます。`theme.css` は `@layer theme` に閉じ込められ、外部 URL は使えません (宣言したアセットだけ参照できます)。
 
+## OGP 画像 (記事ごと)
+
+記事ページとブログのトップに、記事ごとの OGP 画像 (1200×630、デザイン B「標識」: 上下の墨色帯、縦バーとタイトル、絵文字、トピック) を出します。生成は専用の Worker `apps/ogp` (satori standalone + `layout.wasm`、`@resvg/resvg-wasm`) が行い、本体は service binding `OGP` で呼ぶだけです (本体のバンドルに satori / resvg を入れないため)。
+
+- **URL**: 記事は `og:image` = `/og/<postId>.png?v=<revisionId>`、ブログは `/og/blog/<blogId>.png?v=<内容のハッシュ>` (ブログ名と説明の派生デザイン)。`twitter:card` は `summary_large_image`。古い `v` は現在の版へ 302 します。
+- **キャッシュ**: R2 (`m-ai-blog-ogp-assets` バケット、本体の MEDIA とは別) の `ogp/<postId>/<revisionId>-<designVersion>-<theme>.png` に保存し、本体の `/og/*` は Cache API を前段に置きます (エッジ 1 日の `s-maxage`、ブラウザ・クローラーは `max-age` 10 分)。キャッシュを返す前に記事がまだ公開中で公開リビジョンが `v` と一致するかを確認し、一致しなければ返しません (非公開・削除済みは 404)。記事の公開・再公開 (`post:afterPublish` / `post:afterUpdate`) で生成を依頼し (OGP Worker は 202 を返して `waitUntil` で描画)、未生成ならリクエスト時に生成します。非公開化・削除 (`post:afterDelete`) でその記事の画像を R2 から消し、Cache API のエントリ (内部キーと、正規オリジン上の `v` 付き・なしの URL) も削除します (Cache API はデータセンターごとなので、ほかの拠点は上の公開リビジョンの確認で防ぎます)。レイアウトを変えたら `apps/ogp/src/protocol.ts` の `DESIGN_VERSION` を上げます。
+- **配色**: サイトのテーマが dark-only (組み込みの Night など) なら night 配色、それ以外は light 配色。
+- **フォールバック**: `OGP` バインディングが無い・OGP Worker が応答しない・アセットが無いときは、従来のサイト共通 OGP 画像 (`/admin/site` の OGP 画像、未設定なら `/brand/ogp.png`) を使います (バインディングが無ければページはサイト共通の `og:image` のまま、ある場合は `/og/*` がサイト共通画像へ 302)。
+- **CPU 時間**: 1 枚の描画に数十〜数百 ms、isolate で最初の 1 枚はフォント (約 5.5 MB) の読み込みと解析が加わります。Workers Free の 10 ms には収まらないので **Workers Paid プランが前提**です (`apps/ogp/wrangler.jsonc` の `limits.cpu_ms` は 10 秒)。
+
+### フォントと絵文字 (R2 に置く)
+
+フォントと Twemoji は Worker に同梱せず、R2 の `fonts/`・`emoji/` に置いて初回に読み込み、isolate のメモリにキャッシュします。リクエスト時に Google Fonts などの外部には問い合わせません。
+
+```sh
+apps/ogp/scripts/build-fonts.sh      # Noto Sans JP 500/700 のサブセットと Barlow Condensed 500/600/700 (要 curl, python3, uv)
+apps/ogp/scripts/build-emoji.sh      # Twemoji の SVG (jdecked/twemoji v17.0.3)
+node apps/ogp/scripts/upload-assets.mjs --local --persist-to apps/web/.wrangler/state   # ローカル (下の MAI_OGP=1 の場合)
+node apps/ogp/scripts/upload-assets.mjs --remote                                         # 本番のバケット
+```
+
+- 取得元は google/fonts と jdecked/twemoji の特定コミット / タグに固定し、SHA-256 を検証します。出力は `apps/ogp/assets-dist/` (git 管理外)。
+- 日本語 (Noto Sans JP) は全量 (1 ウェイト 5 MB 超) ではなく、`apps/ogp/scripts/charset.py` の文字集合でサブセット化します (fontTools: `uv run --with fonttools pyftsubset`)。範囲は ASCII・Latin-1・記号類・かな・CJK 記号・全角/半角形・**JIS X 0208 の全文字 (第 1・第 2 水準) と NEC/IBM 拡張 (cp932)**・JIS X 0208 に無い常用漢字 (𠮟 剝 塡 頰) で約 11,300 字、1 ウェイト約 2.6 MB。`--wide` で JIS X 0213 (第 3・第 4 水準) も加えます。
+- サブセット外の文字: 描画前にフォントの cmap で確認し、どのフォントにも無い文字は豆腐 (□) ではなく〓 (ゲタ) に置き換えます。絵文字は Twemoji の画像で描き、SVG が無い絵文字は省きます。
+- 英字だけのタイトルは Barlow Condensed、それ以外は Noto Sans JP 700 (ブログの説明は 500)。日本語は `Intl.Segmenter` の単語に助詞・送り仮名・句読点をつないだ文節の中を WORD JOINER (U+2060) で結び、文節の切れ目で改行します。3 行を超えるタイトルは … で省略します。
+
+### ローカル開発
+
+本体の `pnpm dev` (vite + `@cloudflare/vite-plugin`) に、OGP Worker を auxiliary Worker として同じ dev セッションで動かせます。
+
+```sh
+MAI_OGP=1 pnpm dev    # apps/web/waku.config.ts が auxiliaryWorkers: [{ configPath: '../ogp/wrangler.jsonc' }] を足す
+```
+
+このとき R2 の状態は `apps/web/.wrangler/state` にあるので、アセットは `--persist-to apps/web/.wrangler/state` でアップロードします。`MAI_OGP` なしの `pnpm dev` ではバインディングが未接続になり、サイト共通の OGP 画像にフォールバックします。vite を使わず wrangler で動かす構成なら、`wrangler dev -c <本体の wrangler 設定> -c apps/ogp/wrangler.jsonc` のように設定を 2 つ渡すと、2 つ目が auxiliary Worker として service binding から呼べます。OGP Worker だけを試すときは `pnpm --filter @m-ai-blog/ogp dev` (ポート 8788、R2 は `apps/ogp/.wrangler/state` なのでアセットは `--persist-to` なしの `--local` でアップロード) に `POST /render` を送ります。
+
+### デプロイ
+
+1. R2 バケット `m-ai-blog-ogp-assets` を作り、アセットを `--remote` でアップロードする。
+2. `pnpm --filter @m-ai-blog/ogp deploy` (公開ルートなし: `workers_dev: false`。本体からの service binding 専用)。
+3. 本体の `apps/web/wrangler.jsonc` の `services` (`{ "binding": "OGP", "service": "m-ai-blog-ogp" }`) を、本番なら `env.production` にも足して本体をデプロイする。
+
 ## メモ
 
 - `@cloudflare/vite-plugin` は v1 系 (1.72.x) に固定しています。v2 は `cloudflare.config.ts` と `cf` CLI 前提で、Waku 1.0.0-rc.6 の Cloudflare アダプタ (wrangler 設定を前提にした build) と組み合わせられないためです。
@@ -330,3 +372,5 @@ export default defineConfig({ plugins: [activityPub, i18n, hello] });
 ## ライセンス
 
 [MIT](LICENSE)。同梱のフォント Barlow Condensed (`apps/web/public/fonts`) は SIL Open Font License 1.1 です ([OFL-BarlowCondensed.txt](apps/web/public/fonts/OFL-BarlowCondensed.txt)、[docs/brand](docs/brand/README.md))。
+
+OGP 画像 (`apps/ogp`) が R2 から読むフォントは Noto Sans JP と Barlow Condensed で、どちらも SIL Open Font License 1.1 です ([apps/ogp/fonts](apps/ogp/fonts))。絵文字は [Twemoji](https://github.com/jdecked/twemoji) (© Twitter, Inc and other contributors、グラフィックは [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)) を使っています。OGP Worker を使うインスタンスでは、サイトのフッターにも Twemoji のクレジットを表示します。

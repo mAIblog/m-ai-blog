@@ -36,4 +36,9 @@ export interface ServerEnv {
   FEDERATION_QUEUE?: Queue;
   /** 'true' lets federation talk to private addresses over http (local development only). */
   FEDERATION_ALLOW_PRIVATE_ADDRESS?: string;
+  /**
+   * Service binding to the OGP image Worker (apps/ogp). Optional: without it pages use the
+   * site-wide OGP image.
+   */
+  OGP?: Fetcher;
 }

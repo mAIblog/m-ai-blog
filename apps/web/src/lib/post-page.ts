@@ -4,7 +4,8 @@ import {
   type RevisionDisplayLevel,
   type Services,
 } from '@m-ai-blog/core';
-import { getServices, orNull } from './site-server.ts';
+import { postOgImage } from '@m-ai-blog/server';
+import { getServices, orNull, serverEnv } from './site-server.ts';
 
 /** One published language version, as linked from a post page. */
 export interface LanguageVersion {
@@ -79,14 +80,17 @@ export async function loadPublicPost(handle: string, slug: string, lang?: string
     source,
     current: postId === post.id,
   }));
-  const blogId = (await services.context.repo.getPost(post.id))?.blogId;
+  const record = await services.context.repo.getPost(post.id);
+  const blogId = record?.blogId;
   const { federation } = services.context;
   const [appearance, reactions] = await Promise.all([
     blogId ? orNull(() => services.site.getBlogAppearance(blogId)) : null,
     // Likes and boosts from other servers; absent without a federation plugin.
     federation ? orNull(() => federation.countReactions(post.id)) : null,
   ]);
-  return { post, appearance, reactions, languages };
+  /** Path of the post's own og:image, or null to keep the site-wide one. */
+  const ogImage = postOgImage(serverEnv(), post.id, record?.publishedRevisionId ?? null);
+  return { post, appearance, reactions, languages, ogImage };
 }
 
 export const atLeast = (post: PublicPost, level: RevisionDisplayLevel): boolean =>

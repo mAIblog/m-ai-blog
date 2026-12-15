@@ -1,6 +1,14 @@
 import type { ReactNode } from 'react';
 import { ThemeToggle } from '../components/site/theme-toggle.tsx';
-import { getServices, getViewer, orNull, readCookie, requestUrl } from '../lib/site-server.ts';
+import { pageOwnsOgImage } from '../lib/og-image.ts';
+import {
+  getServices,
+  getViewer,
+  orNull,
+  readCookie,
+  requestUrl,
+  serverEnv,
+} from '../lib/site-server.ts';
 import '@m-ai-blog/markdown/katex.css';
 import '../styles/site.css';
 import '../styles.css';
@@ -45,7 +53,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <link rel="alternate" type="application/rss+xml" title={site.name} href="/feed.xml" />
       <meta name="theme-color" content={scheme === 'dark-only' ? '#1f2023' : '#efeeeb'} />
       <meta property="og:site_name" content={site.name} />
-      <meta property="og:image" content={ogImage} />
+      {/* Post and blog pages add their own image (OGP Worker) instead. */}
+      {!pageOwnsOgImage(url.pathname, Boolean(serverEnv().OGP)) && (
+        <meta property="og:image" content={ogImage} />
+      )}
       <meta name="twitter:card" content="summary_large_image" />
       {site.tagline && <meta name="description" content={site.tagline} />}
 
@@ -109,6 +120,19 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             <span>{site.name}</span>
             <a href="/feed.xml">RSS</a>
             <span className="muted">Powered by mAIblog</span>
+            {serverEnv().OGP && (
+              <span className="muted">
+                OGP 画像の絵文字:{' '}
+                <a href="https://github.com/jdecked/twemoji" rel="noopener noreferrer">
+                  Twemoji
+                </a>{' '}
+                (
+                <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener noreferrer">
+                  CC-BY 4.0
+                </a>
+                )
+              </span>
+            )}
           </div>
         </footer>
       </div>

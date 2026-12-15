@@ -19,6 +19,7 @@ import { registrationRoutes } from './routes/invites.ts';
 import { notificationRoutes } from './routes/notifications.ts';
 import { orgBlogRoutes, orgInvitationRoutes } from './routes/orgs.ts';
 import { postRoutes } from './routes/posts.ts';
+import { ogpRoutes } from './ogp.ts';
 import { feedRoutes, publicApiRoutes } from './routes/public.ts';
 import { settingsRoutes } from './routes/settings.ts';
 import { appearanceRoutes, siteMediaRoutes, siteRoutes } from './routes/site.ts';
@@ -39,6 +40,7 @@ export const SERVER_PATH_PREFIXES = [
   '/users',
   '/media',
   '/feed.xml',
+  '/og',
 ];
 
 const BLOG_FEED_PATH = /^\/@[^/]+\/feed\.xml$/;
@@ -140,6 +142,7 @@ export const createApp = (options: AppOptions = {}) => {
   app.route('/api/themes', themeRoutes);
   app.route('/media/site', siteMediaRoutes);
   app.route('/media', mediaRoutes);
+  app.route('/og', ogpRoutes);
   app.route('/', feedRoutes);
   // Registered after the routers above so their public routes keep precedence.
   app.route('/api/posts', postAgentRoutes);

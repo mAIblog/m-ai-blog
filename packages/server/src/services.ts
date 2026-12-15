@@ -17,6 +17,7 @@ import {
 import { cloudflareJobQueue, r2BlobStore } from './adapters.ts';
 import { emailDelivers } from './email.ts';
 import type { ServerEnv } from './env.ts';
+import { attachOgpHooks } from './ogp.ts';
 import { createMarkdownRenderer } from './renderer.ts';
 
 export interface ServiceOptions {
@@ -141,5 +142,6 @@ export function buildServices(env: ServerEnv, options: ServiceOptions = {}): Ser
       origin: canonicalOrigin(env),
     });
   }
+  attachOgpHooks(services, env);
   return services;
 }
