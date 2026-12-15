@@ -32,6 +32,8 @@ export interface BlobStore {
 
 export type JobMessage =
   | { type: 'post.publish'; postId: string; revisionId: string }
+  /** Delivers a published post to other servers once its grace period is over. */
+  | { type: 'post.federate'; postId: string }
   | { type: 'federation.deliver'; activityId: string; inbox: string }
   /** A job owned by a plugin (plugin SDK `jobs`). */
   | { type: 'plugin.job'; plugin: string; job: string; payload: unknown };

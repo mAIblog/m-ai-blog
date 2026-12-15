@@ -47,10 +47,19 @@ export const activityPub = definePlugin({
   ],
   mcpTools: (ctx) => createRemoteTools(ctx),
   hooks: {
-    'post:afterPublish': async ({ post }, ctx) => (await runtimeOf(ctx)).publish(post),
-    'post:afterUpdate': async ({ post, revision }, ctx) =>
-      (await runtimeOf(ctx)).scheduleUpdate(post, revision.id),
-    'post:afterDelete': async ({ post }, ctx) => (await runtimeOf(ctx)).remove(post),
+    // Delivery waits for the core's grace period (design §4): the Create goes out when the
+    // delivery is due, with the published revision of that moment, never at the site publish.
+    'post:federate': async ({ post }, ctx) => (await runtimeOf(ctx)).publish(post),
+    // Edits made before delivery are part of that first Create, not separate Updates.
+    'post:afterUpdate': async ({ post, revision }, ctx) => {
+      if (post.federationState === 'delivered') {
+        await (await runtimeOf(ctx)).scheduleUpdate(post, revision.id);
+      }
+    },
+    // Nothing to retract from other servers when the post never reached them.
+    'post:afterDelete': async ({ post, delivered }, ctx) => {
+      if (delivered) await (await runtimeOf(ctx)).remove(post);
+    },
   },
   jobs: {
     'flush-update': async (payload, ctx) => {

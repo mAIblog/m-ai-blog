@@ -29,6 +29,8 @@ const postJson = (post: PostRecord) => ({
   published_revision_id: post.publishedRevisionId,
   scheduled_at: post.scheduledAt,
   published_at: post.publishedAt,
+  federation_state: post.federationState,
+  federation_due_at: post.federationDueAt,
   updated_at: post.updatedAt,
 });
 
@@ -446,7 +448,7 @@ const publish: AgentToolDefinition<z.output<typeof publishInput>> = {
   name: 'publish',
   title: 'Publish',
   description:
-    "Schedules the revision for public release after the blog's grace period (a human can still cancel). Allowed only when the token has posts:publish AND the blog's agent auto-publish policy permits it (daily limit, allowed topics).",
+    "Publishes the revision without human approval. Delivery to other servers (ActivityPub) and RSS always waits for the grace period, during which a human can still withhold or cancel it; the site publish waits too unless the blog shows agent posts on the site right away. Allowed only when the token has posts:publish AND the blog's agent auto-publish policy permits it (daily limit, allowed topics).",
   requiredScope: 'posts:publish',
   annotations: {
     readOnlyHint: false,
@@ -463,7 +465,66 @@ const publish: AgentToolDefinition<z.output<typeof publishInput>> = {
       ...(input.change_note !== undefined && { changeNote: input.change_note }),
       ...(input.change_kind !== undefined && { changeKind: input.change_kind }),
     });
-    return { post: postJson(result.post), scheduled_at: result.post.scheduledAt };
+    return {
+      post: postJson(result.post),
+      scheduled_at: result.post.scheduledAt,
+      federation_due_at: result.post.federationDueAt,
+    };
+  },
+};
+
+const deliverNowInput = z.object({
+  post_id: id,
+  confirm_token: z
+    .string()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe('The confirm_token from the first call; omit it on the first call'),
+});
+
+const deliverNow: AgentToolDefinition<z.output<typeof deliverNowInput>> = {
+  name: 'deliver_now',
+  title: 'Deliver now',
+  description:
+    'Expedites the pending delivery of a post that is already published on the site: other servers (ActivityPub) and RSS get it now instead of after the grace period. Two steps: call without confirm_token to see what would be delivered and get a token, then call again with confirm_token between 30 seconds and 10 minutes later. Delivery cannot be taken back. Needs posts:expedite, the instance and blog settings that allow it, and the agent publish policy (shares its daily limit). It never publishes on the site: posts not yet published are refused (not_published).',
+  requiredScope: 'posts:expedite',
+  annotations: {
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
+  inputSchema: deliverNowInput,
+  returnsUntrustedContent: true,
+  async handler(input, ctx) {
+    const { post: current } = await ctx.services.posts.getPost(ctx.principal, input.post_id);
+    ctx.assertBlog(current.blogId);
+    const result = await ctx.services.posts.agentDeliverNow(ctx.principal, input.post_id, {
+      confirmToken: input.confirm_token ?? null,
+    });
+    if (result.status === 'delivered') {
+      return {
+        status: 'delivered',
+        post: postJson(result.post),
+        revision: revisionJson(result.revision, false),
+      };
+    }
+    return {
+      status: 'confirmation_required',
+      post_id: result.postId,
+      title: result.title,
+      revision_id: result.revisionId,
+      revision_number: result.revisionNumber,
+      destination_servers: result.destinations.servers,
+      destination_followers: result.destinations.followers,
+      federation_due_at: result.federationDueAt,
+      confirm_token: result.confirmToken,
+      confirm_after: result.confirmAfter,
+      expires_at: result.expiresAt,
+      next_step:
+        'To deliver, call deliver_now again with this confirm_token after confirm_after and before expires_at.',
+    };
   },
 };
 
@@ -496,4 +557,5 @@ export const BUILTIN_TOOLS = [
   uploadAssetInline,
   requestReview,
   publish,
+  deliverNow,
 ] as const;

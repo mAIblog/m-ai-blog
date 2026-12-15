@@ -96,7 +96,7 @@ async function publish(h: Harness, principal: Principal, id: string, revisionId:
   await h.services.posts.requestReview(principal, id, { revisionId });
   await h.services.posts.approve(principal, id, { revisionId });
   h.clock.advanceMinutes(10);
-  await h.services.posts.executePublish({ postId: id, revisionId });
+  await h.services.posts.executeFederate({ postId: id });
 }
 
 async function revise(title: string) {

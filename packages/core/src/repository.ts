@@ -1,7 +1,9 @@
 import type {
   ActorKind,
+  AgentSitePublish,
   AuthorKind,
   ChangeKind,
+  FederationState,
   Id,
   InstanceRole,
   OrgRole,
@@ -25,7 +27,10 @@ export interface InstanceSettingsRecord {
   revisionDisplayCap: RevisionDisplayLevel;
   revisionShowEditor: boolean;
   revisionShowAiInvolvement: boolean;
+  /** Minutes between a site publish and delivery to other servers / RSS (design §4). */
   publishGraceMinutes: number;
+  /** Whether blogs may let agents expedite delivery (deliver_now); off by default. */
+  allowAgentExpedite: boolean;
 }
 
 export interface UserRecord {
@@ -76,6 +81,10 @@ export interface PostRecord {
   publishedRevisionId: Id | null;
   scheduledAt: Date | null;
   publishedAt: Date | null;
+  /** Delivery to other servers and RSS; null until the post is first published. */
+  federationState: FederationState | null;
+  /** When the pending delivery goes out (set while scheduled too, for the planned delivery). */
+  federationDueAt: Date | null;
   revisionDisplayLevel: RevisionDisplayLevel | null;
   createdAt: Date;
   updatedAt: Date;
@@ -149,6 +158,10 @@ export interface AgentPolicyRecord {
   /** null: any connected agent. */
   allowedClientIds: string[] | null;
   graceMinutes: number;
+  /** after_grace: the site publish waits for the grace period; immediate: only delivery waits. */
+  agentSitePublish: AgentSitePublish;
+  /** Agents may expedite delivery with deliver_now (also needs the instance switch). */
+  allowAgentExpedite: boolean;
   updatedAt: Date | null;
 }
 
@@ -217,6 +230,8 @@ export type PostPatch = Partial<
     | 'publishedRevisionId'
     | 'scheduledAt'
     | 'publishedAt'
+    | 'federationState'
+    | 'federationDueAt'
     | 'revisionDisplayLevel'
     | 'deletedAt'
   >
@@ -226,6 +241,7 @@ export type PostPatch = Partial<
 export interface PostGuard {
   headRevisionId?: Id | null;
   status?: PostStatus[];
+  federationState?: Array<FederationState | null>;
 }
 
 export type NewRevision = Omit<
@@ -306,7 +322,12 @@ export interface Repository
   /** Excludes soft-deleted posts. Newest first. */
   listPosts(query: PostListQuery): Promise<PostRecord[]>;
   /** Published, non-deleted posts with their published revision; newest publish first. */
-  listPublishedEntries(query: { blogId?: Id; limit: number }): Promise<PublishedEntry[]>;
+  /** `federatedOnly`: only posts already delivered to other servers (feeds, ActivityPub). */
+  listPublishedEntries(query: {
+    blogId?: Id;
+    limit: number;
+    federatedOnly?: boolean;
+  }): Promise<PublishedEntry[]>;
 
   getRevision(id: Id): Promise<RevisionRecord | null>;
   getRevisions(ids: Id[]): Promise<RevisionRecord[]>;
@@ -353,10 +374,18 @@ export interface Repository
     entry: AuditEntry & { blogId: Id };
     since: Date;
     limit: number;
+    /** Actions that share the quota (default: the entry's action). Only agent rows count then. */
+    countActions?: string[];
   }): Promise<Id | null>;
   /** Renames a reserved audit row's action so it no longer counts against the quota. */
   releaseAuditQuota(id: Id, action: string): Promise<void>;
-  countAudit(query: { blogId: Id; action: string; since: Date }): Promise<number>;
+  /** `action` may list several; `agentOnly` counts rows written by an agent only. */
+  countAudit(query: {
+    blogId: Id;
+    action: string | string[];
+    since: Date;
+    agentOnly?: boolean;
+  }): Promise<number>;
 
   insertSuggestions(input: NewSuggestion[]): Promise<SuggestionRecord[]>;
   getSuggestion(id: Id): Promise<SuggestionRecord | null>;

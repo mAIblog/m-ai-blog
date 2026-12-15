@@ -7,8 +7,15 @@ export type FollowTarget =
 
 export interface HookPayloads {
   'post:afterPublish': { post: PostRecord; revision: RevisionRecord };
+  /** The site switched to a new published revision (delivered or not). */
   'post:afterUpdate': { post: PostRecord; revision: RevisionRecord; previousRevisionId: string };
-  'post:afterDelete': { post: PostRecord; reason: 'deleted' | 'unpublished' };
+  /**
+   * The post's delivery to other servers is due (design §4): fired once per publish, after the
+   * grace period, with the published revision of that moment. Federation plugins send here.
+   */
+  'post:federate': { post: PostRecord; revision: RevisionRecord };
+  /** `delivered`: the post had reached other servers, so they should be told to drop it. */
+  'post:afterDelete': { post: PostRecord; reason: 'deleted' | 'unpublished'; delivered: boolean };
   'follow:afterCreate': { follow: FollowRecord; target: FollowTarget };
   'follow:afterDelete': { follow: FollowRecord; target: FollowTarget };
 }

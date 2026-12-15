@@ -44,9 +44,10 @@ async function publishPost(principal: Principal, blogId: string, slug: string, t
     bodyMd: 'body\n',
   });
   await h.services.posts.requestReview(principal, post.id, { revisionId: revision.id });
-  await h.services.posts.approve(principal, post.id, { revisionId: revision.id });
+  const approved = await h.services.posts.approve(principal, post.id, { revisionId: revision.id });
   h.clock.advanceMinutes(10);
-  return h.services.posts.executePublish({ postId: post.id, revisionId: revision.id });
+  await h.services.posts.executeFederate({ postId: post.id });
+  return approved.publish!;
 }
 
 function fakeFederation(): FederationPort & { sent: string[] } {

@@ -157,14 +157,22 @@ export function buildDelete(c: Context<ApData>, postId: string, actorId: string,
   });
 }
 
-/** The current public version of a post, or null when it is not public. */
+/**
+ * Whether other servers may see the post: published and past its grace period. Until then the
+ * post is only on the site (design §4); exposing it here would let a remote server fetch it
+ * before the delivery that can no longer be taken back.
+ */
+export const isFederated = (post: PostRecord): boolean =>
+  !post.deletedAt && post.publishedRevisionId !== null && post.federationState === 'delivered';
+
+/** The current public version of a post, or null when it is not (yet) visible to federation. */
 export async function loadPublishedPost(
   data: ApData,
   postId: string,
 ): Promise<PublishedPost | null> {
   const repo = repoOf(data);
   const post = await repo.getPost(postId);
-  if (!post || post.deletedAt || !post.publishedRevisionId) return null;
+  if (!post || !isFederated(post) || !post.publishedRevisionId) return null;
   const [revision, actor] = await Promise.all([
     repo.getRevision(post.publishedRevisionId),
     repo.getActor(post.ownerActorId),

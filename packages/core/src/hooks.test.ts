@@ -14,9 +14,9 @@ describe('HookBus', () => {
     const off = bus.on('post:afterDelete', () => {
       calls.push('b');
     });
-    await bus.emit('post:afterDelete', { post, reason: 'deleted' });
+    await bus.emit('post:afterDelete', { post, reason: 'deleted', delivered: true });
     off();
-    await bus.emit('post:afterDelete', { post, reason: 'deleted' });
+    await bus.emit('post:afterDelete', { post, reason: 'deleted', delivered: true });
     expect(calls).toEqual(['a', 'b', 'a']);
   });
 
@@ -30,7 +30,7 @@ describe('HookBus', () => {
     bus.on('post:afterDelete', () => {
       calls.push('after');
     });
-    await bus.emit('post:afterDelete', { post, reason: 'unpublished' });
+    await bus.emit('post:afterDelete', { post, reason: 'unpublished', delivered: true });
     expect(calls).toEqual(['after']);
     expect(errors).toHaveLength(1);
   });

@@ -32,6 +32,16 @@ export interface Blog {
 
 export type PostStatus = 'draft' | 'awaiting_approval' | 'scheduled' | 'published';
 
+/**
+ * Delivery of a published post to other servers (ActivityPub) and RSS (design §4). The site
+ * shows a post as soon as it is published; delivery waits for the grace period because it
+ * cannot be taken back. null: never published (or unpublished before delivery).
+ */
+export type FederationState = 'pending' | 'delivered' | 'withheld';
+
+/** When an agent publish shows up on the site: right away, or after the grace period. */
+export type AgentSitePublish = 'immediate' | 'after_grace';
+
 export interface Post {
   id: Id;
   blogId: Id;
@@ -116,4 +126,6 @@ export interface AgentPolicy {
   dailyLimit: number;
   allowedTopics: string[] | null;
   graceMinutes: number;
+  agentSitePublish: AgentSitePublish;
+  allowAgentExpedite: boolean;
 }

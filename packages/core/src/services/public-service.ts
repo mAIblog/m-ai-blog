@@ -164,7 +164,8 @@ export class PublicService {
   async instanceFeed(baseUrl: string, format: FeedFormat): Promise<string> {
     const { repo } = this.#ctx;
     const settings = await repo.getInstanceSettings();
-    const entries = await repo.listPublishedEntries({ limit: FEED_LIMIT });
+    // Feeds are delivery too: a post appears once its grace period is over (design §4).
+    const entries = await repo.listPublishedEntries({ limit: FEED_LIMIT, federatedOnly: true });
     return render(format, {
       title: settings.name,
       description: null,
@@ -178,7 +179,11 @@ export class PublicService {
   async blogFeed(baseUrl: string, handle: string, format: FeedFormat): Promise<string> {
     const { repo } = this.#ctx;
     const { actor, blog } = await this.#blogByHandle(handle);
-    const entries = await repo.listPublishedEntries({ blogId: blog.id, limit: FEED_LIMIT });
+    const entries = await repo.listPublishedEntries({
+      blogId: blog.id,
+      limit: FEED_LIMIT,
+      federatedOnly: true,
+    });
     return render(format, {
       title: blog.title,
       description: blog.description,

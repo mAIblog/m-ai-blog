@@ -1,9 +1,6 @@
-import type { JobMessage } from '@m-ai-blog/core';
+import { GATE_RETRY_SECONDS, MAX_QUEUE_DELAY_SECONDS, type JobMessage } from '@m-ai-blog/core';
 import type { ServerEnv } from './env.ts';
 import { buildServices, pluginRuntimeOf, type ServiceOptions } from './services.ts';
-
-/** Minutes before a publish vetoed by a post:beforePublish gate is tried again. */
-const GATE_RETRY_SECONDS = 5 * 60;
 
 export async function handleQueue(
   batch: MessageBatch<JobMessage>,
@@ -27,13 +24,22 @@ export async function handleQueue(
         if (outcome.status === 'not_due') {
           // Queue delays are capped (12h); re-enqueue instead of retrying so retries are not consumed.
           await env.JOBS.send(job, {
-            delaySeconds: Math.min(outcome.remainingSeconds, 12 * 60 * 60),
+            delaySeconds: Math.min(outcome.remainingSeconds, MAX_QUEUE_DELAY_SECONDS),
           });
         } else if (outcome.status === 'blocked') {
           console.info('publish blocked by a gate', job.postId, outcome.reason);
           await env.JOBS.send(job, { delaySeconds: GATE_RETRY_SECONDS });
         } else if (outcome.status === 'skipped') {
           console.info('publish skipped', job.postId, outcome.reason);
+        }
+      } else if (job.type === 'post.federate') {
+        const outcome = await services.posts.executeFederate(job);
+        if (outcome.status === 'not_due') {
+          await env.JOBS.send(job, {
+            delaySeconds: Math.min(outcome.remainingSeconds, MAX_QUEUE_DELAY_SECONDS),
+          });
+        } else if (outcome.status === 'skipped') {
+          console.info('delivery skipped', job.postId, outcome.reason);
         }
       } else if (job.type === 'plugin.job') {
         if (plugins) await plugins.runJob(job);

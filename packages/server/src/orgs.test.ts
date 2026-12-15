@@ -192,7 +192,7 @@ describe('org membership', () => {
     await h.services.posts.requestReview(as('author'), post.id, { revisionId: revision.id });
     await h.services.posts.approve(owner, post.id, { revisionId: revision.id });
     h.clock.advanceMinutes(10);
-    await h.services.posts.executePublish({ postId: post.id, revisionId: revision.id });
+    await h.services.posts.executeFederate({ postId: post.id });
     expect((await h.services.public.getPost('team', 'hello')).writer).toEqual({
       name: 'Writer W',
       handle: 'writer',

@@ -86,7 +86,7 @@ describe('NotificationService', () => {
 
     await h.services.posts.approve(editor, post.id, { revisionId: revision.id });
     h.clock.advanceMinutes(10);
-    await h.services.posts.executePublish({ postId: post.id, revisionId: revision.id });
+    await h.services.posts.executeFederate({ postId: post.id });
     const authorPage = await h.services.notifications.list(author);
     expect(authorPage.items[0]).toMatchObject({
       kind: 'post_published',

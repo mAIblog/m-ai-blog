@@ -4,6 +4,7 @@ import type {
   Clock,
   FederationPort,
   JobQueue,
+  KeyValueStore,
   Renderer,
   TranslationPort,
 } from '../ports.ts';
@@ -44,6 +45,8 @@ export interface ServiceContext {
   clock: Clock;
   blobs: BlobStore | null;
   jobs: JobQueue | null;
+  /** Short-lived tokens (e.g. deliver_now confirmations); null disables what needs it. */
+  kv: KeyValueStore | null;
   config: ServiceConfig;
   /** Set by the plugin host once a plugin provides federation; null otherwise. */
   federation: FederationPort | null;

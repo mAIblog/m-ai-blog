@@ -9,6 +9,8 @@ export const DEFAULT_AGENT_POLICY: Omit<AgentPolicyRecord, 'blogId' | 'updatedAt
   allowedTopics: null,
   allowedClientIds: null,
   graceMinutes: 10,
+  agentSitePublish: 'after_grace',
+  allowAgentExpedite: false,
 };
 
 export type AgentPolicyRule = 'disabled' | 'client' | 'daily_limit' | 'topics';

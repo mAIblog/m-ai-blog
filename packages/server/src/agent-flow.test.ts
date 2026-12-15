@@ -98,6 +98,7 @@ async function authorize(
   expect(view.client).toMatchObject({ name: 'Test Agent', redirectHost: 'localhost' });
   expect(view.client.redirectIsLoopback).toBe(true);
   expect(view.defaultScopes).not.toContain('posts:publish');
+  expect(view.defaultScopes).not.toContain('posts:expedite');
   expect(view.blogs.map((b) => b.id).toSorted()).toEqual([blogId, otherBlogId].toSorted());
 
   const form = new URLSearchParams({ handle, decision: options.deny ? 'deny' : 'approve' });
@@ -154,7 +155,7 @@ const parse = (result: unknown): Record<string, unknown> => {
 async function connectedAgent(grant: string[], blogIds = [blogId]) {
   const clientId = await register();
   const { callback, verifier } = await authorize(clientId, {
-    scopes: ['posts:read', 'drafts:write', 'review:request', 'posts:publish'],
+    scopes: ['posts:read', 'drafts:write', 'review:request', 'posts:publish', 'posts:expedite'],
     grant,
     blogIds,
   });
@@ -304,6 +305,66 @@ describe('agent connection', () => {
     expect(ok.post.status).toBe('scheduled');
     expect(new Date(ok.scheduled_at).getTime() - h.clock.now().getTime()).toBe(30 * 60_000);
     await client.close();
+  });
+
+  it('expedites delivery over MCP only with posts:expedite, in two steps', async () => {
+    const alice = sessionPrincipal('alice');
+    const admin = h.addUser('admin', 'admin');
+    await h.services.settings.updateInstanceGeneral(admin, { allowAgentExpedite: true });
+    await h.services.agentPolicies.update(alice, blogId, {
+      autoPublishEnabled: true,
+      agentSitePublish: 'immediate',
+      allowAgentExpedite: true,
+    });
+    const { client } = await connectedAgent(['posts:read', 'drafts:write', 'posts:publish']);
+    const created = parse(
+      await client.callTool({
+        name: 'create_draft',
+        arguments: { blog_id: blogId, title: 'Auto', body_md: 'body' },
+      }),
+    ) as { post: { id: string; head_revision_id: string } };
+    const published = parse(
+      await client.callTool({
+        name: 'publish',
+        arguments: { revision_id: created.post.head_revision_id },
+      }),
+    );
+    expect(published).toMatchObject({
+      post: { status: 'published', federation_state: 'pending' },
+    });
+    const denied = await client.callTool({
+      name: 'deliver_now',
+      arguments: { post_id: created.post.id },
+    });
+    expect(parse(denied)).toMatchObject({
+      details: { reason: 'insufficient_scope', requiredScope: 'posts:expedite' },
+    });
+    await client.close();
+
+    const fast = await connectedAgent(['posts:read', 'posts:expedite']);
+    const first = parse(
+      await fast.client.callTool({ name: 'deliver_now', arguments: { post_id: created.post.id } }),
+    ) as { status: string; confirm_token: string; title: string };
+    expect(first).toMatchObject({
+      status: 'confirmation_required',
+      title: 'Auto',
+      revision_number: 1,
+      destination_servers: 0,
+    });
+    const early = await fast.client.callTool({
+      name: 'deliver_now',
+      arguments: { post_id: created.post.id, confirm_token: first.confirm_token },
+    });
+    expect(parse(early)).toMatchObject({ details: { reason: 'too_soon' } });
+    h.clock.current = new Date(h.clock.now().getTime() + 31_000);
+    const done = parse(
+      await fast.client.callTool({
+        name: 'deliver_now',
+        arguments: { post_id: created.post.id, confirm_token: first.confirm_token },
+      }),
+    );
+    expect(done).toMatchObject({ status: 'delivered', post: { federation_state: 'delivered' } });
+    await fast.client.close();
   });
 
   it('uploads assets, updates drafts and suggests edits over MCP', async () => {

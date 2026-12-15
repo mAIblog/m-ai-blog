@@ -1,5 +1,12 @@
 import { HookBus } from '../hooks.ts';
-import { systemClock, type BlobStore, type Clock, type JobQueue, type Renderer } from '../ports.ts';
+import {
+  systemClock,
+  type BlobStore,
+  type Clock,
+  type JobQueue,
+  type KeyValueStore,
+  type Renderer,
+} from '../ports.ts';
 import type { Repository } from '../repository.ts';
 import { AgentToolRegistry } from '../agent/tools.ts';
 import { AgentPolicyService } from './agent-policy-service.ts';
@@ -27,6 +34,7 @@ export interface ServiceDeps {
   clock?: Clock;
   blobs?: BlobStore | null;
   jobs?: JobQueue | null;
+  kv?: KeyValueStore | null;
   config?: Partial<ServiceConfig>;
   /** Extra MCP tools (plugins); built-in tools are registered by the server. */
   agentTools?: AgentToolRegistry;
@@ -62,6 +70,7 @@ export function createServices(deps: ServiceDeps): Services {
     clock: deps.clock ?? systemClock,
     blobs: deps.blobs ?? null,
     jobs: deps.jobs ?? null,
+    kv: deps.kv ?? null,
     config: { ...defaultServiceConfig, ...deps.config },
     federation: null,
     translations: null,

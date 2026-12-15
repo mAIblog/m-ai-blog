@@ -1,8 +1,8 @@
 # Copy to .dev.vars for local development.
 BETTER_AUTH_SECRET=change-me-to-a-random-32-char-string
-# Local development only: publish right after a human approval instead of scheduling it on the
-# queue after the grace period (agent publishes always keep the grace period). Production leaves
-# this unset.
+# Local development only: a human approval publishes on the site and delivers to other servers /
+# RSS right away, skipping the delivery grace period and any publishAt (agent publishes always
+# keep the grace period). Leave it unset to see the 配信待ち state locally. Production leaves this unset.
 PUBLISH_MODE=immediate
 # Optional: HMAC key for signed preview URLs (/preview/:token). Defaults to BETTER_AUTH_SECRET.
 # PREVIEW_SECRET=

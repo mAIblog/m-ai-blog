@@ -9,6 +9,7 @@ import {
   isNotNull,
   isNull,
   ne,
+  or,
   sql,
   type SQL,
 } from 'drizzle-orm';
@@ -78,6 +79,8 @@ const toAgentPolicy = (row: typeof agentPolicies.$inferSelect): AgentPolicyRecor
   allowedTopics: row.allowedTopics ?? null,
   allowedClientIds: row.allowedClientIds ?? null,
   graceMinutes: row.graceMinutes,
+  agentSitePublish: row.agentSitePublish,
+  allowAgentExpedite: row.allowAgentExpedite,
   updatedAt: row.updatedAt,
 });
 
@@ -124,6 +127,7 @@ const toSettings = (row: typeof instanceSettings.$inferSelect): InstanceSettings
   revisionShowEditor: row.revisionShowEditor,
   revisionShowAiInvolvement: row.revisionShowAiInvolvement,
   publishGraceMinutes: row.publishGraceMinutes,
+  allowAgentExpedite: row.allowAgentExpedite,
 });
 
 export function createRepository(db: AnyDatabase): Repository {
@@ -327,6 +331,13 @@ export function createRepository(db: AnyDatabase): Repository {
         );
       }
       if (guard?.status) conditions.push(inArray(posts.status, guard.status));
+      if (guard?.federationState) {
+        const states = guard.federationState.filter((s) => s !== null);
+        const either: SQL[] = [];
+        if (states.length > 0) either.push(inArray(posts.federationState, states));
+        if (guard.federationState.includes(null)) either.push(isNull(posts.federationState));
+        conditions.push(either.length > 0 ? or(...either)! : sql`0`);
+      }
       const rows = await conflictOnUnique('slug', () =>
         db
           .update(posts)
@@ -356,6 +367,7 @@ export function createRepository(db: AnyDatabase): Repository {
     async listPublishedEntries(query) {
       const conditions: SQL[] = [isNull(posts.deletedAt)];
       if (query.blogId) conditions.push(eq(posts.blogId, query.blogId));
+      if (query.federatedOnly) conditions.push(eq(posts.federationState, 'delivered'));
       return db
         .select({ post: posts, revision: revisions, actor: actorColumns })
         .from(posts)
@@ -515,9 +527,16 @@ export function createRepository(db: AnyDatabase): Repository {
       });
     },
 
-    async reserveAuditQuota({ entry, since, limit }) {
+    async reserveAuditQuota({ entry, since, limit, countActions }) {
       const id = crypto.randomUUID();
       const metadata = entry.metadata ? JSON.stringify(entry.metadata) : null;
+      // Shared quotas count agent rows only (a human's action of the same name is free).
+      const counted = countActions
+        ? sql`action IN (${sql.join(
+            countActions.map((a) => sql`${a}`),
+            sql`, `,
+          )}) AND agent_client_id IS NOT NULL`
+        : sql`action = ${entry.action}`;
       await db.run(sql`
         INSERT INTO audit_log
           (id, blog_id, actor_user_id, agent_client_id, action, target_type, target_id,
@@ -527,7 +546,7 @@ export function createRepository(db: AnyDatabase): Repository {
                ${entry.revisionId ?? null}, ${entry.revisionHash ?? null}, ${metadata}
         WHERE (
           SELECT count(*) FROM audit_log
-          WHERE blog_id = ${entry.blogId} AND action = ${entry.action}
+          WHERE blog_id = ${entry.blogId} AND ${counted}
             AND created_at >= ${since.getTime()}
         ) < ${limit}`);
       const row = first(
@@ -547,8 +566,11 @@ export function createRepository(db: AnyDatabase): Repository {
         .where(
           and(
             eq(auditLog.blogId, query.blogId),
-            eq(auditLog.action, query.action),
+            typeof query.action === 'string'
+              ? eq(auditLog.action, query.action)
+              : inArray(auditLog.action, query.action),
             gte(auditLog.createdAt, query.since),
+            query.agentOnly ? isNotNull(auditLog.agentClientId) : undefined,
           ),
         );
       return rows[0]?.n ?? 0;

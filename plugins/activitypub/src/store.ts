@@ -875,7 +875,7 @@ export class ApStore {
     const [users, posts] = await Promise.all([
       this.#db.first<{ n: number }>('SELECT count(*) AS n FROM actors'),
       this.#db.first<{ n: number }>(
-        'SELECT count(*) AS n FROM posts WHERE published_revision_id IS NOT NULL AND deleted_at IS NULL',
+        "SELECT count(*) AS n FROM posts WHERE published_revision_id IS NOT NULL AND deleted_at IS NULL AND federation_state = 'delivered'",
       ),
     ]);
     return { users: users?.n ?? 0, posts: posts?.n ?? 0 };

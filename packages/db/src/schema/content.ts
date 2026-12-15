@@ -32,6 +32,9 @@ export const posts = sqliteTable(
     publishedRevisionId: text().references((): AnySQLiteColumn => revisions.id),
     scheduledAt: timestampMs(),
     publishedAt: timestampMs(),
+    // delivery to other servers and RSS, after the grace period (design §4)
+    federationState: text({ enum: ['pending', 'delivered', 'withheld'] }),
+    federationDueAt: timestampMs(),
     revisionDisplayLevel: revisionDisplayLevel(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

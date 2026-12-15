@@ -43,9 +43,10 @@ async function draft(principal = alice, blogId?: string) {
 
 async function publish(postId: string, revisionId: string, principal = alice) {
   await h.services.posts.requestReview(principal, postId, { revisionId });
-  await h.services.posts.approve(principal, postId, { revisionId });
+  const approved = await h.services.posts.approve(principal, postId, { revisionId });
   h.clock.advanceMinutes(10);
-  return h.services.posts.executePublish({ postId, revisionId });
+  await h.services.posts.executeFederate({ postId });
+  return approved.publish!;
 }
 
 describe('BlogService', () => {
@@ -138,11 +139,22 @@ describe('approval and publishing', () => {
     );
   });
 
-  it('schedules after the grace period and publishes via the queue job', async () => {
+  const inMinutes = (minutes: number) => new Date(h.clock.now().getTime() + minutes * 60_000);
+  const federatedRevisions = () => {
+    const ids: string[] = [];
+    h.hooks.on('post:federate', ({ revision }) => {
+      ids.push(revision.id);
+    });
+    return ids;
+  };
+  const federateJobs = () => h.jobs.sent.filter((s) => s.message.type === 'post.federate');
+
+  it('publishes on the site at approval and delivers after the grace period via the queue', async () => {
     const published: string[] = [];
     h.hooks.on('post:afterPublish', ({ revision }) => {
       published.push(revision.id);
     });
+    const federated = federatedRevisions();
     const { post, revision } = await draft();
     await h.services.posts.requestReview(alice, post.id, {
       revisionId: revision.id,
@@ -150,39 +162,43 @@ describe('approval and publishing', () => {
       changeKind: 'major',
     });
     const approved = await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
-    expect(approved.post.status).toBe('scheduled');
-    expect(approved.dispatch).toBe('queue');
-    expect(approved.post.scheduledAt?.getTime()).toBe(h.clock.now().getTime() + 10 * 60_000);
+    expect(approved.dispatch).toBe('immediate');
+    expect(approved.publish?.status).toBe('published');
+    expect(approved.post).toMatchObject({
+      status: 'published',
+      publishedRevisionId: revision.id,
+      federationState: 'pending',
+    });
+    expect(approved.post.federationDueAt?.getTime()).toBe(inMinutes(10).getTime());
+    if (approved.publish?.status === 'published') {
+      expect(approved.publish.revision.html).toBe('<article>line one\nline two\n</article>');
+      expect(approved.publish.revision).toMatchObject({ changeNote: 'first', changeKind: 'major' });
+    }
+    expect(published).toEqual([revision.id]);
+    expect(federated).toEqual([]);
     expect(h.jobs.sent).toEqual([
-      {
-        message: { type: 'post.publish', postId: post.id, revisionId: revision.id },
-        delaySeconds: 600,
-      },
+      { message: { type: 'post.federate', postId: post.id }, delaySeconds: 600 },
     ]);
+    // The page is public right away; feeds are delivery and wait.
+    expect((await h.services.public.getPost('alice', 'hello')).title).toBe('Hello');
+    expect(await h.services.public.instanceFeed('https://x', 'rss')).not.toContain('<item>');
+    expect(await h.services.public.blogFeed('https://x', 'alice', 'atom')).not.toContain('<entry>');
 
-    expect(
-      await h.services.posts.executePublish({ postId: post.id, revisionId: revision.id }),
-    ).toEqual({
+    expect(await h.services.posts.executeFederate({ postId: post.id })).toEqual({
       status: 'not_due',
       remainingSeconds: 600,
     });
-
     h.clock.advanceMinutes(10);
-    const outcome = await h.services.posts.executePublish({
-      postId: post.id,
-      revisionId: revision.id,
-    });
-    expect(outcome.status).toBe('published');
-    if (outcome.status !== 'published') return;
-    expect(outcome.post).toMatchObject({ status: 'published', publishedRevisionId: revision.id });
-    expect(outcome.revision.html).toBe('<article>line one\nline two\n</article>');
-    expect(outcome.revision).toMatchObject({ changeNote: 'first', changeKind: 'major' });
-    expect(published).toEqual([revision.id]);
-
+    const outcome = await h.services.posts.executeFederate({ postId: post.id });
+    expect(outcome.status).toBe('delivered');
+    expect(federated).toEqual([revision.id]);
+    expect(await h.services.public.instanceFeed('https://x', 'rss')).toContain('<item>');
     // idempotent: a duplicate delivery is skipped
-    expect(
-      await h.services.posts.executePublish({ postId: post.id, revisionId: revision.id }),
-    ).toEqual({ status: 'skipped', reason: 'not_scheduled' });
+    expect(await h.services.posts.executeFederate({ postId: post.id })).toEqual({
+      status: 'skipped',
+      reason: 'not_pending',
+    });
+    expect(federated).toEqual([revision.id]);
 
     const actions = h.database.sqlite
       .prepare('SELECT action FROM audit_log ORDER BY created_at, rowid')
@@ -193,13 +209,97 @@ describe('approval and publishing', () => {
       'post.request_review',
       'post.approve',
       'post.publish',
+      'post.federate',
     ]);
+  });
+
+  it('delivers edits made during the grace period once, as the latest revision', async () => {
+    const updates: Array<[string, string]> = [];
+    h.hooks.on('post:afterUpdate', ({ revision, previousRevisionId }) => {
+      updates.push([previousRevisionId, revision.id]);
+    });
+    const federated = federatedRevisions();
+    const { post, revision: r1 } = await draft();
+    await h.services.posts.requestReview(alice, post.id, { revisionId: r1.id });
+    await h.services.posts.approve(alice, post.id, { revisionId: r1.id });
+    h.clock.advanceMinutes(3);
+    const r2 = await h.services.posts.updateDraft(alice, post.id, {
+      baseRevisionId: r1.id,
+      bodyMd: 'fixed a typo\n',
+    });
+    await h.services.posts.requestReview(alice, post.id, { revisionId: r2.revision.id });
+    const second = await h.services.posts.approve(alice, post.id, { revisionId: r2.revision.id });
+    expect(second.post).toMatchObject({
+      status: 'published',
+      publishedRevisionId: r2.revision.id,
+      federationState: 'pending',
+    });
+    // The delivery keeps its time; the site already shows r2.
+    expect(second.post.federationDueAt?.getTime()).toBe(inMinutes(7).getTime());
+    expect(updates).toEqual([[r1.id, r2.revision.id]]);
+    expect(federateJobs()).toHaveLength(1);
+
+    h.clock.advanceMinutes(7);
+    expect((await h.services.posts.executeFederate({ postId: post.id })).status).toBe('delivered');
+    expect(federated).toEqual([r2.revision.id]);
+  });
+
+  it('delivers right away when the grace period is 0', async () => {
+    const admin = h.addUser('admin', 'admin');
+    await h.services.settings.updateInstanceGeneral(admin, { publishGraceMinutes: 0 });
+    const federated = federatedRevisions();
+    const { post, revision } = await draft();
+    await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
+    const approved = await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
+    expect(approved.post).toMatchObject({ status: 'published', federationState: 'delivered' });
+    expect(federated).toEqual([revision.id]);
+    expect(h.jobs.sent).toEqual([]);
+  });
+
+  it('publishes at publishAt and delivers the grace period after it', async () => {
+    const federated = federatedRevisions();
+    const { post, revision } = await draft();
+    await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
+    const at = inMinutes(60);
+    const approved = await h.services.posts.approve(alice, post.id, {
+      revisionId: revision.id,
+      publishAt: at,
+    });
+    expect(approved.dispatch).toBe('queue');
+    expect(approved.post).toMatchObject({ status: 'scheduled', federationState: null });
+    expect(approved.post.scheduledAt?.toISOString()).toBe(at.toISOString());
+    expect(approved.post.federationDueAt?.getTime()).toBe(at.getTime() + 10 * 60_000);
+    expect(h.jobs.sent).toEqual([
+      {
+        message: { type: 'post.publish', postId: post.id, revisionId: revision.id },
+        delaySeconds: 3600,
+      },
+    ]);
+    expect(
+      await h.services.posts.executePublish({ postId: post.id, revisionId: revision.id }),
+    ).toEqual({ status: 'not_due', remainingSeconds: 3600 });
+
+    h.clock.advanceMinutes(60);
+    const outcome = await h.services.posts.executePublish({
+      postId: post.id,
+      revisionId: revision.id,
+    });
+    expect(outcome.status).toBe('published');
+    if (outcome.status !== 'published') return;
+    expect(outcome.post).toMatchObject({ status: 'published', federationState: 'pending' });
+    expect(federateJobs().map((j) => j.delaySeconds)).toEqual([600]);
+    expect(
+      await h.services.posts.executePublish({ postId: post.id, revisionId: revision.id }),
+    ).toEqual({ status: 'skipped', reason: 'not_scheduled' });
+    h.clock.advanceMinutes(10);
+    await h.services.posts.executeFederate({ postId: post.id });
+    expect(federated).toEqual([revision.id]);
   });
 
   it('invalidates the approval when the head changes', async () => {
     const { post, revision: r1 } = await draft();
     await h.services.posts.requestReview(alice, post.id, { revisionId: r1.id });
-    await h.services.posts.approve(alice, post.id, { revisionId: r1.id });
+    await h.services.posts.approve(alice, post.id, { revisionId: r1.id, publishAt: inMinutes(60) });
 
     const r2 = await h.services.posts.updateDraft(alice, post.id, {
       baseRevisionId: r1.id,
@@ -228,9 +328,12 @@ describe('approval and publishing', () => {
   it('skips a queued job whose approval was invalidated even if status is scheduled', async () => {
     const { post, revision } = await draft();
     await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
-    await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
+    await h.services.posts.approve(alice, post.id, {
+      revisionId: revision.id,
+      publishAt: inMinutes(60),
+    });
     await h.services.context.repo.invalidateApprovals(post.id, h.clock.now());
-    h.clock.advanceMinutes(10);
+    h.clock.advanceMinutes(60);
     expect(
       await h.services.posts.executePublish({ postId: post.id, revisionId: revision.id }),
     ).toEqual({ status: 'skipped', reason: 'approval_missing' });
@@ -259,77 +362,133 @@ describe('approval and publishing', () => {
     expect(updates).toEqual([[r1.id, r2.revision.id]]);
   });
 
-  it('publishes inline in immediate mode', async () => {
+  it('publishes and delivers inline in immediate mode', async () => {
     h.database.close();
     h = createHarness({ publishMode: 'immediate' });
     alice = h.addUser('alice');
     const { post, revision } = await draft();
     await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
-    const result = await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
+    const result = await h.services.posts.approve(alice, post.id, {
+      revisionId: revision.id,
+      publishAt: inMinutes(60),
+    });
     expect(result.dispatch).toBe('immediate');
     expect(result.publish?.status).toBe('published');
-    expect(result.post.status).toBe('published');
+    expect(result.post).toMatchObject({ status: 'published', federationState: 'delivered' });
     expect(h.jobs.sent).toEqual([]);
+  });
+
+  it('retries through the queue when a gate vetoes the publish at approval', async () => {
+    let allow = false;
+    h.hooks.gate('post:beforePublish', () =>
+      allow ? undefined : { allow: false, reason: 'wait' },
+    );
+    const { post, revision } = await draft();
+    await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
+    const approved = await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
+    expect(approved.publish).toEqual({ status: 'blocked', reason: 'wait' });
+    expect(approved.post.status).toBe('scheduled');
+    expect(h.jobs.sent).toEqual([
+      {
+        message: { type: 'post.publish', postId: post.id, revisionId: revision.id },
+        delaySeconds: 300,
+      },
+    ]);
+    allow = true;
+    h.clock.advanceMinutes(5);
+    const outcome = await h.services.posts.executePublish({
+      postId: post.id,
+      revisionId: revision.id,
+    });
+    expect(outcome.status).toBe('published');
+    // The grace period of the delivery counts from the approval.
+    expect(federateJobs().map((j) => j.delaySeconds)).toEqual([300]);
   });
 
   it('cancels a scheduled publish back to draft', async () => {
     const { post, revision } = await draft();
     await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
-    await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
+    await h.services.posts.approve(alice, post.id, {
+      revisionId: revision.id,
+      publishAt: inMinutes(30),
+    });
     const cancelled = await h.services.posts.cancelSchedule(alice, post.id);
-    expect(cancelled).toMatchObject({ status: 'draft', scheduledAt: null });
+    expect(cancelled).toMatchObject({ status: 'draft', scheduledAt: null, federationDueAt: null });
     h.clock.advanceMinutes(30);
     expect(
       (await h.services.posts.executePublish({ postId: post.id, revisionId: revision.id })).status,
     ).toBe('skipped');
   });
 
-  it('publishes a scheduled post now, once, and only for approvers in a web session', async () => {
-    const published: string[] = [];
-    h.hooks.on('post:afterPublish', ({ revision }) => {
-      published.push(revision.id);
-    });
+  it('delivers a pending post now, once, and only for approvers in a web session', async () => {
+    const federated = federatedRevisions();
     const { post, revision } = await draft();
-    await expectDomainError(h.services.posts.publishNow(alice, post.id), 'invalid_state');
+    await expectDomainError(h.services.posts.deliverNow(alice, post.id), 'invalid_state');
     await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
-    await expectDomainError(h.services.posts.publishNow(alice, post.id), 'invalid_state');
+    await expectDomainError(h.services.posts.deliverNow(alice, post.id), 'invalid_state');
     await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
 
     // MCP / agent tokens never reach this, even for the user who could approve.
     await expectDomainError(
-      h.services.posts.publishNow(h.agent('alice'), post.id),
+      h.services.posts.deliverNow(h.agent('alice'), post.id),
       'forbidden',
       'session_required',
     );
     const mallory = h.addUser('mallory');
-    await expectDomainError(h.services.posts.publishNow(mallory, post.id), 'forbidden');
+    await expectDomainError(h.services.posts.deliverNow(mallory, post.id), 'forbidden');
 
-    const result = await h.services.posts.publishNow(alice, post.id);
+    const result = await h.services.posts.deliverNow(alice, post.id);
     expect(result.post).toMatchObject({
       status: 'published',
       publishedRevisionId: revision.id,
-      scheduledAt: null,
+      federationState: 'delivered',
     });
-    expect(result.revision.html).toBe('<article>line one\nline two\n</article>');
-    expect(published).toEqual([revision.id]);
+    expect(federated).toEqual([revision.id]);
 
-    // The delayed job queued by approve arrives later and must not publish again.
-    expect(h.jobs.sent).toHaveLength(1);
+    // The delayed job queued at approval arrives later and must not deliver again.
     h.clock.advanceMinutes(10);
-    expect(
-      await h.services.posts.executePublish({ postId: post.id, revisionId: revision.id }),
-    ).toEqual({ status: 'skipped', reason: 'not_scheduled' });
-    await expectDomainError(h.services.posts.publishNow(alice, post.id), 'invalid_state');
-    expect(published).toEqual([revision.id]);
+    expect(await h.services.posts.executeFederate({ postId: post.id })).toEqual({
+      status: 'skipped',
+      reason: 'not_pending',
+    });
+    await expectDomainError(
+      h.services.posts.deliverNow(alice, post.id),
+      'invalid_state',
+      'already_delivered',
+    );
+    expect(federated).toEqual([revision.id]);
 
     const actions = h.database.sqlite
       .prepare('SELECT action, actor_user_id FROM audit_log ORDER BY created_at, rowid')
       .all() as Array<{ action: string; actor_user_id: string | null }>;
-    expect(actions.map((a) => a.action).slice(-2)).toEqual(['post.publish', 'post.publish_now']);
+    expect(actions.map((a) => a.action).slice(-2)).toEqual(['post.federate', 'post.deliver_now']);
     expect(actions.at(-1)?.actor_user_id).toBe('alice');
   });
 
-  it('refuses publish now to members who cannot approve', async () => {
+  it('publishes a scheduled post on the site and delivers it now', async () => {
+    const federated = federatedRevisions();
+    const { post, revision } = await draft();
+    await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
+    await h.services.posts.approve(alice, post.id, {
+      revisionId: revision.id,
+      publishAt: inMinutes(120),
+    });
+    const result = await h.services.posts.deliverNow(alice, post.id);
+    expect(result.post).toMatchObject({
+      status: 'published',
+      publishedRevisionId: revision.id,
+      scheduledAt: null,
+      federationState: 'delivered',
+    });
+    expect(result.revision.html).toBe('<article>line one\nline two\n</article>');
+    expect(federated).toEqual([revision.id]);
+    h.clock.advanceMinutes(120);
+    expect(
+      await h.services.posts.executePublish({ postId: post.id, revisionId: revision.id }),
+    ).toEqual({ status: 'skipped', reason: 'not_scheduled' });
+  });
+
+  it('refuses deliver now to members who cannot approve', async () => {
     const { blog } = await h.services.blogs.createOrgBlog(alice, {
       handle: 'team',
       displayName: 'Team',
@@ -344,34 +503,109 @@ describe('approval and publishing', () => {
     });
     await h.services.posts.requestReview(author, post.id, { revisionId: revision.id });
     await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
-    await expectDomainError(h.services.posts.publishNow(author, post.id), 'forbidden');
-    expect((await h.services.posts.publishNow(alice, post.id)).post.status).toBe('published');
+    await expectDomainError(h.services.posts.deliverNow(author, post.id), 'forbidden');
+    await expectDomainError(h.services.posts.withholdDelivery(author, post.id), 'forbidden');
+    expect((await h.services.posts.deliverNow(alice, post.id)).post.federationState).toBe(
+      'delivered',
+    );
   });
 
-  it('refuses publish now once the approval is no longer valid', async () => {
+  it('refuses to publish a scheduled post now once the approval is no longer valid', async () => {
     const { post, revision } = await draft();
     await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
-    await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
+    await h.services.posts.approve(alice, post.id, {
+      revisionId: revision.id,
+      publishAt: inMinutes(60),
+    });
     await h.services.context.repo.invalidateApprovals(post.id, h.clock.now());
     await expectDomainError(
-      h.services.posts.publishNow(alice, post.id),
+      h.services.posts.deliverNow(alice, post.id),
       'conflict',
       'approval_stale',
     );
     expect((await h.services.posts.getPost(alice, post.id)).post.status).toBe('scheduled');
   });
 
-  it('keeps the post scheduled when a gate blocks publish now', async () => {
+  it('keeps the post scheduled when a gate blocks deliver now', async () => {
     h.hooks.gate('post:beforePublish', () => ({ allow: false, reason: 'not yet' }));
     const { post, revision } = await draft();
     await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
-    await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
+    await h.services.posts.approve(alice, post.id, {
+      revisionId: revision.id,
+      publishAt: inMinutes(60),
+    });
     await expectDomainError(
-      h.services.posts.publishNow(alice, post.id),
+      h.services.posts.deliverNow(alice, post.id),
       'invalid_state',
       'publish_blocked',
     );
     expect((await h.services.posts.getPost(alice, post.id)).post.status).toBe('scheduled');
+  });
+
+  it('withholds a pending delivery, keeps the site, and resumes it on deliver now', async () => {
+    const federated = federatedRevisions();
+    const { post, revision } = await draft();
+    await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
+    await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
+    await expectDomainError(
+      h.services.posts.withholdDelivery(h.agent('alice'), post.id),
+      'forbidden',
+      'session_required',
+    );
+    const withheld = await h.services.posts.withholdDelivery(alice, post.id);
+    expect(withheld).toMatchObject({ status: 'published', federationState: 'withheld' });
+    await expectDomainError(
+      h.services.posts.withholdDelivery(alice, post.id),
+      'invalid_state',
+      'already_withheld',
+    );
+
+    h.clock.advanceMinutes(10);
+    expect(await h.services.posts.executeFederate({ postId: post.id })).toEqual({
+      status: 'skipped',
+      reason: 'withheld',
+    });
+    expect(federated).toEqual([]);
+    expect((await h.services.public.getPost('alice', 'hello')).title).toBe('Hello');
+    expect(await h.services.public.instanceFeed('https://x', 'rss')).not.toContain('<item>');
+
+    const resumed = await h.services.posts.deliverNow(alice, post.id);
+    expect(resumed.post.federationState).toBe('delivered');
+    expect(federated).toEqual([revision.id]);
+    expect(await h.services.public.instanceFeed('https://x', 'rss')).toContain('<item>');
+  });
+
+  it('unpublishes before delivery without retracting anything from other servers', async () => {
+    const deleted: Array<[string, boolean]> = [];
+    h.hooks.on('post:afterDelete', ({ reason, delivered }) => {
+      deleted.push([reason, delivered]);
+    });
+    const federated = federatedRevisions();
+    const { post, revision } = await draft();
+    await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
+    await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
+    const unpublished = await h.services.posts.unpublish(alice, post.id);
+    expect(unpublished).toMatchObject({
+      status: 'draft',
+      publishedRevisionId: null,
+      federationState: null,
+      federationDueAt: null,
+    });
+    h.clock.advanceMinutes(10);
+    expect(await h.services.posts.executeFederate({ postId: post.id })).toEqual({
+      status: 'skipped',
+      reason: 'not_published',
+    });
+    expect(federated).toEqual([]);
+
+    // Published again it waits for a new grace period, then the delivered copy is retracted.
+    await publish(post.id, revision.id);
+    expect(federated).toEqual([revision.id]);
+    await h.services.posts.unpublish(alice, post.id);
+    expect(deleted).toEqual([
+      ['unpublished', false],
+      ['unpublished', true],
+    ]);
   });
 
   it('validates the instance grace period range', async () => {
@@ -402,6 +636,7 @@ describe('approval and publishing', () => {
       publishAt: later,
     });
     expect(scheduled.scheduledAt?.toISOString()).toBe(later.toISOString());
+    expect(scheduled.federationDueAt?.getTime()).toBe(later.getTime() + 30 * 60_000);
     // queue delay is capped at 12h; the consumer re-enqueues the rest
     expect(h.jobs.sent[0]?.delaySeconds).toBe(12 * 3600);
   });
@@ -474,7 +709,7 @@ describe('permissions', () => {
       'forbidden',
     );
     const approved = await h.services.posts.approve(editor, post.id, { revisionId: revision.id });
-    expect(approved.post.status).toBe('scheduled');
+    expect(approved.post).toMatchObject({ status: 'published', federationState: 'pending' });
     await expectDomainError(
       h.services.blogs.addOrgMember(editor, blog.id, { userId: 'author', role: 'admin' }),
       'forbidden',

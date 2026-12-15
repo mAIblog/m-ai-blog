@@ -200,9 +200,14 @@ export class SyndicationService {
     const { post } = await this.#postFor(principal, postId, 'approve');
     const entry = await loadPublishedPost(this.#runtime.data, post.id);
     if (!entry) {
-      throw new DomainError('invalid_state', 'publish the post before offering it', {
-        reason: 'not_published',
-      });
+      const published = post.publishedRevisionId !== null;
+      throw new DomainError(
+        'invalid_state',
+        published
+          ? 'the post has not been delivered to other servers yet'
+          : 'publish the post before offering it',
+        { reason: published ? 'not_delivered' : 'not_published' },
+      );
     }
     const target = await this.#runtime.port().resolveActor(org);
     if (target.type !== 'Group') {

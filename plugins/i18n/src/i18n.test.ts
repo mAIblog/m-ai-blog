@@ -17,7 +17,7 @@ async function publish(postId: string, revisionId: string) {
   await h.services.posts.requestReview(alice, postId, { revisionId });
   await h.services.posts.approve(alice, postId, { revisionId });
   h.clock.advanceMinutes(10);
-  await h.services.posts.executePublish({ postId, revisionId });
+  await h.services.posts.executeFederate({ postId });
 }
 
 beforeEach(async () => {

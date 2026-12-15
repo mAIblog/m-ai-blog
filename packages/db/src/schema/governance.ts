@@ -59,6 +59,10 @@ export const agentPolicies = sqliteTable('agent_policies', {
   allowedTopics: text({ mode: 'json' }).$type<string[]>(),
   allowedClientIds: text({ mode: 'json' }).$type<string[]>(),
   graceMinutes: integer().notNull().default(10),
+  agentSitePublish: text({ enum: ['immediate', 'after_grace'] })
+    .notNull()
+    .default('after_grace'),
+  allowAgentExpedite: boolean().notNull().default(false),
   updatedByUserId: text().references(() => users.id, { onDelete: 'set null' }),
   updatedAt: updatedAt(),
 });

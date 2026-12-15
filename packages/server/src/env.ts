@@ -16,7 +16,7 @@ export interface ServerEnv {
   BETTER_AUTH_URL?: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
-  /** 'immediate' publishes right after approval (local dev); default uses the JOBS queue. */
+  /** 'immediate' also skips the delivery grace period after approval (local dev only). */
   PUBLISH_MODE?: string;
   /** Delivery / inbox queue of the ActivityPub plugin (Fedify). Optional: without it activities are sent inline. */
   FEDERATION_QUEUE?: Queue;

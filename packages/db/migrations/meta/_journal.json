@@ -78,6 +78,13 @@
       "when": 1797267574926,
       "tag": "0010_delegation_and_actor_url",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797297260607,
+      "tag": "0011_federation_grace",
+      "breakpoints": true
     }
   ]
 }

@@ -5,11 +5,12 @@ export const AGENT_SCOPES = [
   'assets:write',
   'review:request',
   'posts:publish',
+  'posts:expedite',
 ] as const;
 
 export type AgentScope = (typeof AGENT_SCOPES)[number];
 
-/** posts:publish is never pre-selected on the consent screen. */
+/** posts:publish and posts:expedite are never pre-selected on the consent screen. */
 export const DEFAULT_AGENT_SCOPES: readonly AgentScope[] = [
   'posts:read',
   'drafts:write',

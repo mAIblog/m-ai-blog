@@ -226,14 +226,24 @@ export function registerFederation(federation: Federatable<ApData>): void {
       const repo = repoOf(c.data);
       const blog = await repo.getBlogByActorId(identifier);
       if (!blog) return null;
-      const entries = await repo.listPublishedEntries({ blogId: blog.id, limit: OUTBOX_LIMIT });
+      const entries = await repo.listPublishedEntries({
+        blogId: blog.id,
+        limit: OUTBOX_LIMIT,
+        federatedOnly: true,
+      });
       return { items: await Promise.all(entries.map((entry) => buildCreate(c, entry))) };
     })
     .setCounter(async (c, identifier) => {
       const repo = repoOf(c.data);
       const blog = await repo.getBlogByActorId(identifier);
       if (!blog) return 0;
-      return (await repo.listPublishedEntries({ blogId: blog.id, limit: OUTBOX_LIMIT })).length;
+      return (
+        await repo.listPublishedEntries({
+          blogId: blog.id,
+          limit: OUTBOX_LIMIT,
+          federatedOnly: true,
+        })
+      ).length;
     });
 
   federation.setNodeInfoDispatcher('/nodeinfo/2.1', async (c) => {

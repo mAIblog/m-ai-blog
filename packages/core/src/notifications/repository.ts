@@ -7,7 +7,8 @@ export type CoreNotificationKind =
   | 'user_pending_approval'
   | 'registration_approved'
   | 'review_requested'
-  | 'post_published';
+  | 'post_published'
+  | 'post_delivered_by_agent';
 
 // oxlint-disable-next-line typescript/ban-types
 export type NotificationKind = CoreNotificationKind | (string & {});

@@ -98,9 +98,16 @@ export const postRoutes = new Hono<AppEnv>()
     });
     return c.json(result);
   })
-  // Skips the rest of the grace period; human-only like approve (never an agent token / MCP).
-  .post('/:id/publish-now', requireWebSession(), async (c) =>
-    c.json(await c.var.services.posts.publishNow(principalOf(c), c.req.param('id'))),
+  // 今すぐ配信: skips what is left of the wait (site publish of a scheduled revision, delivery
+  // to other servers / RSS). Human-only like approve (never an agent token / MCP).
+  .post('/:id/deliver-now', requireWebSession(), async (c) =>
+    c.json(await c.var.services.posts.deliverNow(principalOf(c), c.req.param('id'))),
+  )
+  // 配信を取り消す: the post stays on the site; deliver-now resumes the delivery.
+  .post('/:id/withhold-delivery', requireWebSession(), async (c) =>
+    c.json({
+      post: await c.var.services.posts.withholdDelivery(principalOf(c), c.req.param('id')),
+    }),
   )
   .get('/:id/publish-schedule', async (c) => {
     const { post } = await c.var.services.posts.getPost(principalOf(c), c.req.param('id'), 'head');

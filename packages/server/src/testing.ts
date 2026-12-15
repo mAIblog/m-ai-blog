@@ -185,6 +185,7 @@ export interface Harness {
   clock: FakeClock;
   blobs: MemoryBlobStore;
   jobs: MemoryJobQueue;
+  kv: MemoryKV;
   addUser(id: string, role?: 'admin' | 'member', status?: UserStatus): Principal;
   agent(userId: string, clientId?: string): Principal;
 }
@@ -199,6 +200,7 @@ export function createHarness(config: Partial<ServiceConfig> = {}): Harness {
   const clock = new FakeClock();
   const blobs = new MemoryBlobStore();
   const jobs = new MemoryJobQueue();
+  const kv = new MemoryKV();
   const services = createServices({
     repo: createRepository(database.db),
     renderer: fakeRenderer,
@@ -206,6 +208,7 @@ export function createHarness(config: Partial<ServiceConfig> = {}): Harness {
     clock,
     blobs,
     jobs,
+    kv,
     config,
   });
   return {
@@ -215,6 +218,7 @@ export function createHarness(config: Partial<ServiceConfig> = {}): Harness {
     clock,
     blobs,
     jobs,
+    kv,
     addUser(id, role = 'member', status = 'active') {
       insertTestUser(database.sqlite, { id, role });
       if (status !== 'active') {

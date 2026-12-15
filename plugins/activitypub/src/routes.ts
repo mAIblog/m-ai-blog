@@ -4,7 +4,7 @@ import { DomainError, isDomainError, requireBlogCapability } from '@m-ai-blog/co
 import type { PluginContext, PluginRequestEnv } from '@m-ai-blog/plugin-sdk';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import { buildActor, buildArticle } from './objects.ts';
+import { buildActor, buildArticle, isFederated } from './objects.ts';
 import { registerSyndicationRoutes } from './routes-syndication.ts';
 import { getApRuntime } from './runtime.ts';
 import { PLUGIN_NAME, type ApSettings } from './settings.ts';
@@ -142,8 +142,9 @@ export async function createRoutes(plugin: PluginContext<ApSettings>) {
     } else {
       const blog = await repo.getBlogByActorId(actor.id);
       const post = blog ? await repo.getPostBySlug(blog.id, slug) : null;
+      // Not before delivery: the page is public, its ActivityPub form waits for the grace period.
       const revision =
-        post && !post.deletedAt && post.publishedRevisionId
+        post && isFederated(post) && post.publishedRevisionId
           ? await repo.getRevision(post.publishedRevisionId)
           : null;
       object = post && revision ? await buildArticle(ctx, { post, revision, actor }) : null;

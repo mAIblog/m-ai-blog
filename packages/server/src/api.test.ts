@@ -54,7 +54,7 @@ async function publishViaApi(postId: string, revisionId: string) {
   });
   expect(res.status).toBe(200);
   h.clock.advanceMinutes(10);
-  await h.services.posts.executePublish({ postId, revisionId });
+  await h.services.posts.executeFederate({ postId });
 }
 
 describe('REST API', () => {
@@ -121,48 +121,63 @@ describe('REST API', () => {
     expect(await res.json()).toMatchObject({ reason: 'session_required' });
   });
 
-  it('publishes a scheduled post now from a web session only', async () => {
+  it('delivers now and withholds delivery from a web session only', async () => {
     const { postId, revisionId } = await setupPost();
     await api.request(`/api/posts/${postId}/review`, {
       method: 'POST',
       user: 'alice',
       body: json({ revisionId }),
     });
-    const early = await api.request(`/api/posts/${postId}/publish-now`, {
+    const early = await api.request(`/api/posts/${postId}/deliver-now`, {
       method: 'POST',
       user: 'alice',
     });
     expect(early.status).toBe(409);
-    await api.request(`/api/posts/${postId}/approve`, {
+    const approved = await api.request(`/api/posts/${postId}/approve`, {
       method: 'POST',
       user: 'alice',
       body: json({ revisionId }),
     });
-    const viaAgent = await api.request(`/api/posts/${postId}/publish-now`, {
+    // Approval publishes on the site right away; delivery waits for the grace period.
+    expect(await approved.json()).toMatchObject({
+      dispatch: 'immediate',
+      post: { status: 'published', federationState: 'pending' },
+    });
+    for (const path of ['deliver-now', 'withhold-delivery']) {
+      const viaAgent = await api.request(`/api/posts/${postId}/${path}`, {
+        method: 'POST',
+        user: 'alice',
+        agent: 'claude',
+      });
+      expect(viaAgent.status).toBe(403);
+      expect(await viaAgent.json()).toMatchObject({ reason: 'session_required' });
+      expect((await api.request(`/api/posts/${postId}/${path}`, { method: 'POST' })).status).toBe(
+        401,
+      );
+    }
+
+    const withheld = await api.request(`/api/posts/${postId}/withhold-delivery`, {
       method: 'POST',
       user: 'alice',
-      agent: 'claude',
     });
-    expect(viaAgent.status).toBe(403);
-    expect(await viaAgent.json()).toMatchObject({ reason: 'session_required' });
-    expect((await api.request(`/api/posts/${postId}/publish-now`, { method: 'POST' })).status).toBe(
-      401,
-    );
+    expect(withheld.status).toBe(200);
+    expect(await withheld.json()).toMatchObject({ post: { federationState: 'withheld' } });
 
-    const res = await api.request(`/api/posts/${postId}/publish-now`, {
+    const res = await api.request(`/api/posts/${postId}/deliver-now`, {
       method: 'POST',
       user: 'alice',
     });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
-      post: { status: 'published', publishedRevisionId: revisionId, scheduledAt: null },
+      post: { status: 'published', publishedRevisionId: revisionId, federationState: 'delivered' },
       revision: { id: revisionId },
     });
-    const again = await api.request(`/api/posts/${postId}/publish-now`, {
+    const again = await api.request(`/api/posts/${postId}/deliver-now`, {
       method: 'POST',
       user: 'alice',
     });
     expect(again.status).toBe(409);
+    expect(await again.json()).toMatchObject({ details: { reason: 'already_delivered' } });
   });
 
   it('bounds the instance grace period to 0..10080 minutes', async () => {
@@ -195,7 +210,10 @@ describe('REST API', () => {
     await api.request(`/api/posts/${postId}/approve`, {
       method: 'POST',
       user: 'alice',
-      body: json({ revisionId }),
+      body: json({
+        revisionId,
+        publishAt: new Date(h.clock.now().getTime() + 60 * 60_000).toISOString(),
+      }),
     });
     const schedule = await api.request(`/api/posts/${postId}/publish-schedule`, { user: 'alice' });
     expect(await schedule.json()).toMatchObject({ status: 'scheduled', revisionId });

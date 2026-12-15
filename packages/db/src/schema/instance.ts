@@ -16,8 +16,10 @@ export const instanceSettings = sqliteTable(
     revisionDisplayCap: revisionDisplayLevel().notNull().default('diff'),
     revisionShowEditor: boolean().notNull().default(true),
     revisionShowAiInvolvement: boolean().notNull().default(true),
-    // grace period between approval and actual publish (design §4)
+    // grace period between the site publish and delivery to other servers / RSS (design §4)
     publishGraceMinutes: integer().notNull().default(10),
+    // whether blogs may let agents expedite delivery (MCP deliver_now)
+    allowAgentExpedite: boolean().notNull().default(false),
     // site appearance (design §6.1); asset ids point at site_assets
     tagline: text(),
     logoAssetId: text(),

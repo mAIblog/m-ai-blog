@@ -124,9 +124,10 @@ async function publish(title: string, slug: string) {
     bodyMd: 'body\n',
   });
   await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
-  await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
+  const approved = await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
   h.clock.advanceMinutes(10);
-  return h.services.posts.executePublish({ postId: post.id, revisionId: revision.id });
+  await h.services.posts.executeFederate({ postId: post.id });
+  return approved.publish!;
 }
 
 beforeEach(() => {

@@ -87,6 +87,7 @@ export function buildServices(env: ServerEnv, options: ServiceOptions = {}): Ser
     hooks: options.hooks ?? new HookBus(),
     blobs: env.MEDIA ? r2BlobStore(env.MEDIA) : null,
     jobs: env.JOBS ? cloudflareJobQueue(env.JOBS) : null,
+    kv: env.KV ?? null,
     agentTools: options.agentTools ?? new AgentToolRegistry(),
     config: {
       ...(env.PUBLISH_MODE === 'immediate' && { publishMode: 'immediate' as const }),

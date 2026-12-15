@@ -97,16 +97,22 @@ export class SettingsService {
   }
 
   async getInstanceGeneral(): Promise<
-    Pick<InstanceSettingsRecord, 'name' | 'publishGraceMinutes'>
+    Pick<InstanceSettingsRecord, 'name' | 'publishGraceMinutes' | 'allowAgentExpedite'>
   > {
     const s = await this.#ctx.repo.getInstanceSettings();
-    return { name: s.name, publishGraceMinutes: s.publishGraceMinutes };
+    return {
+      name: s.name,
+      publishGraceMinutes: s.publishGraceMinutes,
+      allowAgentExpedite: s.allowAgentExpedite,
+    };
   }
 
   async updateInstanceGeneral(
     principal: Principal,
-    patch: Partial<Pick<InstanceSettingsRecord, 'name' | 'publishGraceMinutes'>>,
-  ): Promise<Pick<InstanceSettingsRecord, 'name' | 'publishGraceMinutes'>> {
+    patch: Partial<
+      Pick<InstanceSettingsRecord, 'name' | 'publishGraceMinutes' | 'allowAgentExpedite'>
+    >,
+  ): Promise<Pick<InstanceSettingsRecord, 'name' | 'publishGraceMinutes' | 'allowAgentExpedite'>> {
     const { repo } = this.#ctx;
     await requireInstanceAdmin(repo, principal);
     const grace = patch.publishGraceMinutes;
@@ -126,7 +132,11 @@ export class SettingsService {
       action: 'settings.instance_general',
       metadata: { ...patch },
     });
-    return { name: s.name, publishGraceMinutes: s.publishGraceMinutes };
+    return {
+      name: s.name,
+      publishGraceMinutes: s.publishGraceMinutes,
+      allowAgentExpedite: s.allowAgentExpedite,
+    };
   }
 
   async getBlogRevisionDisplay(

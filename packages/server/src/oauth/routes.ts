@@ -164,9 +164,9 @@ export const agentRoutes = new Hono<AppEnv>()
       },
       requestedScopes: requested,
       scopes: AGENT_SCOPES,
-      // posts:publish is never pre-checked, even when the client asks for it.
+      // posts:publish and posts:expedite are never pre-checked, even when the client asks.
       defaultScopes: (requested.length > 0 ? requested : DEFAULT_AGENT_SCOPES).filter(
-        (s) => s !== 'posts:publish',
+        (s) => s !== 'posts:publish' && s !== 'posts:expedite',
       ),
       blogs: blogs.map((b) => ({
         id: b.blog.id,

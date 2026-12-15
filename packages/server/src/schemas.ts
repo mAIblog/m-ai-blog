@@ -107,6 +107,7 @@ export const postRevisionDisplaySchema = z.object({
 export const instanceGeneralSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   publishGraceMinutes: z.number().int().min(0).max(MAX_GRACE_MINUTES).optional(),
+  allowAgentExpedite: z.boolean().optional(),
 });
 
 export const suggestionsQuery = z.object({
@@ -133,6 +134,8 @@ export const agentPolicySchema = z.object({
   dailyLimit: z.number().int().min(0).max(100).optional(),
   allowedTopics: z.array(z.string().max(50)).max(50).nullable().optional(),
   graceMinutes: z.number().int().min(0).max(MAX_GRACE_MINUTES).optional(),
+  agentSitePublish: z.enum(['immediate', 'after_grace']).optional(),
+  allowAgentExpedite: z.boolean().optional(),
 });
 
 export const previewLinkSchema = z.object({

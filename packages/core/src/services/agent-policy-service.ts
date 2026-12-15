@@ -7,11 +7,14 @@ import type { AgentPolicyRecord } from '../repository.ts';
 import { audit } from './audit.ts';
 import type { ServiceContext } from './context.ts';
 import { getBlogAccess, loadBlog, requireSessionPrincipal } from './permissions.ts';
-import { AGENT_PUBLISH_ACTION } from './post-service.ts';
+import { AGENT_QUOTA_ACTIONS } from './post-service.ts';
+import type { AgentSitePublish } from '../domain.ts';
 
 export interface AgentPolicyView extends AgentPolicyRecord {
-  /** Agent publishes in the last 24 hours (the quota window). */
+  /** Agent publishes and expedited deliveries in the last 24 hours (the shared quota window). */
   publishedInLast24h: number;
+  /** The instance switch for deliver_now; when off the blog setting has no effect. */
+  instanceAllowsAgentExpedite: boolean;
   canEdit: boolean;
 }
 
@@ -20,6 +23,8 @@ export interface AgentPolicyPatch {
   dailyLimit?: number;
   allowedTopics?: string[] | null;
   graceMinutes?: number;
+  agentSitePublish?: AgentSitePublish;
+  allowAgentExpedite?: boolean;
 }
 
 const MAX_TOPICS = 50;
@@ -40,15 +45,18 @@ export class AgentPolicyService {
     const stored = await repo.getAgentPolicy(blog.id);
     const publishedInLast24h = await repo.countAudit({
       blogId: blog.id,
-      action: AGENT_PUBLISH_ACTION,
+      action: AGENT_QUOTA_ACTIONS,
       since: new Date(clock.now().getTime() - 24 * 60 * 60 * 1000),
+      agentOnly: true,
     });
+    const settings = await repo.getInstanceSettings();
     return {
       blogId: blog.id,
       updatedAt: null,
       ...DEFAULT_AGENT_POLICY,
       ...stored,
       publishedInLast24h,
+      instanceAllowsAgentExpedite: settings.allowAgentExpedite,
       canEdit: access.capabilities.has('manage') && principal.via === 'session',
     };
   }
@@ -92,6 +100,10 @@ export class AgentPolicyService {
       }),
       ...(patch.dailyLimit !== undefined && { dailyLimit: patch.dailyLimit }),
       ...(patch.graceMinutes !== undefined && { graceMinutes: patch.graceMinutes }),
+      ...(patch.agentSitePublish !== undefined && { agentSitePublish: patch.agentSitePublish }),
+      ...(patch.allowAgentExpedite !== undefined && {
+        allowAgentExpedite: patch.allowAgentExpedite,
+      }),
       ...(allowedTopics !== undefined && {
         allowedTopics: allowedTopics && allowedTopics.length > 0 ? allowedTopics : null,
       }),

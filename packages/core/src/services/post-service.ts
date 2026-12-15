@@ -2,6 +2,7 @@ import type { ChangeKind, Id } from '../domain.ts';
 import { DomainError, isDomainError, notFound } from '../errors.ts';
 import { agentClientIdOf, agentPrincipal, type Principal } from '../principal.ts';
 import type {
+  AgentPolicyRecord,
   ApprovalRecord,
   BlogRecord,
   PostRecord,
@@ -29,6 +30,29 @@ export const MAX_QUEUE_DELAY_SECONDS = 12 * 60 * 60;
 export const AGENT_PUBLISH_ACTION = 'post.agent_publish';
 /** A reserved agent publish that failed afterwards; does not count against the quota. */
 export const AGENT_PUBLISH_ABORTED_ACTION = 'post.agent_publish.aborted';
+/** Audit action of a delivery expedited by an agent (MCP deliver_now); shares the daily quota. */
+export const AGENT_DELIVER_NOW_ACTION = 'post.deliver_now';
+export const AGENT_DELIVER_NOW_ABORTED_ACTION = 'post.deliver_now.aborted';
+/** Agent actions counted against the agent policy's daily limit (agent rows only). */
+export const AGENT_QUOTA_ACTIONS = [AGENT_PUBLISH_ACTION, AGENT_DELIVER_NOW_ACTION];
+
+/** Seconds before a publish vetoed by a post:beforePublish gate is tried again. */
+export const GATE_RETRY_SECONDS = 5 * 60;
+
+/** deliver_now: the confirming call must come this long after the first one... */
+export const DELIVER_NOW_MIN_WAIT_SECONDS = 30;
+/** ...and no later than this. */
+export const DELIVER_NOW_TTL_SECONDS = 10 * 60;
+const DELIVER_NOW_KEY_PREFIX = 'deliver-now:';
+
+interface DeliverNowTicket {
+  postId: Id;
+  revisionId: Id;
+  clientId: string;
+  userId: Id;
+  issuedAt: number;
+  usedAt: number | null;
+}
 
 export interface DraftContent {
   title: string;
@@ -79,6 +103,32 @@ export type PublishOutcome =
   /** A post:beforePublish gate (plugin) vetoed the publish; the post stays scheduled. */
   | { status: 'blocked'; reason: string }
   | { status: 'skipped'; reason: string };
+
+export type FederateOutcome =
+  | { status: 'delivered'; post: PostRecord; revision: RevisionRecord }
+  | { status: 'not_due'; remainingSeconds: number }
+  | { status: 'skipped'; reason: string };
+
+/** First deliver_now call: what would be delivered, and the token that confirms it. */
+export interface DeliverNowConfirmation {
+  status: 'confirmation_required';
+  postId: Id;
+  title: string;
+  revisionId: Id;
+  revisionNumber: number;
+  /** Servers (and accounts) following the blog that would receive the post. */
+  destinations: { servers: number; followers: number };
+  federationDueAt: Date | null;
+  confirmToken: string;
+  /** The confirming call is accepted from this time... */
+  confirmAfter: Date;
+  /** ...until this one. */
+  expiresAt: Date;
+}
+
+export type AgentDeliverNowResult =
+  | DeliverNowConfirmation
+  | { status: 'delivered'; post: PostRecord; revision: RevisionRecord };
 
 export interface ApproveResult {
   post: PostRecord;
@@ -453,9 +503,14 @@ export class PostService {
       revisionId: revision.id,
       approvedBy: delegate.grantedByUserId,
     });
+    // Like agent publishing: the site publish waited, so delivery goes out with it.
     const updated = await repo.updatePost(
       post.id,
-      { status: 'scheduled', scheduledAt },
+      {
+        status: 'scheduled',
+        scheduledAt,
+        ...(post.federationState === null && { federationDueAt: scheduledAt }),
+      },
       { headRevisionId: revision.id, status: ['draft', 'awaiting_approval'] },
     );
     if (!updated) {
@@ -476,15 +531,13 @@ export class PostService {
         approvalId: approval.id,
       },
     });
-    return {
-      approval,
-      ...(await this.#dispatchPublish(updated, revision.id, scheduledAt, now, { agent: true })),
-    };
+    return { approval, ...(await this.#dispatchPublish(updated, revision.id, scheduledAt, now)) };
   }
 
   /**
-   * Human approval of a specific revision (web session only). Schedules the publish after the
-   * instance grace period; the approval is void as soon as the head moves.
+   * Human approval of a specific revision (web session only). The site shows the revision right
+   * away (or at `publishAt`); delivery to other servers and RSS waits for the instance grace
+   * period after that (design §4). The approval is void as soon as the head moves.
    */
   async approve(
     principal: Principal,
@@ -506,11 +559,15 @@ export class PostService {
     }
     const settings = await repo.getInstanceSettings();
     const now = clock.now();
-    const earliest = new Date(now.getTime() + settings.publishGraceMinutes * 60_000);
+    // Local-development shortcut (PUBLISH_MODE=immediate): no waiting at all.
+    const immediateMode = this.#ctx.config.publishMode === 'immediate';
     const scheduledAt =
-      input.publishAt && input.publishAt.getTime() > earliest.getTime()
+      !immediateMode && input.publishAt && input.publishAt.getTime() > now.getTime()
         ? input.publishAt
-        : earliest;
+        : now;
+    const federationDueAt = new Date(
+      scheduledAt.getTime() + (immediateMode ? 0 : settings.publishGraceMinutes * 60_000),
+    );
 
     const revision = await this.#applyChangeMeta(input.revisionId, input);
     const approval = await repo.insertApproval({
@@ -518,9 +575,14 @@ export class PostService {
       revisionId: revision.id,
       approvedBy: principal.userId,
     });
+    // A post still waiting for (or held from) its first delivery keeps that delivery's time.
     const updated = await repo.updatePost(
       post.id,
-      { status: 'scheduled', scheduledAt },
+      {
+        status: 'scheduled',
+        scheduledAt,
+        ...(post.federationState === null && { federationDueAt }),
+      },
       { headRevisionId: revision.id, status: ['awaiting_approval'] },
     );
     if (!updated) {
@@ -534,15 +596,20 @@ export class PostService {
       targetId: post.id,
       revisionId: revision.id,
       revisionHash: revision.contentHash,
-      metadata: { scheduledAt: scheduledAt.toISOString() },
+      metadata: {
+        scheduledAt: scheduledAt.toISOString(),
+        ...(post.federationState === null && { federationDueAt: federationDueAt.toISOString() }),
+      },
     });
 
     return { approval, ...(await this.#dispatchPublish(updated, revision.id, scheduledAt, now)) };
   }
 
   /**
-   * Agent publishing under the blog's auto-publish policy (design §5). Never immediate: the
-   * post is scheduled after the policy grace period so a human can still cancel it.
+   * Agent publishing under the blog's auto-publish policy (design §5). Delivery to other servers
+   * always waits for the grace period (max of the policy and the instance). The site publish
+   * waits too (`after_grace`, the default; delivery then goes out with it) unless the blog set
+   * `agentSitePublish: 'immediate'`.
    */
   async agentPublish(
     principal: Principal,
@@ -571,12 +638,13 @@ export class PostService {
       throw new DomainError('invalid_state', 'revision is already published');
     }
     const head = await this.#requireRevision(input.revisionId);
-    const policy = { ...DEFAULT_AGENT_POLICY, ...(await repo.getAgentPolicy(blog.id)) };
+    const policy = await this.#agentPolicy(blog.id);
     const now = clock.now();
     const publishedInLast24h = await repo.countAudit({
       blogId: blog.id,
-      action: AGENT_PUBLISH_ACTION,
+      action: AGENT_QUOTA_ACTIONS,
       since: new Date(now.getTime() - 24 * 60 * 60 * 1000),
+      agentOnly: true,
     });
     const decision = evaluateAgentPolicy(policy, {
       clientId: principal.agentClientId,
@@ -592,7 +660,8 @@ export class PostService {
 
     const settings = await repo.getInstanceSettings();
     const graceMinutes = Math.max(policy.graceMinutes, settings.publishGraceMinutes);
-    const scheduledAt = new Date(now.getTime() + graceMinutes * 60_000);
+    const federationDueAt = new Date(now.getTime() + graceMinutes * 60_000);
+    const scheduledAt = policy.agentSitePublish === 'immediate' ? now : federationDueAt;
     // The count above is only a fast path; the reservation is the authoritative quota check.
     const reservation = await repo.reserveAuditQuota({
       entry: {
@@ -604,10 +673,16 @@ export class PostService {
         targetId: post.id,
         revisionId: head.id,
         revisionHash: head.contentHash,
-        metadata: { scheduledAt: scheduledAt.toISOString(), graceMinutes },
+        metadata: {
+          scheduledAt: scheduledAt.toISOString(),
+          federationDueAt: federationDueAt.toISOString(),
+          agentSitePublish: policy.agentSitePublish,
+          graceMinutes,
+        },
       },
       since: new Date(now.getTime() - 24 * 60 * 60 * 1000),
       limit: policy.dailyLimit,
+      countActions: AGENT_QUOTA_ACTIONS,
     });
     if (!reservation) {
       throw new DomainError('forbidden', `daily limit reached (${policy.dailyLimit} per 24h)`, {
@@ -625,7 +700,11 @@ export class PostService {
       });
       const updated = await repo.updatePost(
         post.id,
-        { status: 'scheduled', scheduledAt },
+        {
+          status: 'scheduled',
+          scheduledAt,
+          ...(post.federationState === null && { federationDueAt }),
+        },
         { headRevisionId: revision.id, status: ['draft', 'awaiting_approval'] },
       );
       if (!updated) {
@@ -636,7 +715,7 @@ export class PostService {
       }
       return {
         approval,
-        ...(await this.#dispatchPublish(updated, revision.id, scheduledAt, now, { agent: true })),
+        ...(await this.#dispatchPublish(updated, revision.id, scheduledAt, now)),
       };
     } catch (error) {
       await repo.releaseAuditQuota(reservation, AGENT_PUBLISH_ABORTED_ACTION);
@@ -644,17 +723,24 @@ export class PostService {
     }
   }
 
+  async #agentPolicy(blogId: Id): Promise<Omit<AgentPolicyRecord, 'blogId' | 'updatedAt'>> {
+    return { ...DEFAULT_AGENT_POLICY, ...(await this.#ctx.repo.getAgentPolicy(blogId)) };
+  }
+
+  /** Publishes inline when the site publish is due now (no queue); otherwise sends the delayed job. */
   async #dispatchPublish(
     post: PostRecord,
     revisionId: Id,
     scheduledAt: Date,
     now: Date,
-    options: { agent?: boolean } = {},
   ): Promise<Omit<ApproveResult, 'approval'>> {
     const job = { type: 'post.publish' as const, postId: post.id, revisionId };
-    // Immediate mode is a local-dev shortcut for human approval; agents always keep the grace period.
-    if (this.#ctx.config.publishMode === 'immediate' && !options.agent) {
+    if (scheduledAt.getTime() <= now.getTime()) {
       const publish = await this.executePublish(job, { ignoreSchedule: true });
+      // A post:beforePublish gate said "not yet": the post stays scheduled and the queue retries.
+      if (publish.status === 'blocked' && this.#ctx.jobs) {
+        await this.#ctx.jobs.send(job, { delaySeconds: GATE_RETRY_SECONDS });
+      }
       const latest = (await this.#ctx.repo.getPost(post.id)) ?? post;
       return { post: latest, dispatch: 'immediate', publish };
     }
@@ -679,7 +765,12 @@ export class PostService {
     }
     const updated = await repo.updatePost(
       post.id,
-      { status: 'draft', scheduledAt: null },
+      {
+        status: 'draft',
+        scheduledAt: null,
+        // The planned delivery of a never-published post goes with the schedule.
+        ...(post.federationState === null && { federationDueAt: null }),
+      },
       { status: ['scheduled', 'awaiting_approval'] },
     );
     if (!updated) throw new DomainError('conflict', 'post changed concurrently');
@@ -695,56 +786,404 @@ export class PostService {
   }
 
   /**
-   * Publishes a scheduled post right away, skipping the rest of the grace period (web session
-   * and approve capability only). Also allowed for posts scheduled by the agent policy: a human
-   * pressing the button is an approval of its own. The delayed queue job still arrives later
-   * and is skipped by executePublish, since the post is no longer `scheduled`.
+   * "今すぐ配信" (web session and approve capability; never an agent token or MCP). Skips what is
+   * left of the wait: a scheduled revision is published on the site now (needs a valid approval;
+   * a post that was never published is delivered with it), and a post whose delivery is pending
+   * or was withheld goes out to other servers and RSS now. Delayed jobs that arrive later find
+   * nothing left to do.
    */
-  async publishNow(principal: Principal, postId: Id): Promise<PostWithRevision> {
-    requireSessionPrincipal(principal, 'publish now');
-    const { repo } = this.#ctx;
+  async deliverNow(principal: Principal, postId: Id): Promise<PostWithRevision> {
+    requireSessionPrincipal(principal, 'deliver now');
+    const { repo, clock } = this.#ctx;
     const { post, blog } = await this.#loadPost(postId);
     await requireBlogCapability(repo, blog, principal, 'approve');
-    if (post.status !== 'scheduled') {
-      throw new DomainError('invalid_state', `cannot publish now from ${post.status}`);
-    }
-    const revisionId = post.headRevisionId;
-    const approval = revisionId ? await repo.findActiveApproval(revisionId) : null;
-    if (!revisionId || !approval) {
-      throw new DomainError('conflict', 'the approval is no longer valid', {
-        reason: 'approval_stale',
-        headRevisionId: revisionId,
+    const awaitingDelivery =
+      post.publishedRevisionId !== null &&
+      (post.federationState === 'pending' || post.federationState === 'withheld');
+    if (post.status !== 'scheduled' && !awaitingDelivery) {
+      throw new DomainError('invalid_state', 'there is nothing waiting to be delivered', {
+        reason: post.federationState === 'delivered' ? 'already_delivered' : 'not_published',
       });
     }
-    const outcome = await this.executePublish(
-      { postId: post.id, revisionId },
-      { ignoreSchedule: true },
-    );
-    if (outcome.status === 'blocked') {
-      throw new DomainError('invalid_state', `publishing was blocked: ${outcome.reason}`, {
-        reason: 'publish_blocked',
-        gateReason: outcome.reason,
-      });
-    }
-    if (outcome.status !== 'published') {
-      throw new DomainError('conflict', 'post changed concurrently', {
-        reason: outcome.status === 'skipped' ? outcome.reason : outcome.status,
-      });
-    }
-    await audit(this.#ctx, principal, {
-      blogId: blog.id,
-      action: 'post.publish_now',
-      targetType: 'post',
-      targetId: post.id,
-      revisionId: outcome.revision.id,
-      revisionHash: outcome.revision.contentHash,
-      metadata: {
+    const metadata: Record<string, unknown> = {
+      ...(post.federationDueAt && { federationDueAt: post.federationDueAt.toISOString() }),
+      ...(post.federationState === 'withheld' && { resumed: true }),
+    };
+
+    if (post.status === 'scheduled') {
+      const revisionId = post.headRevisionId;
+      const approval = revisionId ? await repo.findActiveApproval(revisionId) : null;
+      if (!revisionId || !approval) {
+        throw new DomainError('conflict', 'the approval is no longer valid', {
+          reason: 'approval_stale',
+          headRevisionId: revisionId,
+        });
+      }
+      if (post.federationState === null) {
+        // A first publish goes out to other servers right away too.
+        await repo.updatePost(
+          post.id,
+          { federationDueAt: clock.now() },
+          { status: ['scheduled'], federationState: [null] },
+        );
+      }
+      const outcome = await this.executePublish(
+        { postId: post.id, revisionId },
+        { ignoreSchedule: true },
+      );
+      if (outcome.status === 'blocked') {
+        throw new DomainError('invalid_state', `publishing was blocked: ${outcome.reason}`, {
+          reason: 'publish_blocked',
+          gateReason: outcome.reason,
+        });
+      }
+      if (outcome.status !== 'published') {
+        throw new DomainError('conflict', 'post changed concurrently', {
+          reason: outcome.status === 'skipped' ? outcome.reason : outcome.status,
+        });
+      }
+      Object.assign(metadata, {
         approvalId: approval.id,
         scheduledAt: post.scheduledAt?.toISOString() ?? null,
         ...(approval.agentClientId && { scheduledByAgent: approval.agentClientId }),
+      });
+    }
+
+    const current = await repo.getPost(post.id);
+    if (current?.federationState === 'withheld') {
+      await repo.updatePost(
+        post.id,
+        { federationState: 'pending' },
+        { federationState: ['withheld'] },
+      );
+    }
+    if (current?.federationState === 'pending' || current?.federationState === 'withheld') {
+      const delivered = await this.executeFederate({ postId: post.id }, { force: true });
+      if (delivered.status !== 'delivered') {
+        throw new DomainError('conflict', 'post changed concurrently', {
+          reason: delivered.status === 'skipped' ? delivered.reason : delivered.status,
+        });
+      }
+    }
+
+    const latest = await repo.getPost(post.id);
+    if (!latest?.publishedRevisionId) throw notFound('post');
+    const revision = await this.#requireRevision(latest.publishedRevisionId);
+    await audit(this.#ctx, principal, {
+      blogId: blog.id,
+      action: 'post.deliver_now',
+      targetType: 'post',
+      targetId: post.id,
+      revisionId: revision.id,
+      revisionHash: revision.contentHash,
+      metadata,
+    });
+    return { post: latest, revision };
+  }
+
+  /**
+   * "配信を取り消す": keeps a published post on the site but holds back its pending delivery to
+   * other servers and RSS. `deliverNow` resumes it.
+   */
+  async withholdDelivery(principal: Principal, postId: Id): Promise<PostRecord> {
+    requireSessionPrincipal(principal, 'withhold delivery');
+    const { repo } = this.#ctx;
+    const { post, blog } = await this.#loadPost(postId);
+    await requireBlogCapability(repo, blog, principal, 'approve');
+    if (post.federationState !== 'pending') {
+      throw new DomainError('invalid_state', 'no delivery is pending', {
+        reason:
+          post.federationState === 'delivered'
+            ? 'already_delivered'
+            : post.federationState === 'withheld'
+              ? 'already_withheld'
+              : 'not_published',
+      });
+    }
+    const updated = await repo.updatePost(
+      post.id,
+      { federationState: 'withheld' },
+      { federationState: ['pending'] },
+    );
+    if (!updated) throw new DomainError('conflict', 'post changed concurrently');
+    await audit(this.#ctx, principal, {
+      blogId: blog.id,
+      action: 'post.withhold_delivery',
+      targetType: 'post',
+      targetId: post.id,
+      revisionId: post.publishedRevisionId,
+      metadata: { federationDueAt: post.federationDueAt?.toISOString() ?? null },
+    });
+    return updated;
+  }
+
+  /**
+   * Queue consumer of `post.federate`: once the grace period is over, marks the post delivered
+   * and fires `post:federate` with the published revision of that moment, so edits made during
+   * the grace period go out as one Create. Safe to run more than once.
+   */
+  async executeFederate(
+    job: { postId: Id },
+    options: { force?: boolean } = {},
+  ): Promise<FederateOutcome> {
+    const { repo, clock, hooks } = this.#ctx;
+    const post = await repo.getPost(job.postId);
+    if (!post || post.deletedAt) return { status: 'skipped', reason: 'post_missing' };
+    if (!post.publishedRevisionId) return { status: 'skipped', reason: 'not_published' };
+    if (post.federationState !== 'pending') {
+      return {
+        status: 'skipped',
+        reason: post.federationState === 'withheld' ? 'withheld' : 'not_pending',
+      };
+    }
+    const now = clock.now();
+    if (!options.force && post.federationDueAt && post.federationDueAt.getTime() > now.getTime()) {
+      return {
+        status: 'not_due',
+        remainingSeconds: Math.ceil((post.federationDueAt.getTime() - now.getTime()) / 1000),
+      };
+    }
+    const updated = await repo.updatePost(
+      post.id,
+      { federationState: 'delivered' },
+      { federationState: ['pending'] },
+    );
+    if (!updated?.publishedRevisionId) return { status: 'skipped', reason: 'concurrent_change' };
+    const revision = await this.#requireRevision(updated.publishedRevisionId);
+    await audit(this.#ctx, null, {
+      blogId: post.blogId,
+      action: 'post.federate',
+      targetType: 'post',
+      targetId: post.id,
+      revisionId: revision.id,
+      revisionHash: revision.contentHash,
+      metadata: {
+        dueAt: post.federationDueAt?.toISOString() ?? null,
+        ...(options.force && { early: true }),
       },
     });
-    return { post: outcome.post, revision: outcome.revision };
+    await hooks.emit('post:federate', { post: updated, revision });
+    return { status: 'delivered', post: updated, revision };
+  }
+
+  /**
+   * MCP `deliver_now` (design §5): an agent expedites the pending delivery of a published post.
+   * Two calls: the first returns what would be delivered and a one-time confirm token; the
+   * second, 30 s to 10 min later, delivers. Needs the posts:expedite scope (checked by the MCP
+   * layer), the instance and blog switches, an enabled agent policy and its daily quota (shared
+   * with agent publishes). Never publishes on the site: a post not yet published is refused.
+   */
+  async agentDeliverNow(
+    principal: Principal,
+    postId: Id,
+    input: { confirmToken?: string | null } = {},
+  ): Promise<AgentDeliverNowResult> {
+    if (principal.via !== 'agent') {
+      throw new DomainError('forbidden', 'use 今すぐ配信 in the web UI', { reason: 'agent_only' });
+    }
+    const { repo, clock, kv } = this.#ctx;
+    const { post, blog } = await this.#loadPost(postId);
+    const access = await getBlogAccess(repo, blog, principal.userId);
+    if (!access.capabilities.has('approve')) {
+      throw new DomainError('forbidden', 'the authorizing user cannot approve in this blog', {
+        reason: 'approve_capability_required',
+      });
+    }
+    const settings = await repo.getInstanceSettings();
+    const policy = await this.#agentPolicy(blog.id);
+    if (!settings.allowAgentExpedite || !policy.allowAgentExpedite) {
+      throw new DomainError('forbidden', 'agents may not expedite delivery here', {
+        reason: 'expedite_disabled',
+        instance: settings.allowAgentExpedite,
+        blog: policy.allowAgentExpedite,
+      });
+    }
+    if (!policy.autoPublishEnabled) {
+      throw new DomainError('forbidden', 'auto publishing by agents is disabled', {
+        reason: 'agent_policy',
+        rule: 'disabled',
+      });
+    }
+    if (policy.allowedClientIds && !policy.allowedClientIds.includes(principal.agentClientId)) {
+      throw new DomainError('forbidden', 'this agent is not allowed to publish', {
+        reason: 'agent_policy',
+        rule: 'client',
+      });
+    }
+    if (!kv) {
+      throw new DomainError('invalid_state', 'deliver_now is not available on this instance', {
+        reason: 'unavailable',
+      });
+    }
+    const now = clock.now();
+    const since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
+    // The confirming call: the token is checked first so a reused or late token says so.
+    let ticket: DeliverNowTicket | null = null;
+    let key: string | null = null;
+    if (input.confirmToken) {
+      key = await ticketKey(input.confirmToken);
+      ticket = parseTicket(await kv.get(key));
+      const refuse = (reason: string, message: string, extra: Record<string, unknown> = {}) =>
+        new DomainError('invalid_state', message, { reason, ...extra });
+      if (
+        !ticket ||
+        ticket.postId !== post.id ||
+        ticket.clientId !== principal.agentClientId ||
+        ticket.userId !== principal.userId
+      ) {
+        throw refuse('expired', 'the confirm token is unknown or expired; call deliver_now again');
+      }
+      if (ticket.usedAt !== null) throw refuse('used', 'the confirm token was already used');
+      const elapsed = (now.getTime() - ticket.issuedAt) / 1000;
+      if (elapsed < DELIVER_NOW_MIN_WAIT_SECONDS) {
+        throw refuse('too_soon', 'confirm at least 30 seconds after the first call', {
+          retryAfterSeconds: Math.ceil(DELIVER_NOW_MIN_WAIT_SECONDS - elapsed),
+        });
+      }
+      if (elapsed > DELIVER_NOW_TTL_SECONDS) {
+        throw refuse('expired', 'the confirm token expired (10 minutes); call deliver_now again');
+      }
+    }
+
+    if (!post.publishedRevisionId) {
+      throw new DomainError('invalid_state', 'the post is not published on the site yet', {
+        reason: 'not_published',
+      });
+    }
+    if (post.federationState !== 'pending') {
+      throw new DomainError(
+        post.federationState === 'withheld' ? 'forbidden' : 'invalid_state',
+        post.federationState === 'withheld'
+          ? 'a human withheld the delivery of this post'
+          : 'no delivery is pending',
+        {
+          reason:
+            post.federationState === 'delivered'
+              ? 'already_delivered'
+              : post.federationState === 'withheld'
+                ? 'withheld'
+                : 'not_pending',
+        },
+      );
+    }
+    const revision = await this.#requireRevision(post.publishedRevisionId);
+    const usedToday = await repo.countAudit({
+      blogId: blog.id,
+      action: AGENT_QUOTA_ACTIONS,
+      since,
+      agentOnly: true,
+    });
+    if (usedToday >= policy.dailyLimit) {
+      throw new DomainError('forbidden', `daily limit reached (${policy.dailyLimit} per 24h)`, {
+        reason: 'agent_policy',
+        rule: 'daily_limit',
+      });
+    }
+
+    if (!ticket || !key) {
+      const token = randomToken();
+      const issued: DeliverNowTicket = {
+        postId: post.id,
+        revisionId: revision.id,
+        clientId: principal.agentClientId,
+        userId: principal.userId,
+        issuedAt: now.getTime(),
+        usedAt: null,
+      };
+      // Kept past its validity so a late or repeated confirmation gets a precise reason.
+      await kv.put(await ticketKey(token), JSON.stringify(issued), { expirationTtl: 60 * 60 });
+      return {
+        status: 'confirmation_required',
+        postId: post.id,
+        title: revision.title,
+        revisionId: revision.id,
+        revisionNumber: revision.number,
+        destinations: await this.#destinations(post.ownerActorId),
+        federationDueAt: post.federationDueAt,
+        confirmToken: token,
+        confirmAfter: new Date(now.getTime() + DELIVER_NOW_MIN_WAIT_SECONDS * 1000),
+        expiresAt: new Date(now.getTime() + DELIVER_NOW_TTL_SECONDS * 1000),
+      };
+    }
+
+    if (ticket.revisionId !== revision.id) {
+      throw new DomainError(
+        'invalid_state',
+        'the published revision changed; call deliver_now again',
+        { reason: 'revision_changed', revisionId: revision.id },
+      );
+    }
+
+    const reservation = await repo.reserveAuditQuota({
+      entry: {
+        blogId: blog.id,
+        actorUserId: principal.userId,
+        agentClientId: principal.agentClientId,
+        action: AGENT_DELIVER_NOW_ACTION,
+        targetType: 'post',
+        targetId: post.id,
+        revisionId: revision.id,
+        revisionHash: revision.contentHash,
+        metadata: { federationDueAt: post.federationDueAt?.toISOString() ?? null },
+      },
+      since,
+      limit: policy.dailyLimit,
+      countActions: AGENT_QUOTA_ACTIONS,
+    });
+    if (!reservation) {
+      throw new DomainError('forbidden', `daily limit reached (${policy.dailyLimit} per 24h)`, {
+        reason: 'agent_policy',
+        rule: 'daily_limit',
+      });
+    }
+    // One-time: spent before delivering (a concurrent second use still delivers nothing, since
+    // the pending -> delivered switch is guarded).
+    await kv.put(key, JSON.stringify({ ...ticket, usedAt: now.getTime() }), {
+      expirationTtl: 60 * 60,
+    });
+    const outcome = await this.executeFederate({ postId: post.id }, { force: true });
+    if (outcome.status !== 'delivered') {
+      await repo.releaseAuditQuota(reservation, AGENT_DELIVER_NOW_ABORTED_ACTION);
+      throw new DomainError('conflict', 'the post changed concurrently', {
+        reason: outcome.status === 'skipped' ? outcome.reason : outcome.status,
+      });
+    }
+    await this.#notifySafely(async () => {
+      await this.#notifications.notify({
+        userIds: await approversOf(repo, blog),
+        kind: 'post_delivered_by_agent',
+        actorUserId: principal.userId,
+        includeActor: true,
+        blogId: blog.id,
+        subjectType: 'post',
+        subjectId: post.id,
+        data: {
+          title: revision.title,
+          revisionNumber: revision.number,
+          agentClientId: principal.agentClientId,
+        },
+      });
+    });
+    return { status: 'delivered', post: outcome.post, revision: outcome.revision };
+  }
+
+  /** Servers (distinct hosts) and accounts following the actor that would get a delivery. */
+  async #destinations(actorId: Id): Promise<{ servers: number; followers: number }> {
+    const federation = this.#ctx.federation;
+    if (!federation) return { servers: 0, followers: 0 };
+    try {
+      const followers = (await federation.listFollowers(actorId, { limit: 1000 })).filter(
+        (f) => f.status === 'accepted',
+      );
+      return {
+        servers: new Set(followers.map((f) => f.actor.host)).size,
+        followers: followers.length,
+      };
+    } catch (error) {
+      console.error('listing followers failed', error);
+      return { servers: 0, followers: 0 };
+    }
   }
 
   /** Queue consumer entry point. Re-checks every precondition; safe to run more than once. */
@@ -778,6 +1217,13 @@ export class PostService {
       publishedAt: current.publishedAt ?? now,
     });
     const previousRevisionId = post.publishedRevisionId;
+    // A first publish starts the wait for delivery to other servers and RSS (design §4). While
+    // that wait (or a withheld delivery) lasts, new revisions only change the site.
+    const firstPublish = post.federationState === null;
+    const federationDueAt =
+      post.federationDueAt && post.federationDueAt.getTime() > now.getTime()
+        ? post.federationDueAt
+        : now;
     const updated = await repo.updatePost(
       post.id,
       {
@@ -785,6 +1231,7 @@ export class PostService {
         publishedRevisionId: revision.id,
         publishedAt: post.publishedAt ?? now,
         scheduledAt: null,
+        ...(firstPublish && { federationState: 'pending' as const, federationDueAt }),
       },
       { headRevisionId: revision.id, status: ['scheduled'] },
     );
@@ -821,6 +1268,20 @@ export class PostService {
     } else {
       await hooks.emit('post:afterPublish', { post: updated, revision });
     }
+    if (firstPublish) {
+      if (federationDueAt.getTime() <= now.getTime()) {
+        const delivered = await this.executeFederate({ postId: post.id }, { force: true });
+        if (delivered.status === 'delivered') {
+          return { status: 'published', post: delivered.post, revision };
+        }
+      } else if (this.#ctx.jobs) {
+        const delaySeconds = Math.ceil((federationDueAt.getTime() - now.getTime()) / 1000);
+        await this.#ctx.jobs.send(
+          { type: 'post.federate', postId: post.id },
+          { delaySeconds: Math.min(delaySeconds, MAX_QUEUE_DELAY_SECONDS) },
+        );
+      }
+    }
     return { status: 'published', post: updated, revision };
   }
 
@@ -829,11 +1290,15 @@ export class PostService {
     const { post, blog } = await this.#loadPost(postId);
     await requireBlogCapability(repo, blog, principal, 'approve');
     if (!post.publishedRevisionId) throw new DomainError('invalid_state', 'post is not published');
+    // Before delivery nobody else has a copy: nothing to retract (no Delete).
+    const delivered = post.federationState === 'delivered';
     const updated = await repo.updatePost(post.id, {
       status: 'draft',
       publishedRevisionId: null,
       publishedAt: null,
       scheduledAt: null,
+      federationState: null,
+      federationDueAt: null,
     });
     if (!updated) throw notFound('post');
     await repo.invalidateApprovals(post.id, clock.now());
@@ -843,8 +1308,9 @@ export class PostService {
       targetType: 'post',
       targetId: post.id,
       revisionId: post.publishedRevisionId,
+      metadata: { delivered },
     });
-    await hooks.emit('post:afterDelete', { post: updated, reason: 'unpublished' });
+    await hooks.emit('post:afterDelete', { post: updated, reason: 'unpublished', delivered });
     return updated;
   }
 
@@ -871,7 +1337,11 @@ export class PostService {
       targetId: post.id,
     });
     if (post.publishedRevisionId) {
-      await hooks.emit('post:afterDelete', { post: updated, reason: 'deleted' });
+      await hooks.emit('post:afterDelete', {
+        post: updated,
+        reason: 'deleted',
+        delivered: post.federationState === 'delivered',
+      });
     }
   }
 
@@ -982,4 +1452,45 @@ function staleBase(headRevisionId: Id | null): DomainError {
     reason: 'stale_base',
     headRevisionId,
   });
+}
+
+function randomToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '');
+}
+
+/** Only a hash of the token is stored. */
+async function ticketKey(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `${DELIVER_NOW_KEY_PREFIX}${hex}`;
+}
+
+function parseTicket(value: string | null): DeliverNowTicket | null {
+  if (!value) return null;
+  try {
+    const t = JSON.parse(value) as Partial<DeliverNowTicket>;
+    if (
+      typeof t.postId !== 'string' ||
+      typeof t.revisionId !== 'string' ||
+      typeof t.clientId !== 'string' ||
+      typeof t.userId !== 'string' ||
+      typeof t.issuedAt !== 'number'
+    ) {
+      return null;
+    }
+    return {
+      postId: t.postId,
+      revisionId: t.revisionId,
+      clientId: t.clientId,
+      userId: t.userId,
+      issuedAt: t.issuedAt,
+      usedAt: typeof t.usedAt === 'number' ? t.usedAt : null,
+    };
+  } catch {
+    return null;
+  }
 }

@@ -107,9 +107,10 @@ const blogOf = (principal: Principal, handle: string) =>
 
 async function approveAndPublish(principal: Principal, postId: string, revisionId: string) {
   await h.services.posts.requestReview(principal, postId, { revisionId });
-  await h.services.posts.approve(principal, postId, { revisionId });
+  const approved = await h.services.posts.approve(principal, postId, { revisionId });
   h.clock.advanceMinutes(10);
-  return h.services.posts.executePublish({ postId, revisionId });
+  await h.services.posts.executeFederate({ postId });
+  return approved.publish!;
 }
 
 async function publishPost(principal: Principal, blogId: string, slug: string, title: string) {
@@ -130,7 +131,9 @@ async function revise(principal: Principal, postId: string, title: string) {
     title,
     bodyMd: `${title} body\n`,
   });
-  await approveAndPublish(principal, postId, next.revision.id);
+  // Already delivered: the new revision is published on approval and sent as an Update.
+  await h.services.posts.requestReview(principal, postId, { revisionId: next.revision.id });
+  await h.services.posts.approve(principal, postId, { revisionId: next.revision.id });
   return next.revision;
 }
 
@@ -272,6 +275,61 @@ describe('outgoing activities', () => {
     const tombstone = await del.getObject();
     expect(tombstone).toBeInstanceOf(Tombstone);
     expect(tombstone?.id?.href).toBe(`${ORIGIN}/ap/articles/${post.id}`);
+  });
+
+  it('waits for the grace period and sends one Create with the latest revision', async () => {
+    const { federation } = mockFederation();
+    const { blog } = await blogOf(alice, 'alice');
+    const { post, revision } = await h.services.posts.createDraft(alice, {
+      blogId: blog.id,
+      slug: 'hello',
+      title: 'Hello',
+      bodyMd: 'first version\n',
+    });
+    await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
+    await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
+    // On the site now; nothing went out.
+    expect((await h.services.public.getPost('alice', 'hello')).title).toBe('Hello');
+    expect(federation.sentActivities).toHaveLength(0);
+
+    h.clock.advanceMinutes(4);
+    await revise(alice, post.id, 'Hello, revised');
+    expect(federation.sentActivities).toHaveLength(0);
+    expect(pluginJobs()).toEqual([]);
+
+    h.clock.advanceMinutes(6);
+    await h.services.posts.executeFederate({ postId: post.id });
+    expect(federation.sentActivities.map((s) => s.activity.constructor)).toEqual([Create]);
+    const article = await (federation.sentActivities[0]!.activity as Create).getObject();
+    expect(article?.name?.toString()).toBe('Hello, revised');
+  });
+
+  it('sends nothing for a post unpublished or withheld before delivery', async () => {
+    const { federation } = mockFederation();
+    const { blog } = await blogOf(alice, 'alice');
+    const draftOf = (slug: string) =>
+      h.services.posts.createDraft(alice, { blogId: blog.id, slug, title: slug, bodyMd: 'x\n' });
+    const approve = async (postId: string, revisionId: string) => {
+      await h.services.posts.requestReview(alice, postId, { revisionId });
+      await h.services.posts.approve(alice, postId, { revisionId });
+    };
+
+    const gone = await draftOf('gone');
+    await approve(gone.post.id, gone.revision.id);
+    await h.services.posts.unpublish(alice, gone.post.id);
+
+    const held = await draftOf('held');
+    await approve(held.post.id, held.revision.id);
+    await h.services.posts.withholdDelivery(alice, held.post.id);
+    h.clock.advanceMinutes(10);
+    await h.services.posts.executeFederate({ postId: gone.post.id });
+    await h.services.posts.executeFederate({ postId: held.post.id });
+    // No Create, and no Delete for something nobody received.
+    expect(federation.sentActivities).toHaveLength(0);
+
+    // 配信する: the withheld post goes out as a Create.
+    await h.services.posts.deliverNow(alice, held.post.id);
+    expect(federation.sentActivities.map((s) => s.activity.constructor)).toEqual([Create]);
   });
 
   it('stays silent while the plugin is disabled', async () => {
@@ -921,6 +979,49 @@ describe('HTTP endpoints (real Fedify)', () => {
 
     const outbox = await server.request(`${ORIGIN}/users/${actor.id}/outbox`, { headers: AP }, env);
     expect(((await outbox.json()) as { totalItems: number }).totalItems).toBe(1);
+  });
+
+  it('hides posts that are not delivered yet from the outbox, articles and feeds', async () => {
+    const { blog, actor } = await blogOf(alice, 'alice');
+    await publishPost(alice, blog.id, 'delivered', 'Delivered');
+    const { post, revision } = await h.services.posts.createDraft(alice, {
+      blogId: blog.id,
+      slug: 'waiting',
+      title: 'Waiting',
+      bodyMd: 'not yet\n',
+    });
+    await h.services.posts.requestReview(alice, post.id, { revisionId: revision.id });
+    await h.services.posts.approve(alice, post.id, { revisionId: revision.id });
+    const server = app();
+
+    const outbox = await server.request(`${ORIGIN}/users/${actor.id}/outbox`, { headers: AP }, env);
+    expect(((await outbox.json()) as { totalItems: number }).totalItems).toBe(1);
+    const page = await server.request(
+      `${ORIGIN}/users/${actor.id}/outbox?cursor=0`,
+      { headers: AP },
+      env,
+    );
+    const json = JSON.stringify(await page.json());
+    expect(json).toContain(`${ORIGIN}/@alice/delivered`);
+    expect(json).not.toContain(post.id);
+    expect((await server.request(`${ORIGIN}/@alice/waiting`, { headers: AP }, env)).status).toBe(
+      404,
+    );
+    expect(
+      (await server.request(`${ORIGIN}/ap/articles/${post.id}`, { headers: AP }, env)).status,
+    ).toBe(404);
+    const rss = await h.services.public.blogFeed(ORIGIN, 'alice', 'rss');
+    expect(rss).toContain('Delivered');
+    expect(rss).not.toContain('Waiting');
+    // The HTML page itself is public right away.
+    expect((await h.services.public.getPost('alice', 'waiting')).title).toBe('Waiting');
+
+    h.clock.advanceMinutes(10);
+    await h.services.posts.executeFederate({ postId: post.id });
+    expect((await server.request(`${ORIGIN}/@alice/waiting`, { headers: AP }, env)).status).toBe(
+      200,
+    );
+    expect(await h.services.public.blogFeed(ORIGIN, 'alice', 'rss')).toContain('Waiting');
   });
 
   it('exposes orgs as Group actors', async () => {
