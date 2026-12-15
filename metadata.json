@@ -1,0 +1,51 @@
+{
+  "cli_version": "0.14.0",
+  "checkpoint_id": "01M9X2G6CDA8HCCREH9XFQPVDY",
+  "strategy": "manual-commit",
+  "branch": "fix/inbox-peek-cap",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "docs/design.md",
+    "plugins/activitypub/src/activitypub.test.ts",
+    "plugins/activitypub/src/remote.test.ts",
+    "plugins/activitypub/src/remote.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 4,
+    "cache_creation_tokens": 3204,
+    "cache_read_tokens": 525110,
+    "output_tokens": 441,
+    "api_call_count": 2,
+    "subagent_tokens": {
+      "input_tokens": 6,
+      "cache_creation_tokens": 5588,
+      "cache_read_tokens": 240395,
+      "output_tokens": 3584,
+      "api_call_count": 3
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 768,
+    "layers": {
+      "betterleaks": 8,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 34,
+      "credentialed_uri": 0,
+      "entropy": 747,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

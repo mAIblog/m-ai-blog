@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_5973af88-90b5-4fcb-884d-72f76fed3320",
+  "agent_id": "aeb431d1d53f190e0",
+  "subagent_type": "general-purpose",
+  "task_description": "Cap inbox peek body read",
+  "token_usage": {
+    "input_tokens": 42,
+    "cache_creation_tokens": 84417,
+    "cache_read_tokens": 1306864,
+    "output_tokens": 15077,
+    "api_call_count": 75
+  },
+  "started_at": "2026-12-15T23:38:34.876742+09:00",
+  "completed_at": "2026-12-15T23:42:00.625158+09:00"
+}
