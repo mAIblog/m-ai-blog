@@ -72,7 +72,14 @@ export default async function PostPage({ handle, slug, query }: PageProps<'/@[ha
 
       <header className="post-head">
         <p className="post-blog">
-          <a href={`/@${post.author.handle}`}>{appearance?.title ?? post.author.displayName}</a>
+          <a href={`/@${post.author.handle}`}>{appearance?.title ?? post.author.displayName}</a>{' '}
+          <a
+            className="feed-link"
+            href={`/@${post.author.handle}/feed.xml`}
+            title="このブログの RSS"
+          >
+            RSS
+          </a>
         </p>
         {post.emoji && (
           <p

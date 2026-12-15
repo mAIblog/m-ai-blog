@@ -119,7 +119,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <footer className="site-footer">
           <div className="site-footer-inner">
             <span>{site.name}</span>
-            <a href="/feed.xml">RSS</a>
+            <a href="/feed.xml" title="このサイトの全ブログの新着">
+              サイト全体の RSS
+            </a>
             <span className="muted">
               Powered by mAIblog{' '}
               <a href={releaseUrlOf()} rel="noopener">
