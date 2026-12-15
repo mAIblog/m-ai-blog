@@ -4,6 +4,10 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Changed
+
+- 設計メモ (docs/design.md 7.4 認証) と README を現在の実装に合わせて書き直しました。未確認アドレスのパスワードログインの扱い、自動ログインしないこと、確認・再設定時のパスキーや連携の破棄、確認済みアドレスが要る操作、表示名の制限、`BOOTSTRAP_TOKEN` の fail-closed、受け入れたリスクを記載しています。
+
 ## [0.2.0] - 2026-12-15
 
 ### Added
