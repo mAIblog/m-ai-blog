@@ -112,7 +112,7 @@ export function AgentPolicyForm({ blogId }: { blogId: string }) {
           </label>
         </fieldset>
         <label
-          className="dash-row"
+          className="dash-row dash-check"
           title={
             data.instanceAllowsAgentExpedite
               ? undefined
@@ -125,8 +125,10 @@ export function AgentPolicyForm({ blogId }: { blogId: string }) {
             defaultChecked={data.allowAgentExpedite && data.instanceAllowsAgentExpedite}
             disabled={!data.instanceAllowsAgentExpedite}
           />
-          「配信の前倒し」を許可したエージェントに、配信待ちの記事の今すぐ配信 (deliver_now)
-          を認める
+          <span>
+            「配信の前倒し」を許可したエージェントに、配信待ちの記事の今すぐ配信 (deliver_now)
+            を認める
+          </span>
         </label>
         {!data.instanceAllowsAgentExpedite && (
           <p className="dash-small dash-muted">

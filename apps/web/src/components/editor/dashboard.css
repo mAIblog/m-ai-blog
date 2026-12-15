@@ -663,3 +663,14 @@
   flex: none;
   white-space: nowrap;
 }
+
+/* Checkbox with a long label: keep the box beside the first line of text. */
+.dash-check {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.dash-check > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
