@@ -1,0 +1,7 @@
+{
+  "tool_use_id": "repl_5973af88-90b5-4fcb-884d-72f76fed3320",
+  "agent_id": "aeb431d1d53f190e0",
+  "subagent_type": "general-purpose",
+  "task_description": "Cap inbox peek body read",
+  "started_at": "2026-12-15T23:38:34.876742+09:00"
+}
