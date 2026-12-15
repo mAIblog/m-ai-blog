@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_0e4d5a2e-e89d-4f8e-a942-4598fa6ac335",
+  "agent_id": "ac7f9c1088acc6858",
+  "subagent_type": "general-purpose",
+  "task_description": "Re-record videos for launch",
+  "token_usage": {
+    "input_tokens": 74,
+    "cache_creation_tokens": 153529,
+    "cache_read_tokens": 3738852,
+    "output_tokens": 20280,
+    "api_call_count": 117
+  },
+  "started_at": "2026-12-15T12:20:06.880742+09:00",
+  "completed_at": "2026-12-15T12:39:10.112432+09:00"
+}
