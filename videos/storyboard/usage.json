@@ -171,10 +171,33 @@
     },
     {
       "id": "usage-15",
-      "scene": "public-page",
+      "scene": "publish-now",
       "type": "recording",
-      "offsetMark": "blog",
-      "offsetSec": -0.3
+      "offsetMark": "scheduled-tab",
+      "offsetSec": -0.3,
+      "highlights": [
+        {
+          "mark": "button",
+          "fromSec": 0.1,
+          "toSec": 3.1,
+          "box": "publish-now",
+          "label": "人だけが押せる"
+        },
+        {
+          "mark": "confirm",
+          "fromSec": 0.1,
+          "toSec": 3.2,
+          "box": "confirm",
+          "label": "確認してから公開"
+        },
+        {
+          "mark": "published-tab",
+          "fromSec": 0.2,
+          "toSec": 3.2,
+          "box": "published",
+          "label": "公開されました"
+        }
+      ]
     },
     {
       "id": "usage-16",

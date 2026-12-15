@@ -64,6 +64,51 @@ async function open(ctx: SceneContext, path: string, origin = ctx.origin): Promi
   await ctx.human.pause(800);
 }
 
+/**
+ * window.confirm is a native dialog, which the page video does not capture. Draws a look-alike
+ * (Chrome's layout, the app's real message) for the camera; the real confirm is accepted after.
+ */
+async function showConfirm(ctx: SceneContext, message: string): Promise<Locator> {
+  const host = new URL(ctx.origin).host;
+  await ctx.page.evaluate(
+    ({ message, host }) => {
+      const wrap = document.createElement('div');
+      wrap.id = 'demo-confirm';
+      wrap.style.cssText =
+        'position:fixed;inset:0;z-index:2147483646;display:flex;justify-content:center;align-items:flex-start;padding-top:16px;background:rgba(0,0,0,0.04)';
+      const box = document.createElement('div');
+      box.id = 'demo-confirm-box';
+      box.style.cssText =
+        'width:448px;background:#fff;color:#1f1f1f;border-radius:12px;box-shadow:0 4px 24px rgba(0,0,0,0.28);padding:22px 24px 18px;font:14px/1.6 system-ui,sans-serif';
+      const title = document.createElement('div');
+      title.textContent = host + ' の内容';
+      title.style.cssText = 'font-size:15px;font-weight:600;margin-bottom:10px';
+      const body = document.createElement('div');
+      body.textContent = message;
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;margin-top:20px';
+      for (const [label, primary] of [
+        ['キャンセル', false],
+        ['OK', true],
+      ] as const) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = label;
+        b.dataset.demoConfirm = label;
+        b.style.cssText = primary
+          ? 'min-width:72px;padding:7px 16px;border-radius:18px;border:0;background:#0b57d0;color:#fff;font:inherit'
+          : 'min-width:72px;padding:7px 16px;border-radius:18px;border:1px solid #c4c7c5;background:#fff;color:#0b57d0;font:inherit';
+        row.append(b);
+      }
+      box.append(title, body, row);
+      wrap.append(box);
+      document.body.append(wrap);
+    },
+    { message, host },
+  );
+  return ctx.page.locator('[data-demo-confirm="OK"]');
+}
+
 const PEER_ORG_ADDRESS = `@${PEER_ORG}@localhost:${PEER_PORT}`;
 
 async function until<T>(
@@ -286,7 +331,7 @@ export const SCENES: Scene[] = [
         await human.scroll(500, 1500);
       }
       ctx.mark('approve');
-      const approve = page.getByRole('button', { name: 'Approve' });
+      const approve = page.getByRole('button', { name: '承認する' });
       await approve.scrollIntoViewIfNeeded();
       await ctx.box('approve', approve);
       await human.hover(approve, 1500);
@@ -305,7 +350,7 @@ export const SCENES: Scene[] = [
       const { page, human } = ctx;
       await open(ctx, `/dashboard/posts/${ctx.seed.posts.r2.id}/review`);
       ctx.mark('review');
-      await human.click(page.getByRole('button', { name: 'Approve' }));
+      await human.click(page.getByRole('button', { name: '承認する' }));
       const cancel = page.getByRole('button', { name: '予約を取り消す' });
       await cancel.waitFor({ timeout: 15_000 });
       ctx.mark('scheduled');
@@ -316,6 +361,65 @@ export const SCENES: Scene[] = [
       await human.click(cancel);
       ctx.mark('cancelled');
       await human.pause(2500);
+    },
+  },
+  {
+    video: 'usage',
+    name: 'publish-now',
+    user: 'sora',
+    status: 'ready',
+    async run(ctx) {
+      const { page, human } = ctx;
+      const sora = await ctx.as('sora');
+      const title = '年末年始の更新予定';
+      const created = await sora.post<{ post: { id: string }; revision: { id: string } }>(
+        '/api/posts',
+        {
+          blogId: ctx.seed.blogs.sora,
+          slug: 'year-end-schedule',
+          title,
+          bodyMd: '年末年始は 12 月 28 日から 1 月 4 日まで更新をお休みします。',
+          frontmatter: { emoji: '🎍', topics: [] },
+        },
+      );
+      const note = { revisionId: created.revision.id, changeNote: '初版', changeKind: 'major' };
+      await sora.post(`/api/posts/${created.post.id}/review`, note);
+      await sora.post(`/api/posts/${created.post.id}/approve`, note);
+
+      await open(ctx, `/dashboard/blogs/${ctx.seed.blogs.sora}`);
+      await human.click(page.getByRole('tab', { name: /^予約/ }));
+      ctx.mark('scheduled-tab');
+      const row = page.locator('.dash-list li').filter({ hasText: title });
+      const button = row.getByRole('button', { name: '今すぐ公開' });
+      await button.waitFor({ timeout: 10_000 });
+      await ctx.box('row', row);
+      await ctx.box('publish-now', button);
+      await human.hover(row.getByText(title).first(), 2200);
+      ctx.mark('button');
+      await human.hover(button, 2500);
+      const message = `「${title}」を取り消し猶予を待たずに今すぐ公開しますか? 公開後の配信は取り消せません。`;
+      const ok = await showConfirm(ctx, message);
+      ctx.mark('confirm');
+      await ctx.box('confirm', page.locator('#demo-confirm-box'));
+      await human.pause(1600);
+      await human.click(ok);
+      await page.evaluate(() => document.getElementById('demo-confirm')?.remove());
+      page.once('dialog', (dialog) => {
+        ctx.log(`confirm: ${dialog.message()}`);
+        void dialog.accept();
+      });
+      await button.click();
+      await until('the post to leave the 予約 tab', async () =>
+        (await row.count()) === 0 ? true : undefined,
+      );
+      ctx.mark('published');
+      await human.pause(800);
+      await human.click(page.getByRole('tab', { name: /^公開/ }));
+      const published = page.locator('.dash-list li').filter({ hasText: title });
+      await published.waitFor({ timeout: 10_000 });
+      ctx.mark('published-tab');
+      await ctx.box('published', published);
+      await human.hover(published.getByText(title).first(), 3000);
     },
   },
   {
@@ -773,6 +877,34 @@ export const SCENES: Scene[] = [
       await row.getByText('取り消し済み').waitFor({ timeout: 20_000 });
       ctx.mark('revoked');
       await human.hover(row.locator('.dash-badge'), 1800);
+    },
+  },
+  {
+    video: 'setup',
+    name: 'site-basics',
+    user: 'admin',
+    status: 'ready',
+    async run(ctx) {
+      const { page, human } = ctx;
+      await open(ctx, '/admin/site');
+      ctx.mark('site');
+      const general = page.locator('form.form').first();
+      const name = general.locator('label').first();
+      await ctx.box('name', name);
+      await human.hover(name.locator('input'), 2000);
+      const registration = page.getByRole('heading', { name: '登録方式' }).locator('xpath=..');
+      ctx.mark('registration');
+      await ctx.box('registration', registration);
+      await human.hover(registration.locator('label.check').first(), 2200);
+      const grace = general.locator('label').filter({ hasText: '公開までの猶予' });
+      ctx.mark('grace');
+      await ctx.box('grace', grace, grace.locator('xpath=following-sibling::p[1]'));
+      const input = grace.locator('input');
+      await human.hover(input, 1500);
+      // Shows what zero means without saving it (the other scenes rely on the 10 minute grace).
+      await human.type(input, '0', { clear: true });
+      ctx.mark('zero');
+      await human.pause(3000);
     },
   },
   {
