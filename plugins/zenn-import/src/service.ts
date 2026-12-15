@@ -166,6 +166,10 @@ export class ZennImportService {
     if (!job || job.userId !== principal.userId || job.status === 'cancelled') {
       throw new DomainError('not_found', 'import not found');
     }
+    // An agent only sees the imports it started itself (not another client's, nor the web UI's).
+    if (principal.via === 'agent' && job.agentClientId !== principal.agentClientId) {
+      throw new DomainError('not_found', 'import not found');
+    }
     return job;
   }
 
@@ -572,10 +576,13 @@ export class ZennImportService {
     }
     const now = this.#now();
     const options: JobOptions = { publishedAs: input.publishedAs ?? 'review' };
+    // The background run acts as whoever started it (this session, or this agent client).
+    const agentClientId = principal.via === 'agent' ? principal.agentClientId : null;
     if (
       !(await this.store.setStatus(job.id, 'running', ['preview'], now, {
         total: chosen.length,
         options,
+        agentClientId,
       }))
     ) {
       throw conflict('this import changed concurrently', 'concurrent_change');
@@ -745,11 +752,14 @@ export class ZennImportService {
         message: `トピックは ${MAX_TOPICS} 個までのため、先頭の ${MAX_TOPICS} 個にしました`,
       });
     }
+    const parsed = item.published && item.publishedAt ? Date.parse(item.publishedAt) : NaN;
+    // A date in the future is not an "original" publish date: never show posts as from later.
+    const publishedAt = Number.isNaN(parsed) ? NaN : Math.min(parsed, this.#now());
     const frontmatter: Record<string, unknown> = {
       ...(item.emoji && { emoji: item.emoji }),
       ...(item.articleType && { type: item.articleType }),
       ...(item.topics.length > 0 && { topics: item.topics.slice(0, MAX_TOPICS) }),
-      ...(item.published && item.publishedAt && { published_at: item.publishedAt }),
+      ...(!Number.isNaN(publishedAt) && { published_at: new Date(publishedAt).toISOString() }),
       zenn: {
         slug: item.slug,
         ...(item.originalUrl && item.published && { url: item.originalUrl }),
@@ -770,7 +780,6 @@ export class ZennImportService {
       });
       status = requested.status;
     }
-    const publishedAt = item.published && item.publishedAt ? Date.parse(item.publishedAt) : NaN;
     await this.store.insertImportedPost(
       {
         postId: draft.post.id,
@@ -818,6 +827,9 @@ export class ZennImportService {
         reason: 'batch_size',
       });
     }
+    // Fail before touching any delivery setting when this person cannot approve at all.
+    const blog = await loadBlog(this.#repo, job.blogId);
+    await requireBlogCapability(this.#repo, blog, principal, 'approve');
     const items = await this.store.listItems(job.id);
     const itemOf = new Map(items.flatMap((i) => (i.postId ? [[i.postId, i] as const] : [])));
     const results: ApproveResult[] = [];
@@ -836,6 +848,13 @@ export class ZennImportService {
         results.push({ postId, ok: false, reason: post.status });
         continue;
       }
+      const record = await this.store.getImportedPost(postId);
+      if (!record || record.blogId !== job.blogId) {
+        results.push({ postId, ok: false, reason: 'not_in_import' });
+        continue;
+      }
+      // Set before approving: in immediate mode the first publish (and the post:afterPublish hook
+      // that reads it) runs inside approve. Restored below when the approval fails.
       await this.store.setDelivery(postId, input.deliver, input.listInFeed && !input.deliver);
       try {
         await this.#ctx.services.posts.approve(principal, postId, {
@@ -847,6 +866,7 @@ export class ZennImportService {
         });
         results.push({ postId, ok: true });
       } catch (error) {
+        await this.store.setDelivery(postId, record.deliver, record.listInFeed);
         results.push({
           postId,
           ok: false,
@@ -882,7 +902,8 @@ export class ZennImportService {
     if (!record || record.appliedAt !== null) return;
     const repo = this.#repo;
     if (record.originalPublishedAt !== null) {
-      await repo.updatePost(post.id, { publishedAt: new Date(record.originalPublishedAt) });
+      const at = Math.min(record.originalPublishedAt, this.#now());
+      await repo.updatePost(post.id, { publishedAt: new Date(at) });
     }
     if (!record.deliver) {
       const withheld = await repo.updatePost(

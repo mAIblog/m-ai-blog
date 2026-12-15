@@ -213,6 +213,8 @@ export class ImportStore {
       total?: number;
       options?: JobOptions;
       blobKey?: string | null;
+      /** Who runs the job from now on (null: the user's web session). */
+      agentClientId?: string | null;
     } = {},
   ): Promise<boolean> {
     const sets = ['status = ?', 'updated_at = ?'];
@@ -232,6 +234,10 @@ export class ImportStore {
     if (extra.blobKey !== undefined) {
       sets.push('blob_key = ?');
       params.push(extra.blobKey);
+    }
+    if (extra.agentClientId !== undefined) {
+      sets.push('agent_client_id = ?');
+      params.push(extra.agentClientId);
     }
     const { changes } = await this.#db.run(
       `UPDATE zenn_import_jobs SET ${sets.join(', ')} WHERE id = ? AND status IN (${from.map(() => '?').join(', ')})`,

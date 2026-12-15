@@ -835,6 +835,161 @@ describe('zenn-import plugin', () => {
   });
 });
 
+describe('zenn-import security', () => {
+  it('runs as whoever started the run, and agents only see their own imports', async () => {
+    const tool = h.services.agentTools.get('import_zenn')!;
+    const agentCtx = (clientId: string): AgentToolContext => ({
+      principal: { via: 'agent', userId: 'alice', agentClientId: clientId },
+      grant: {
+        userId: 'alice',
+        clientId,
+        blogIds: [blogId],
+        scopes: ['drafts:write', 'assets:write'],
+      },
+      services: h.services,
+      origin: 'http://localhost',
+      assertBlog: () => {},
+    });
+    // A preview from the web UI is invisible to an agent of the same user.
+    const web = await githubPreview();
+    await expect(
+      tool.handler({ blog_id: blogId, action: 'status', job_id: web.id }, agentCtx('bot')),
+    ).rejects.toMatchObject({ code: 'not_found' });
+    const preview = (await tool.handler(
+      {
+        blog_id: blogId,
+        action: 'preview',
+        source: { type: 'github', url: 'https://github.com/alice/zenn', zenn_username: 'alice' },
+      },
+      agentCtx('bot'),
+    )) as { job_id: string; articles: Array<{ index: number; slug: string }> };
+    const index = preview.articles.find((a) => a.slug === 'draft-one')!.index;
+    // Another agent client cannot see or run it.
+    await expect(
+      tool.handler(
+        { blog_id: blogId, action: 'run', job_id: preview.job_id, items: [{ index }] },
+        agentCtx('other-bot'),
+      ),
+    ).rejects.toMatchObject({ code: 'not_found' });
+    // The person runs the agent's preview from the web UI: the run is theirs, not the agent's.
+    const res = await request(`${API}/jobs/${preview.job_id}/run`, {
+      method: 'POST',
+      user: 'alice',
+      body: JSON.stringify({ items: [{ index }] }),
+    });
+    expect(res.status).toBe(200);
+    await drain();
+    const done = await json<JobView>(
+      await request(`${API}/jobs/${preview.job_id}`, { user: 'alice' }),
+    );
+    const { revision } = await h.services.posts.getPost(
+      alice,
+      item(done, 'draft-one').postId!,
+      'head',
+    );
+    expect(revision.authorKind).toBe('human');
+  });
+
+  it('leaves delivery settings alone when approval fails', async () => {
+    const job = await githubPreview();
+    await request(`${API}/jobs/${job.id}/run`, {
+      method: 'POST',
+      user: 'alice',
+      body: JSON.stringify({ items: [{ index: item(job, 'published-one').index }] }),
+    });
+    await drain();
+    const postId = item(
+      await json<JobView>(await request(`${API}/jobs/${job.id}`, { user: 'alice' })),
+      'published-one',
+    ).postId!;
+    const runtimeStore = h.database.sqlite;
+    const deliveryOf = () =>
+      runtimeStore
+        .prepare('SELECT deliver, list_in_feed FROM zenn_import_posts WHERE post_id = ?')
+        .get(postId) as { deliver: number; list_in_feed: number };
+    expect(deliveryOf()).toEqual({ deliver: 0, list_in_feed: 0 });
+    // The approval is refused (the head revision changes between listing and approving).
+    const original = h.services.posts.approve.bind(h.services.posts);
+    h.services.posts.approve = async () => {
+      throw new Error('approval refused');
+    };
+    try {
+      const res = await request(`${API}/jobs/${job.id}/approve`, {
+        method: 'POST',
+        user: 'alice',
+        body: JSON.stringify({ postIds: [postId], deliver: true }),
+      });
+      expect((await json<{ results: Array<{ ok: boolean }> }>(res)).results[0]?.ok).toBe(false);
+    } finally {
+      h.services.posts.approve = original;
+    }
+    expect(deliveryOf()).toEqual({ deliver: 0, list_in_feed: 0 });
+  });
+
+  it('refuses bulk approval without the approve capability before changing anything', async () => {
+    const job = await githubPreview();
+    await request(`${API}/jobs/${job.id}/run`, {
+      method: 'POST',
+      user: 'alice',
+      body: JSON.stringify({ items: [{ index: item(job, 'published-one').index }] }),
+    });
+    await drain();
+    const postId = item(
+      await json<JobView>(await request(`${API}/jobs/${job.id}`, { user: 'alice' })),
+      'published-one',
+    ).postId!;
+    // The import is handed to bob, who has no role on alice's blog (no approve capability).
+    h.database.sqlite.prepare("UPDATE zenn_import_jobs SET user_id = 'bob'").run();
+    const res = await request(`${API}/jobs/${job.id}/approve`, {
+      method: 'POST',
+      user: 'bob',
+      body: JSON.stringify({ postIds: [postId], deliver: true }),
+    });
+    expect(res.status).toBe(403);
+    const row = h.database.sqlite
+      .prepare('SELECT deliver FROM zenn_import_posts WHERE post_id = ?')
+      .get(postId) as { deliver: number };
+    expect(row.deliver).toBe(0);
+  });
+
+  it('clamps a future original publish date to now', async () => {
+    const md = new FormData();
+    md.set('blogId', blogId);
+    md.set('zennUsername', 'alice');
+    md.set(
+      'file',
+      new File(
+        [article({ title: '"未来"', published: 'true', published_at: '2030-01-01 00:00' }, 'x')],
+        'future-post.md',
+      ),
+    );
+    const job = await json<JobView>(
+      await request(`${API}/previews`, { method: 'POST', user: 'alice', body: md }),
+    );
+    expect(job.items[0]?.warnings.map((w) => w.code)).toContain('published-at-future');
+    await request(`${API}/jobs/${job.id}/run`, {
+      method: 'POST',
+      user: 'alice',
+      body: JSON.stringify({ items: [{ index: 0 }] }),
+    });
+    await drain();
+    const postId = item(
+      await json<JobView>(await request(`${API}/jobs/${job.id}`, { user: 'alice' })),
+      'future-post',
+    ).postId!;
+    const { revision } = await h.services.posts.getPost(alice, postId, 'head');
+    expect(revision.frontmatterJson).toMatchObject({ published_at: h.clock.now().toISOString() });
+    await request(`${API}/jobs/${job.id}/approve`, {
+      method: 'POST',
+      user: 'alice',
+      body: JSON.stringify({ postIds: [postId] }),
+    });
+    await publishQueued();
+    const post = await h.services.context.repo.getPost(postId);
+    expect(post?.publishedAt?.getTime()).toBeLessThanOrEqual(h.clock.now().getTime());
+  });
+});
+
 describe('import_zenn MCP tool', () => {
   const ctxFor = (scopes: string[]): AgentToolContext => ({
     principal: { via: 'agent', userId: 'alice', agentClientId: 'bot' },

@@ -649,7 +649,13 @@ function ResultPanel({
                 {item.emoji ? `${item.emoji} ` : ''}
                 {item.title}
               </Link>
-              <span className="dash-small dash-muted"> /{item.targetSlug}</span>
+              <span className="dash-small dash-muted">
+                {' '}
+                /{item.targetSlug}
+                {item.published && item.publishedAt
+                  ? ` ・ 元の公開日 ${formatDateTime(item.publishedAt)} (承認後の表示日)`
+                  : ''}
+              </span>
               <Warnings warnings={item.warnings.filter((w) => w.code.startsWith('image'))} />
             </div>
             <span className="dash-badge" data-status={item.postStatus ?? 'draft'}>
