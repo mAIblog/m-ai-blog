@@ -40,6 +40,8 @@ export const SERVER_PATH_PREFIXES = [
   '/users',
   '/media',
   '/feed.xml',
+  '/sitemap.xml',
+  '/robots.txt',
   '/og',
 ];
 
