@@ -3,6 +3,7 @@ import type { Id } from '../domain.ts';
 import { DomainError, notFound } from '../errors.ts';
 import type { Principal } from '../principal.ts';
 import type { BlobObject, BlobStore } from '../ports.ts';
+import { ContactService } from '../contact/contact-service.ts';
 import { audit } from '../services/audit.ts';
 import type { ServiceContext } from '../services/context.ts';
 import {
@@ -59,6 +60,8 @@ export interface PublicSite {
   allowBlogAppearanceOverride: boolean;
   /** Which legal pages are published (links in the footer and on the sign-up form). */
   legal: Record<LegalKind, boolean>;
+  /** The instance operator's contact form (/contact) is open: a link goes in the footer. */
+  contactForm: boolean;
 }
 
 export interface LegalDocument {
@@ -419,6 +422,9 @@ export class SiteService {
       activeThemeId: s.activeThemeId,
       allowBlogAppearanceOverride: s.allowBlogAppearanceOverride,
       legal: { terms: Boolean(s.termsMarkdown), privacy: Boolean(s.privacyMarkdown) },
+      // Only when the form is really published (it also needs a destination that receives).
+      contactForm:
+        s.contactEnabled && (await new ContactService(this.#ctx).isOpen({ kind: 'instance' })),
     };
   }
 

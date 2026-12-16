@@ -48,4 +48,16 @@ export interface ServerEnv {
    */
   MCP_CALL_LIMITER?: RateLimit;
   MCP_WRITE_LIMITER?: RateLimit;
+  /**
+   * Cloudflare Turnstile keys of the contact forms: the site key is a var, the secret key a secret
+   * (wrangler secret put TURNSTILE_SECRET_KEY). Without both, no contact form can be enabled and
+   * their pages are not shown.
+   */
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  /**
+   * Workers Rate Limiting binding for contact form submissions per IP address (5 per 60 s).
+   * Optional: without it only the daily limit per form applies.
+   */
+  CONTACT_LIMITER?: RateLimit;
 }

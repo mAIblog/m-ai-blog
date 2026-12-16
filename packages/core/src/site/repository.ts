@@ -15,6 +15,8 @@ export interface SiteSettingsRecord {
   termsUpdatedAt: Date | null;
   privacyMarkdown: string | null;
   privacyUpdatedAt: Date | null;
+  /** The instance operator's contact form is enabled (open only with Turnstile keys too). */
+  contactEnabled: boolean;
 }
 
 export interface ThemeRecord {

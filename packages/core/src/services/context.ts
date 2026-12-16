@@ -40,6 +40,16 @@ export interface ServiceConfig {
    * instance can actually send email (otherwise nobody could ever verify).
    */
   requireVerifiedEmail: boolean;
+  /**
+   * Turnstile site key of the contact forms, set only when the secret key is configured too.
+   * Without it no contact form can be enabled and their pages are not shown (fail closed).
+   */
+  contactCaptchaSiteKey: string | null;
+  /**
+   * Contact forms may email recipients: the instance really sends email, or it runs locally
+   * (where messages go to the console). Otherwise forms with email recipients cannot be enabled.
+   */
+  contactEmailAvailable: boolean;
 }
 
 export const defaultServiceConfig: ServiceConfig = {
@@ -52,6 +62,8 @@ export const defaultServiceConfig: ServiceConfig = {
   bootstrapToken: null,
   requireBootstrapToken: false,
   requireVerifiedEmail: false,
+  contactCaptchaSiteKey: null,
+  contactEmailAvailable: false,
 };
 
 export interface ServiceContext {

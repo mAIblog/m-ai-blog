@@ -17,6 +17,7 @@ const toSite = (row: typeof instanceSettings.$inferSelect): SiteSettingsRecord =
   termsUpdatedAt: row.termsUpdatedAt,
   privacyMarkdown: row.privacyMarkdown,
   privacyUpdatedAt: row.privacyUpdatedAt,
+  contactEnabled: row.contactEnabled,
 });
 
 const siteAssetColumns = {

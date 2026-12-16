@@ -1,4 +1,6 @@
 // Database access goes through Drizzle (packages/db); only non-DB infrastructure is abstracted here.
+import type { ContactMessage } from './contact/message.ts';
+import type { ContactFormRef } from './contact/repository.ts';
 import type { RemoteActorRecord } from './follow/repository.ts';
 import type { BlockRule } from './moderation/match.ts';
 import type { ActorRecord } from './repository.ts';
@@ -37,7 +39,22 @@ export type JobMessage =
   | { type: 'post.federate'; postId: string }
   | { type: 'federation.deliver'; activityId: string; inbox: string }
   /** A job owned by a plugin (plugin SDK `jobs`). */
-  | { type: 'plugin.job'; plugin: string; job: string; payload: unknown };
+  | { type: 'plugin.job'; plugin: string; job: string; payload: unknown }
+  /**
+   * A contact form message on its way to email recipients and / or a webhook. The message lives
+   * only in the queue (never in D1). `pending` lists what is still to deliver ('webhook',
+   * 'email:<userId>'; everything when absent) so a retry does not repeat what already went out.
+   */
+  | {
+      type: 'contact.deliver';
+      /** Random id of the message, the same on every retry. */
+      id: string;
+      form: ContactFormRef;
+      message: ContactMessage;
+      receivedAt: string;
+      pending?: string[];
+      attempt?: number;
+    };
 
 export interface JobQueue<T = JobMessage> {
   send(message: T, options?: { delaySeconds?: number }): Promise<void>;

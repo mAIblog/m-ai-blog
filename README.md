@@ -10,6 +10,7 @@ Cloudflare Workers (D1 / R2 / KV / Queues) の上で動きます。設計の詳�
 - **リビジョン表示**: 公開ページに「最終更新」「更新履歴」「リビジョンの差分」を出すかを、インスタンス → ブログ → 記事の順に設定 (上限はインスタンスが決める)。
 - **AI エージェント (MCP)**: `/mcp` の MCP サーバーと OAuth 2.1 (動的クライアント登録 + PKCE)。下書きの作成・更新、修正提案、プレビュー、画像アップロード、レビュー依頼、(二重のオプトインで) 公開、(さらに管理者とブログの許可で) 配信の前倒し。
 - **ユーザーと Org**: 招待制 / 承認制 / 公開の登録方式、インスタンス管理者、Org (owner / admin / editor / author)。
+- **問い合わせフォーム** (任意、既定は無効): インスタンスの運営者あて (`/contact`、サイト設定で有効化) と、ブログごと (`/@handle/contact`、ブログ設定で有効化) の 2 種類。ページには誰あての問い合わせかを明記します (運営者のフォームは「各ブログの記事や著者への問い合わせは受け付けていない」、ブログのフォームは「サイトの運営者への問い合わせではない」)。受け取り方はメール (確認済みアドレスを持つ管理者・ブログのオーナー/管理者から選ぶ。自由な宛先は入力できない) と Webhook (署名つき JSON / Slack / Discord) のどちらか、または両方。Cloudflare Turnstile、送信元 IP ごとの Rate Limiting、フォームごとの 1 日 50 件の上限、honeypot でスパムを防ぎます。内容は Queue で配送し、D1 には保存しません。
 - **利用規約とプライバシーポリシー**: サイト設定で Markdown で書き、`/terms` と `/privacy` で公開。設定したものだけフッターと新規登録の画面にリンクが出て、両方あると登録ボタンが「利用規約とプライバシーポリシーに同意して登録」になります。保存する情報と削除の方法をまとめた日本語の雛形を挿入できます。
 - **エクスポートとアカウントの削除**: ブログごとに記事の Markdown と画像を zip でエクスポート (`/api/blogs/<id>/export`)。アカウント設定 (`/account`) から、本人確認 (パスワード・パスキー・確認メール) とブログのハンドルの入力でアカウントを削除できます。自分だけのブログは記事・画像ごと消え、ほかのサーバーのフォロワーには記事とアカウントの `Delete` が届きます。ほかにオーナーがいる Org からは外れるだけで、オーナーが自分だけの Org があると先にオーナーを移す必要があります。インスタンスの最後の管理者は削除できません。
 - **テーマ**: デザイントークン + CSS のテーマ (`theme.json`、zip でインポート / エクスポート)、サイト名・ロゴ・ファビコン・OGP 画像の差し替え、ブログごとのアクセントカラー。
@@ -132,6 +133,7 @@ pnpm db:migrate:local   # wrangler d1 migrations apply DB --local
    - 独自ドメインを使うなら `routes` を追加する。
    - メール送信 (Cloudflare Email Sending) を使うなら、送信ドメインを Email Sending に登録し (`pnpm exec wrangler email sending enable <domain>`)、`"send_email": [{ "name": "EMAIL" }]` バインディングと `vars.MAIL_FROM` (例: `"mAIblog <noreply@maiblog.dev>"`。アドレスは登録済みドメインのもの) を追加する。公式インスタンスの `env.production` には両方入っています。どちらかが無いとメールは送られずログに出力されるだけで、パスワード再設定などがメールで届きません。
    - パスキーの rpID は `BETTER_AUTH_URL` のホスト名になります。URL を変えると登録済みのパスキーは使えなくなります。
+   - 問い合わせフォームを使うなら: Cloudflare のダッシュボードで Turnstile のウィジェットを作り (ホスト名に公開ドメインを登録)、サイトキーを `vars.TURNSTILE_SITE_KEY` に、シークレットキーを secret の `TURNSTILE_SECRET_KEY` に設定します。両方が無いと問い合わせフォームは有効にできず、ページも出ません (fail closed)。送信元 IP ごとの上限 `CONTACT_LIMITER` (60 秒に 5 回、`namespace_id` 4103) は `ratelimits` に入っています。ローカルでは `.dev.vars.example` にある Cloudflare 公式のテスト用キーを使えます (公開 URL の構成ではテスト用キーは未設定とみなします)。メールで受け取るには `EMAIL` と `MAIL_FROM` の設定が要ります (無ければ Webhook だけで受け取れます)。
    - MCP のバースト制限用の `ratelimits` (`MCP_CALL_LIMITER` 60 回 / 60 秒、`MCP_WRITE_LIMITER` 10 回 / 60 秒) は作成するリソースが無く、`namespace_id` はアカウント内で一意な任意の整数です (同じアカウントの別の Worker と重ならない値にする)。`env` ごとに書く必要があります。無くても KV で代わりに数えます。
 
 3. シークレットを登録する:
@@ -142,6 +144,7 @@ pnpm db:migrate:local   # wrangler d1 migrations apply DB --local
    pnpm exec wrangler secret put PREVIEW_SECRET         # 任意 (未設定なら BETTER_AUTH_SECRET)
    pnpm exec wrangler secret put GITHUB_CLIENT_ID       # 任意 (GitHub ログイン)
    pnpm exec wrangler secret put GITHUB_CLIENT_SECRET   # 任意
+   pnpm exec wrangler secret put TURNSTILE_SECRET_KEY   # 任意 (問い合わせフォーム)
    ```
 
    GitHub OAuth App の Authorization callback URL は `<公開 URL>/api/auth/callback/github` です。両方の secret があるときだけ、ログイン・登録画面に「GitHub でログイン」が出ます (`/api/auth-config` で判定)。GitHub 経由の登録にも、登録方式 (招待 / 承認 / 公開) と `BOOTSTRAP_TOKEN` の規則がメール登録と同じように効きます。

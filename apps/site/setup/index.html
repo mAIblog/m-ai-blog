@@ -128,6 +128,15 @@ pnpm exec wrangler queues create m-ai-blog-federation   <span class="c"># 名前
                 と重ならないようにします。<code>env</code> ごとに書いてください。無いときは KV
                 で代わりに数えます。
               </li>
+              <li>
+                問い合わせフォームを使うなら、<code>ratelimits</code> の
+                <code>CONTACT_LIMITER</code> (送信元 IP ごとに 60 秒 5 回、<code>namespace_id</code>
+                は既定で 4103) もそのまま残します。Cloudflare のダッシュボードの Turnstile
+                でウィジェットを作り (ホスト名に公開ドメインを登録)、サイトキーを
+                <code>vars.TURNSTILE_SITE_KEY</code>
+                に書きます。サイトキーとシークレットキーの両方が無いと、問い合わせフォームは有効にできず、ページも出ません。公式のテスト用キーは本番では使えません
+                (未設定とみなします)。
+              </li>
             </ul>
           </section>
 
@@ -139,7 +148,8 @@ pnpm exec wrangler queues create m-ai-blog-federation   <span class="c"># 名前
 pnpm exec wrangler secret put BOOTSTRAP_TOKEN        <span class="c"># 必須。例: openssl rand -hex 32 の出力</span>
 pnpm exec wrangler secret put PREVIEW_SECRET         <span class="c"># 任意</span>
 pnpm exec wrangler secret put GITHUB_CLIENT_ID       <span class="c"># 任意 (GitHub ログイン)</span>
-pnpm exec wrangler secret put GITHUB_CLIENT_SECRET   <span class="c"># 任意</span></code></pre>
+pnpm exec wrangler secret put GITHUB_CLIENT_SECRET   <span class="c"># 任意</span>
+pnpm exec wrangler secret put TURNSTILE_SECRET_KEY   <span class="c"># 任意 (問い合わせフォーム。Turnstile のシークレットキー)</span></code></pre>
             <p>
               <code>BOOTSTRAP_TOKEN</code>
               は、公開した直後に第三者が先に登録して管理者になるのを防ぎます。管理者がまだいない間は、このトークンを示した登録だけが管理者になり、ほかの登録は
@@ -200,6 +210,12 @@ pnpm exec wrangler deploy</code></pre>
                 で公開され、フッターと登録画面にリンクが出ます。ほかの人に登録してもらう前に用意しておきましょう。
               </li>
               <li>
+                運営者への問い合わせフォーム (<code>/contact</code>)
+                は任意です。使うなら同じ画面で、メールで受け取る管理者
+                (メールアドレスを確認済みの人だけ選べます) か Webhook (JSON / Slack / Discord)
+                を設定して有効にします。ブログごとのフォームは、各ブログの設定で別に有効にできます。どちらのページにも「誰あての問い合わせか」を明記します。
+              </li>
+              <li>
                 <code>/admin/plugins</code> でプラグイン (ActivityPub、i18n)
                 を設定します。ActivityPub
                 を使うなら、公開したドメインでほかのサーバーから見えるかを確かめましょう。
@@ -224,6 +240,15 @@ pnpm exec wrangler deploy</code></pre>
               マイグレーション 0013 (<code>0013_agent_rate_limits.sql</code>) で、エージェントの 1
               日の上限の設定が加わります。以前のバージョンから更新するときは、デプロイの前に適用してください。上の
               <code>ratelimits</code> の設定も <code>wrangler.jsonc</code> に加えます。
+            </p>
+            <p>
+              マイグレーション 0017 (<code>0017_contact_forms.sql</code>)
+              で、問い合わせフォームの設定と 1
+              日の受付件数のカウンタが加わります。問い合わせフォームを使うなら、<code
+                >CONTACT_LIMITER</code
+              >
+              と <code>TURNSTILE_SITE_KEY</code> /
+              <code>TURNSTILE_SECRET_KEY</code> も設定してください。
             </p>
             <pre tabindex="0"><code>git pull
 pnpm install

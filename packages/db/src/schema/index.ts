@@ -8,3 +8,4 @@ export * from './site.ts';
 export * from './notifications.ts';
 export * from './invites.ts';
 export * from './moderation.ts';
+export * from './contact.ts';

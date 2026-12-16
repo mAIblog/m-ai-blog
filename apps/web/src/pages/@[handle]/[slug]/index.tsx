@@ -16,7 +16,7 @@ export default async function PostPage({ handle, slug, query }: PageProps<'/@[ha
     requestNotFound();
     return null;
   }
-  const { post, appearance, reactions, languages, ogImage } = loaded;
+  const { post, appearance, reactions, languages, ogImage, contactOpen } = loaded;
   const viewer = await getViewer();
   const current = languages.find((l) => l.current);
   const xDefault = languages.find((l) => l.source);
@@ -164,6 +164,12 @@ export default async function PostPage({ handle, slug, query }: PageProps<'/@[ha
             <a href={`${base}/revisions`}>この記事の更新履歴を見る</a>
           )}
         </footer>
+      )}
+
+      {contactOpen && (
+        <p className="post-contact small">
+          <a href={`/@${post.author.handle}/contact`}>このブログの著者に問い合わせる</a>
+        </p>
       )}
 
       <aside className="post-report small" aria-label="通報">

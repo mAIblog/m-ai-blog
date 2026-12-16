@@ -50,6 +50,7 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   'api',
   'atom',
   'atom.xml',
+  'contact',
   'diff',
   'drafts',
   'edit',

@@ -24,7 +24,7 @@ export default async function BlogPage({ handle }: { handle: string }) {
     }),
   ]);
   const { federation } = services.context;
-  const [followState, ownActor, syndicated] = await Promise.all([
+  const [followState, ownActor, syndicated, contactOpen] = await Promise.all([
     services.follows.followState(viewer?.userId ?? null, profile.blog.id),
     viewer ? services.context.repo.findActorByUserId(viewer.userId) : null,
     // Remote articles the org lists (design §7.1); shown on the first page.
@@ -34,6 +34,7 @@ export default async function BlogPage({ handle }: { handle: string }) {
           return blog ? federation.listSyndicatedArticles(blog.actorId, { limit: 50 }) : [];
         })
       : null,
+    services.contact.isOpen({ kind: 'blog', blogId: profile.blog.id }),
   ]);
   // Nobody follows their own blog: show the follower count only.
   const ownBlog = ownActor?.handle === profile.actor.handle;
@@ -69,6 +70,11 @@ export default async function BlogPage({ handle }: { handle: string }) {
             </span>
           </p>
           {description && <p className="page-lead">{description}</p>}
+          {contactOpen && (
+            <p className="blog-contact small">
+              <a href={`${base}/contact`}>このブログの著者に問い合わせる</a>
+            </p>
+          )}
           {ownBlog ? (
             <p className="follow">
               <a className="follow-count muted small" href="/me">

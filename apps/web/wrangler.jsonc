@@ -60,9 +60,15 @@
       "namespace_id": "4102",
       "simple": { "limit": 10, "period": 60 },
     },
+    // Contact form submissions per IP address. Keep in sync with CONTACT_BURST_LIMIT
+    // (packages/server/src/routes/contact.ts).
+    { "name": "CONTACT_LIMITER", "namespace_id": "4103", "simple": { "limit": 5, "period": 60 } },
   ],
   "vars": {
     "BETTER_AUTH_URL": "http://localhost:3000",
+    // Contact forms: the Turnstile site key goes in vars (public), the secret key is a secret
+    // (TURNSTILE_SECRET_KEY). Without both, contact forms cannot be enabled. Local development
+    // uses Cloudflare's test keys from .dev.vars (see .dev.vars.example).
     // PUBLISH_MODE is local-only: set it in .dev.vars (see .dev.vars.example), never here.
   },
   // Secrets (wrangler secret put, never here): BETTER_AUTH_SECRET and BOOTSTRAP_TOKEN are required
@@ -108,10 +114,18 @@
           "namespace_id": "4102",
           "simple": { "limit": 10, "period": 60 },
         },
+        {
+          "name": "CONTACT_LIMITER",
+          "namespace_id": "4103",
+          "simple": { "limit": 5, "period": 60 },
+        },
       ],
       "vars": {
         "BETTER_AUTH_URL": "https://blog.maiblog.dev",
         "MAIL_FROM": "mAIblog <noreply@maiblog.dev>",
+        // Contact forms (optional): set the site key of the Turnstile widget here and the secret
+        // with `wrangler secret put TURNSTILE_SECRET_KEY --env production`.
+        // "TURNSTILE_SITE_KEY": "0x...",
       },
     },
   },

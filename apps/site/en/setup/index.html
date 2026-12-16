@@ -86,15 +86,25 @@ pnpm dev                                            <span class="c"># http://loc
                 KV counts instead.
               </li>
               <li>
+                For the optional contact forms, keep the <code>CONTACT_LIMITER</code> binding (5
+                submissions per IP per 60 s; <code>namespace_id</code> 4103 by default), create a
+                Turnstile widget in the Cloudflare dashboard (add your public host name), and put
+                its site key in <code>vars.TURNSTILE_SITE_KEY</code>. Without both Turnstile keys,
+                contact forms cannot be enabled and their pages are not shown. Cloudflare's test
+                keys count as not set on a public deployment.
+              </li>
+              <li>
                 Set the secrets <code>BETTER_AUTH_SECRET</code> and
                 <code>BOOTSTRAP_TOKEN</code> (required; e.g. <code>openssl rand -hex 32</code>),
-                optionally <code>PREVIEW_SECRET</code> and GitHub login.
+                optionally <code>PREVIEW_SECRET</code>, GitHub login and
+                <code>TURNSTILE_SECRET_KEY</code> (contact forms).
               </li>
               <li>
                 Apply migrations to the remote D1:
                 <code>wrangler d1 migrations apply DB --remote</code> (this changes the production
                 schema). When updating, migration 0013 adds the agent rate limit settings, so apply
-                it before you deploy.
+                it before you deploy. Migration 0017 adds the contact form settings and their daily
+                counters.
               </li>
               <li><code>pnpm build</code>, then <code>wrangler deploy</code>.</li>
               <li>
@@ -121,6 +131,13 @@ pnpm dev                                            <span class="c"># http://loc
               what the instance stores and how to delete it. Add your name and contact, then save to
               publish <code>/terms</code> and <code>/privacy</code> with links in the footer and on
               the sign-up form.
+            </p>
+            <p>
+              The contact form for the instance operator (<code>/contact</code>) is optional and off
+              by default. Turn it on at <code>/admin/site</code> and choose who receives messages:
+              admins with a verified email address, and / or a webhook (signed JSON, Slack or
+              Discord). Each blog can enable its own form in its settings; both pages say plainly
+              whom the form reaches.
             </p>
           </section>
         </div>
