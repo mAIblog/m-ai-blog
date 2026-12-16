@@ -35,6 +35,13 @@ const IMAGES: {
     hint: 'ヘッダーに表示します。横長の PNG / WebP を推奨(2MB まで)。',
   },
   {
+    kind: 'logo_dark',
+    label: 'ダークモード用のロゴ',
+    fallback: '/brand/mAIblog-logo-inverse.svg',
+    accept: 'image/png,image/jpeg,image/webp,image/gif,image/avif',
+    hint: '任意。ダークモードのとき、ロゴの代わりに表示します。上のロゴを設定しているときだけ使い、未設定ならダークモードでも上のロゴを表示します(2MB まで)。',
+  },
+  {
     kind: 'favicon',
     label: 'ファビコン',
     fallback: '/brand/favicon-32.png',
@@ -281,16 +288,18 @@ function GeneralPanel({
   );
 }
 
+const urlsOf = (site: PublicSite): Record<SiteImageKind, string | null> => ({
+  logo: site.logoUrl,
+  logo_dark: site.logoDarkUrl,
+  favicon: site.faviconUrl,
+  ogp: site.ogpUrl,
+});
+
 function ImagesPanel({ site }: { site: PublicSite }) {
-  const [urls, setUrls] = useState<Record<SiteImageKind, string | null>>({
-    logo: site.logoUrl,
-    favicon: site.faviconUrl,
-    ogp: site.ogpUrl,
-  });
+  const [urls, setUrls] = useState<Record<SiteImageKind, string | null>>(urlsOf(site));
   const [status, setStatus] = useState<Status>(null);
 
-  const apply = (next: PublicSite) =>
-    setUrls({ logo: next.logoUrl, favicon: next.faviconUrl, ogp: next.ogpUrl });
+  const apply = (next: PublicSite) => setUrls(urlsOf(next));
 
   const upload = async (kind: SiteImageKind, file: File | undefined) => {
     if (!file) return;
@@ -319,7 +328,12 @@ function ImagesPanel({ site }: { site: PublicSite }) {
         {IMAGES.map((img) => (
           <li key={img.kind} className="image-slot">
             <div className={`image-preview is-${img.kind}`}>
-              <img src={urls[img.kind] ?? img.fallback} alt={`${img.label}のプレビュー`} />
+              <img
+                src={
+                  urls[img.kind] ?? (img.kind === 'logo_dark' ? urls.logo : null) ?? img.fallback
+                }
+                alt={`${img.label}のプレビュー`}
+              />
             </div>
             <div className="image-slot-body">
               <p className="image-slot-label">

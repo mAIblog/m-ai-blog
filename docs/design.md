@@ -214,6 +214,7 @@ AI エージェントによる大量投稿を防ぐため、MCP 経由の操作�
 **サイト名、ロゴ、ファビコン、OGP 画像、カラーテーマ、スタイルは、インスタンスごとに自由に設定できる。** mAIblog のロゴ(`docs/brand/final`)はソフトウェアとしての既定値で、各インスタンスが差し替える。
 
 - **設定の階層**: インスタンス(サイト全体)→ ブログ(ユーザー / Org)。ブログ単位で上書きできる項目(アクセントカラー、ヘッダー画像、ブログ名、アイコン)と、インスタンスでのみ設定できる項目(サイト名、ロゴ、テーマ本体)を分ける。管理者は、ブログごとの上書きを許可するかどうかを決められる。
+- **ダークモード用のロゴ**(2026-12-16 追加): ロゴとは別に任意で登録できる (`instance_settings.logo_dark_asset_id`、`site_assets.kind = 'logo_dark'`)。標準ロゴと同じ `.logo-light` / `.logo-dark` の切り替えで、`prefers-color-scheme: dark`(`data-theme='light'` のときを除く)と `data-theme='dark'` のときに表示する。ロゴが未設定なら使わない(標準ロゴは自前のペアを持つ)。ブログのアイコンには今のところダーク用を設けない。
 - **テーマの実体は「デザイントークン + CSS」で、JS は含まない。** 実行時にインポートしても安全に扱えるようにするため。
   - `theme.json`: `name`, `version`, `author`, `license`, `tokens`(color.light / color.dark、font、radius、spacing、content-width)、`layout`(組み込みレイアウトの選択: `list` / `cards` / `magazine`、ヘッダー形式)、`assets`(フォント、画像)
   - `theme.css`(任意): 追加の CSS。`@layer theme` に閉じ込め、`@import` と外部 URL は、宣言したアセットに限って許可する。サニタイズしてから保存する。

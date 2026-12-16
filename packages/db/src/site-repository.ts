@@ -9,6 +9,7 @@ const toSite = (row: typeof instanceSettings.$inferSelect): SiteSettingsRecord =
   name: row.name,
   tagline: row.tagline,
   logoAssetId: row.logoAssetId,
+  logoDarkAssetId: row.logoDarkAssetId,
   faviconAssetId: row.faviconAssetId,
   ogpAssetId: row.ogpAssetId,
   activeThemeId: row.activeThemeId,

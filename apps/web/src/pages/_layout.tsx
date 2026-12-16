@@ -71,7 +71,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <header className="site-header">
           <div className="site-header-inner">
             <a href="/" className="brand" aria-label={`${site.name} トップ`}>
-              {site.logoUrl ? (
+              {site.logoUrl && site.logoDarkUrl ? (
+                <>
+                  <img className="brand-logo logo-light" src={site.logoUrl} alt={site.name} />
+                  <img className="brand-logo logo-dark" src={site.logoDarkUrl} alt="" />
+                </>
+              ) : site.logoUrl ? (
                 <img className="brand-logo" src={site.logoUrl} alt={site.name} />
               ) : DEFAULT_SITE_NAMES.has(site.name) ? (
                 <>

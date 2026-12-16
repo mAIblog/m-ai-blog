@@ -18,17 +18,20 @@ import type { SiteAssetKind, SiteAssetRecord, SiteSettingsRecord } from './repos
 
 export type SiteImageKind = Exclude<SiteAssetKind, 'theme'>;
 
-export const SITE_IMAGE_KINDS: readonly SiteImageKind[] = ['logo', 'favicon', 'ogp'];
+export const SITE_IMAGE_KINDS: readonly SiteImageKind[] = ['logo', 'logo_dark', 'favicon', 'ogp'];
 
 // SVG is excluded on purpose: it is served from this origin and may carry scripts.
+const LOGO_MIMES: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'image/avif': 'avif',
+};
+
 const IMAGE_MIMES: Record<SiteImageKind, Record<string, string>> = {
-  logo: {
-    'image/png': 'png',
-    'image/jpeg': 'jpg',
-    'image/webp': 'webp',
-    'image/gif': 'gif',
-    'image/avif': 'avif',
-  },
+  logo: LOGO_MIMES,
+  logo_dark: LOGO_MIMES,
   favicon: {
     'image/png': 'png',
     'image/x-icon': 'ico',
@@ -40,8 +43,12 @@ const IMAGE_MIMES: Record<SiteImageKind, Record<string, string>> = {
 
 const MAX_SITE_IMAGE_BYTES = 2 * 1024 * 1024;
 
-const SETTINGS_FIELD: Record<SiteImageKind, 'logoAssetId' | 'faviconAssetId' | 'ogpAssetId'> = {
+const SETTINGS_FIELD: Record<
+  SiteImageKind,
+  'logoAssetId' | 'logoDarkAssetId' | 'faviconAssetId' | 'ogpAssetId'
+> = {
   logo: 'logoAssetId',
+  logo_dark: 'logoDarkAssetId',
   favicon: 'faviconAssetId',
   ogp: 'ogpAssetId',
 };
@@ -54,6 +61,11 @@ export interface PublicSite {
   tagline: string | null;
   /** null: use the built-in mAIblog brand files. */
   logoUrl: string | null;
+  /**
+   * The logo for dark mode (prefers-color-scheme: dark or data-theme="dark"). null: logoUrl is
+   * used in both modes. Ignored while logoUrl is null (the built-in logo has its own pair).
+   */
+  logoDarkUrl: string | null;
   faviconUrl: string | null;
   ogpUrl: string | null;
   activeThemeId: string;
@@ -130,7 +142,7 @@ export interface BlogAppearanceUpdate {
   iconAssetId?: Id | null;
 }
 
-/** Site identity (name, logo, favicon, OGP), the instance front page and blog appearance. */
+/** Site identity (name, logo and its dark variant, favicon, OGP), the instance front page and blog appearance. */
 export class SiteService {
   readonly #ctx: ServiceContext;
 
@@ -408,8 +420,9 @@ export class SiteService {
       const asset = await this.#ctx.repo.getSiteAsset(id);
       return asset ? siteMediaPath(asset) : null;
     };
-    const [logoUrl, faviconUrl, ogpUrl] = await Promise.all([
+    const [logoUrl, logoDarkUrl, faviconUrl, ogpUrl] = await Promise.all([
       url(s.logoAssetId),
+      url(s.logoDarkAssetId),
       url(s.faviconAssetId),
       url(s.ogpAssetId),
     ]);
@@ -417,6 +430,7 @@ export class SiteService {
       name: s.name,
       tagline: s.tagline,
       logoUrl,
+      logoDarkUrl,
       faviconUrl,
       ogpUrl,
       activeThemeId: s.activeThemeId,
