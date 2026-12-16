@@ -1,0 +1,104 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9YXVGX277XXR3N0SPCTTZXP",
+  "session_id": "af8fc394-474e-432c-884a-adf74ca07079",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-16T08:01:14.0642Z",
+  "branch": "feat/blog-appearance",
+  "checkpoints_count": 2,
+  "save_step_count": 2,
+  "files_touched": [
+    "apps/web/src/lib/post-page.ts",
+    "apps/web/src/pages/@[handle]/index.tsx",
+    "apps/web/src/pages/_root.tsx",
+    "apps/web/src/pages/index.tsx",
+    "packages/server/src/site.test.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "b2509df71158",
+  "checkpoint_transcript_start": 36332,
+  "transcript_lines_at_start": 36332,
+  "compact_transcript_start": 5280,
+  "token_usage": {
+    "input_tokens": 26,
+    "cache_creation_tokens": 16266,
+    "cache_read_tokens": 3638107,
+    "output_tokens": 8712,
+    "api_call_count": 13,
+    "subagent_tokens": {
+      "input_tokens": 24,
+      "cache_creation_tokens": 551216,
+      "cache_read_tokens": 2569482,
+      "output_tokens": 11587,
+      "api_call_count": 12
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 1674,
+    "cache_creation_tokens": 2315368,
+    "cache_read_tokens": 171736574,
+    "output_tokens": 504940,
+    "api_call_count": 811,
+    "subagent_tokens": {
+      "input_tokens": 5894,
+      "cache_creation_tokens": 14738668,
+      "cache_read_tokens": 522430151,
+      "output_tokens": 3531895,
+      "api_call_count": 2933
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 106481,
+    "layers": {
+      "betterleaks": 10,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 62,
+      "credentialed_uri": 0,
+      "entropy": 114198,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-repl_7d2873f1-bc58-41d9-92cf-240b16752d64",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "anthropic-skills:my-writing-style"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "21e18184e250",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 19366,
+        "end": 19367,
+        "entry_ids": [
+          "b7b6eebc-b2d2-49ff-8887-7e70c42d5f8d"
+        ],
+        "tool_use_id": "repl_7d2873f1-bc58-41d9-92cf-240b16752d64"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "repl_7d2873f1-bc58-41d9-92cf-240b16752d64"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: anthropic-skills:my-writing-style",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 115
+  }
+}
