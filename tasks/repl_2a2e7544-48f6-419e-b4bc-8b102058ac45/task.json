@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_2a2e7544-48f6-419e-b4bc-8b102058ac45",
+  "agent_id": "a8184bd71097e607d",
+  "subagent_type": "general-purpose",
+  "task_description": "Topic pages and site search",
+  "token_usage": {
+    "input_tokens": 122,
+    "cache_creation_tokens": 218482,
+    "cache_read_tokens": 9020775,
+    "output_tokens": 64281,
+    "api_call_count": 266
+  },
+  "started_at": "2026-12-16T16:16:19.590663+09:00",
+  "completed_at": "2026-12-16T16:31:47.084927+09:00"
+}
