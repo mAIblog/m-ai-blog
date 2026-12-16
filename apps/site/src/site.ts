@@ -263,19 +263,27 @@ function footer(page: PageMeta, version: string): string {
     </footer>`;
 }
 
+/** Cloudflare Web Analytics beacon (manual setup), or nothing without a site token. */
+export function analyticsSnippet(token: string | undefined): string {
+  const value = token?.trim();
+  if (!value) return '';
+  const config = escapeHtml(JSON.stringify({ token: value }));
+  return `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon="${config}"></script>`;
+}
+
 const pathOf = (htmlPath: string): string => {
   if (htmlPath.endsWith('/404.html')) return '/404';
   return htmlPath.replace(/index\.html$/, '');
 };
 
 /**
- * Fills the placeholders of one page: head, header, footer (with the product version) and the
- * video base URL.
+ * Fills the placeholders of one page: head, header, footer (with the product version), the
+ * video base URL and, with a site token, the Web Analytics beacon after the footer.
  */
 export function renderPage(
   html: string,
   htmlPath: string,
-  options: { mediaBase: string; version: string },
+  options: { mediaBase: string; version: string; analyticsToken?: string },
 ): string {
   const path = pathOf(htmlPath);
   const page = PAGES[path];
@@ -283,6 +291,11 @@ export function renderPage(
   return html
     .replace('<!-- site:head -->', () => head(path, page, options.version))
     .replace('<!-- site:header -->', header(page))
-    .replace('<!-- site:footer -->', footer(page, options.version))
+    .replace(
+      '<!-- site:footer -->',
+      [footer(page, options.version), analyticsSnippet(options.analyticsToken)]
+        .filter(Boolean)
+        .join('\n    '),
+    )
     .replaceAll('%MEDIA_BASE%', options.mediaBase);
 }

@@ -1,7 +1,7 @@
 # m-ai-blog (mAIblog)
 
 AI と推敲し、MCP で投稿でき、ブログ同士でフォローできる、Zenn ライクな個人・小規模チーム向けブログ基盤です。
-Cloudflare Workers (D1 / R2 / KV / Queues) の上で動きます。設計の詳細は [docs/design.md](docs/design.md)。
+Cloudflare Workers (D1 / R2 / KV / Queues) の上で動きます。設計の詳細は [docs/design.md](docs/design.md)、バックアップと復旧などの運用手順は [docs/operations.md](docs/operations.md)。
 
 ## 機能
 
@@ -134,6 +134,7 @@ pnpm db:migrate:local   # wrangler d1 migrations apply DB --local
    - メール送信 (Cloudflare Email Sending) を使うなら、送信ドメインを Email Sending に登録し (`pnpm exec wrangler email sending enable <domain>`)、`"send_email": [{ "name": "EMAIL" }]` バインディングと `vars.MAIL_FROM` (例: `"mAIblog <noreply@maiblog.dev>"`。アドレスは登録済みドメインのもの) を追加する。公式インスタンスの `env.production` には両方入っています。どちらかが無いとメールは送られずログに出力されるだけで、パスワード再設定などがメールで届きません。
    - パスキーの rpID は `BETTER_AUTH_URL` のホスト名になります。URL を変えると登録済みのパスキーは使えなくなります。
    - 問い合わせフォームを使うなら: Cloudflare のダッシュボードで Turnstile のウィジェットを作り (ホスト名に公開ドメインを登録)、サイトキーを `vars.TURNSTILE_SITE_KEY` に、シークレットキーを secret の `TURNSTILE_SECRET_KEY` に設定します。両方が無いと問い合わせフォームは有効にできず、ページも出ません (fail closed)。送信元 IP ごとの上限 `CONTACT_LIMITER` (60 秒に 5 回、`namespace_id` 4103) は `ratelimits` に入っています。ローカルでは `.dev.vars.example` にある Cloudflare 公式のテスト用キーを使えます (公開 URL の構成ではテスト用キーは未設定とみなします)。メールで受け取るには `EMAIL` と `MAIL_FROM` の設定が要ります (無ければ Webhook だけで受け取れます)。
+   - アクセス解析 (任意): Cloudflare のダッシュボードの Web Analytics で「Add a site」から公開ホスト名を登録し、「Manage site」の JS スニペットにある `data-cf-beacon` の `token` の値を `vars.CF_WEB_ANALYTICS_TOKEN` に設定すると、公開ページにビーコンが入ります (Cookie は使いません。プレビュー・ダッシュボード・管理画面・ログイン画面には入れません)。Cloudflare にプロキシされたドメインでは、サイトの追加で既定になる自動の埋め込みだと全ページに入ってしまうので、「Manage site」で「Enable with JS Snippet installation」に切り替えてください。詳しくは [docs/operations.md](docs/operations.md) の「アクセス解析」。
    - MCP のバースト制限用の `ratelimits` (`MCP_CALL_LIMITER` 60 回 / 60 秒、`MCP_WRITE_LIMITER` 10 回 / 60 秒) は作成するリソースが無く、`namespace_id` はアカウント内で一意な任意の整数です (同じアカウントの別の Worker と重ならない値にする)。`env` ごとに書く必要があります。無くても KV で代わりに数えます。
 
 3. シークレットを登録する:
@@ -156,7 +157,7 @@ pnpm db:migrate:local   # wrangler d1 migrations apply DB --local
    `BOOTSTRAP_TOKEN` は、公開直後に第三者が先にサインアップして管理者を奪うのを防ぎます。管理者がまだいない間は、このトークンを示した登録だけが管理者になり、それ以外の登録は (登録方式が「公開」でも) 「まだ管理者が作成されていません」で拒否されます。
    `BOOTSTRAP_TOKEN` が未設定のときは、すべての登録を拒否します (`BETTER_AUTH_URL` が未設定・不正な場合も本番扱いです)。`ALLOW_INSECURE_LOCAL_BOOTSTRAP` は本番では設定しないでください。管理者ができたあとはトークンは使われません (残しておいても、削除しても構いません)。
 
-4. リモートの D1 にマイグレーションを適用する (本番のスキーマを変更します):
+4. リモートの D1 にマイグレーションを適用する (本番のスキーマを変更します。2 回目以降は、先に [docs/operations.md](docs/operations.md) の「migration を適用する前に」の手順で Time Travel のブックマークを記録してください):
 
    ```sh
    pnpm exec wrangler d1 migrations apply DB --remote
@@ -170,6 +171,10 @@ pnpm db:migrate:local   # wrangler d1 migrations apply DB --local
    ```
 
 6. `https://<公開 URL>/signup?bootstrap=<BOOTSTRAP_TOKEN>` を開いてサインアップします (トークンは入力欄に自動で入り、アドレスバーからは消えます。入力欄に直接貼ってもかまいません)。このアカウントがインスタンス管理者になります。続けて `/admin/site` でサイト名などを、`/admin/plugins` でプラグインを設定します。登録方式を「公開」や「承認制」にするなら、先に `/admin/site` の「利用規約とプライバシーポリシー」で雛形を挿入し、運営者の名前と連絡先を入れて公開しておくことをおすすめします。
+
+## 運用 (バックアップと復旧)
+
+[docs/operations.md](docs/operations.md) にまとめています: D1 の Time Travel (ブックマークの記録と復元、保持期間は Workers Paid で 30 日 / Free で 7 日)、`wrangler d1 export` による定期エクスポート、R2 のバックアップの選択肢、ブログのエクスポート API、KV・Queues・secrets の作り直し、migration を適用する前の手順、障害時のチェックリスト、アクセス解析 (Cloudflare Web Analytics)。
 
 ## AI エージェント (MCP) をつなぐ
 

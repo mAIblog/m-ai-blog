@@ -455,6 +455,7 @@ describe('legal pages', () => {
       '監査ログ',
       'ActivityPub',
       'Cookie',
+      'アクセス解析',
       '削除の方法',
     ]) {
       expect(privacy).toContain(topic);

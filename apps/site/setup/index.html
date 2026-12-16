@@ -137,6 +137,16 @@ pnpm exec wrangler queues create m-ai-blog-federation   <span class="c"># 名前
                 に書きます。サイトキーとシークレットキーの両方が無いと、問い合わせフォームは有効にできず、ページも出ません。公式のテスト用キーは本番では使えません
                 (未設定とみなします)。
               </li>
+              <li>
+                アクセス解析 (任意): Cloudflare のダッシュボードの Web Analytics で「Add a
+                site」から公開ホスト名を登録し、「Manage site」の JS スニペットにある
+                <code>data-cf-beacon</code> の <code>token</code> の値を
+                <code>vars.CF_WEB_ANALYTICS_TOKEN</code>
+                に書くと、公開ページにビーコンが入ります (Cookie
+                は使いません)。プレビュー、ダッシュボード、管理画面、ログイン画面には入れません。Cloudflare
+                にプロキシされたドメインでは、自動の埋め込み (既定) だと全ページに入るので、「Manage
+                site」で「Enable with JS Snippet installation」に切り替えてください。
+              </li>
             </ul>
           </section>
 
@@ -235,6 +245,16 @@ pnpm exec wrangler deploy</code></pre>
             <p>
               新しいバージョンを取得し、リモートの D1
               にマイグレーションを適用してから、ビルドしてデプロイし直します。
+            </p>
+            <p>
+              適用する前に、D1 の Time Travel
+              のブックマークを記録しておくと、うまくいかなかったときにその時点へ戻せます (<code
+                >wrangler d1 time-travel info</code
+              >)。バックアップと復旧の手順は
+              <a href="https://github.com/mAIblog/m-ai-blog/blob/main/docs/operations.md"
+                >docs/operations.md</a
+              >
+              にまとめています。
             </p>
             <p>
               マイグレーション 0013 (<code>0013_agent_rate_limits.sql</code>) で、エージェントの 1
