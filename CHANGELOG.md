@@ -16,9 +16,17 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - プライバシーポリシーの雛形に、問い合わせフォームで受け取る情報と扱いを追加。
 - 紹介サイトのセットアップに、Turnstile のキーと `CONTACT_LIMITER`、migration 0017 の案内を追加。
 - `contact` を予約スラッグに追加 (`/@handle/contact` と衝突するため。既存の記事のスラッグはそのまま)。
+- SEO: 構造化データ (JSON-LD) を出力。記事ページに `BlogPosting` (見出し・説明・公開日時・更新日時・著者・発行者・画像・言語・トピック) と `BreadcrumbList`、ブログのトップに `Blog` (掲載中の記事つき) と `BreadcrumbList`、サイトのトップに `WebSite` (`/search?q=` の `SearchAction` つき)。JSON の `<` `>` `&` は Unicode エスケープして埋め込み、記事のタイトルなどから `</script>` を差し込めないようにしています。
+- SEO: 記事ページに `article:modified_time` (更新を表示しない記事は公開日時)、`article:author` (ブログ、Org で執筆者を表示するならその人のページ)、トピックごとの `article:tag`、翻訳がある記事の `og:locale:alternate` を追加。全ページに `og:locale` を追加。
+- SEO: ログイン・新規登録・パスワード再設定・アカウント・マイページ・ダッシュボード・管理画面・プレビュー・記事の更新履歴と差分のページ、404 に `noindex` (`<meta name="robots">` と `X-Robots-Tag`) を付けるようにしました。
+- 紹介サイトのトップ (日本語・英語) に `WebSite` と `SoftwareApplication` の構造化データを追加。
 
 ### Changed
 
+- `<html lang>` を表示中の記事の言語にしました。翻訳バージョン (`?lang=en` や翻訳のスラッグ) を開いたときは `lang="en"` と `og:locale` `en_US` になります (これまではどのページも `ja`)。記事以外のページは今までどおり `ja` です。
+- サイトのトップに `canonical` と `og:url` を追加し、サイトの説明文 (タグライン) を `og:description` にも使うようにしました。
+- ブログのトップの 2 ページ目以降の `canonical` を、1 ページ目ではなくそのページ自身 (`?page=N`) にしました (Google の推奨に合わせ、古い記事の一覧もクロールされるように)。`og:url` も追加。
+- 公開 API の記事 (`PublicPost`) に `topics` (frontmatter のトピック。前後の空白を除き重複なし、64 文字以内を最大 20 件) を追加。
 - Waku を 1.0.0-rc.7 に更新。ページ (HTML) の応答に `Cache-Control: private, no-store` が付くようになりました (これまでは 404 とリダイレクト以外は未指定)。`/feed.xml` と `/sitemap.xml` の `Cache-Control` は変わりません。
 
 ### Upgrade notes

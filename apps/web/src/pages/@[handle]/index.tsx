@@ -2,9 +2,13 @@ import type { PageProps } from 'waku/router';
 import { requestNotFound } from 'waku/router/server';
 import { blogOgImage } from '@m-ai-blog/server';
 import { FollowButton } from '../../components/site/follow-button.tsx';
+import { JsonLd } from '../../components/site/json-ld.tsx';
 import { OgImageMeta } from '../../components/site/og-image.tsx';
 import { PostList } from '../../components/site/post-list.tsx';
 import { accentStyle, pageFromUrl, PAGE_SIZE_DEFAULT } from '../../lib/blog-page.ts';
+import { isoDate } from '../../lib/format.ts';
+import { blogJsonLd, siteRef } from '../../lib/seo.ts';
+import { siteSettings } from '../../lib/seo-server.ts';
 import { getServices, getViewer, orNull, requestUrl, serverEnv } from '../../lib/site-server.ts';
 
 export default async function BlogPage({ params: { handle } }: PageProps<'/@[handle]'>) {
@@ -16,9 +20,10 @@ export default async function BlogPage({ params: { handle } }: PageProps<'/@[han
     requestNotFound();
     return null;
   }
-  const [appearance, viewer, ogImage] = await Promise.all([
+  const [appearance, viewer, site, ogImage] = await Promise.all([
     orNull(() => services.site.getBlogAppearance(profile.blog.id)),
     getViewer(),
+    siteSettings(),
     blogOgImage(services, serverEnv(), profile.blog.id).catch((error: unknown) => {
       console.error('blog og:image failed', error);
       return null;
@@ -42,6 +47,10 @@ export default async function BlogPage({ params: { handle } }: PageProps<'/@[han
   const base = `/@${profile.actor.handle}`;
   const title = appearance?.title ?? profile.blog.title;
   const description = profile.blog.description ?? profile.actor.summary;
+  const blogUrl = new URL(base, url.origin).toString();
+  // Each page of the list is its own page for search engines (not a copy of the first).
+  const pageUrl = page === 1 ? blogUrl : `${blogUrl}?page=${page}`;
+  const imageUrl = ogImage ?? appearance?.iconUrl;
 
   return (
     <section className="blog" style={accentStyle(appearance)}>
@@ -52,7 +61,23 @@ export default async function BlogPage({ params: { handle } }: PageProps<'/@[han
       {description && <meta name="description" content={description} />}
       {ogImage && <OgImageMeta src={new URL(ogImage, url.origin).toString()} alt={title} />}
       <link rel="alternate" type="application/rss+xml" title={title} href={`${base}/feed.xml`} />
-      <link rel="canonical" href={new URL(base, url.origin).toString()} />
+      <meta property="og:url" content={pageUrl} />
+      <link rel="canonical" href={pageUrl} />
+      <JsonLd
+        data={blogJsonLd({
+          site: siteRef(site, url.origin),
+          title,
+          url: blogUrl,
+          description,
+          owner: { name: profile.actor.displayName, url: blogUrl, kind: profile.actor.kind },
+          imageUrl: imageUrl ? new URL(imageUrl, url.origin).toString() : null,
+          posts: profile.posts.map((p) => ({
+            title: p.title,
+            url: `${blogUrl}/${encodeURIComponent(p.slug)}`,
+            publishedAt: isoDate(p.publishedAt),
+          })),
+        })}
+      />
 
       {appearance?.headerImageUrl && (
         <div className="blog-cover">

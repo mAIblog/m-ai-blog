@@ -5,6 +5,7 @@ import {
   type Services,
 } from '@m-ai-blog/core';
 import { postOgImage } from '@m-ai-blog/server';
+import { cache } from 'react';
 import { getServices, orNull, serverEnv } from './site-server.ts';
 
 /** One published language version, as linked from a post page. */
@@ -62,7 +63,7 @@ async function languageVersions(
   }));
 }
 
-export async function loadPublicPost(handle: string, slug: string, lang?: string | null) {
+async function loadPublicPostUncached(handle: string, slug: string, lang?: string | null) {
   const services = getServices();
   const requested = await orNull(() => services.public.getPost(handle, slug));
   if (!requested) return null;
@@ -94,6 +95,9 @@ export async function loadPublicPost(handle: string, slug: string, lang?: string
   const ogImage = postOgImage(serverEnv(), post.id, record?.publishedRevisionId ?? null);
   return { post, appearance, reactions, languages, ogImage, contactOpen };
 }
+
+/** A published post and what its page shows; memoized per request (the root reads its language). */
+export const loadPublicPost = cache(loadPublicPostUncached);
 
 export const atLeast = (post: PublicPost, level: RevisionDisplayLevel): boolean =>
   compareRevisionDisplayLevels(post.revisionDisplay.level, level) >= 0;
