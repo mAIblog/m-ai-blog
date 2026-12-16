@@ -370,7 +370,11 @@ export interface Repository
   updatePost(id: Id, patch: PostPatch, guard?: PostGuard): Promise<PostRecord | null>;
   /** Excludes soft-deleted posts. Newest first. */
   listPosts(query: PostListQuery): Promise<PostRecord[]>;
-  /** Published, non-deleted posts with their published revision; newest publish first. */
+  /**
+   * Published, non-deleted posts with their published revision, newest first by the post's first
+   * publication (`posts.published_at`), not by its latest revision: editing or importing an old
+   * post must not move it to the top.
+   */
   /** `federatedOnly`: only posts already delivered to other servers (feeds, ActivityPub). */
   listPublishedEntries(query: {
     blogId?: Id;
