@@ -4,6 +4,8 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-16
+
 ### Added
 
 - SEO: 翻訳のある記事の JSON-LD に、原文には `workTranslation` (翻訳版の一覧)、翻訳版には `translationOfWork` (原文) を入れるようにしました。URL は hreflang の alternate と同じです。
@@ -152,7 +154,8 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - フッターと NodeInfo に製品のバージョンを表示。
 - 紹介サイト (`apps/site`、https://maiblog.dev)。
 
-[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mAIblog/m-ai-blog/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/mAIblog/m-ai-blog/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/mAIblog/m-ai-blog/releases/tag/v0.2.0
