@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import '@m-ai-blog/markdown/styles.css';
 import { visibleToc } from '../../lib/toc.ts';
+import { fenceRenderersFor, useFencePlugins } from './fence-plugins-context.ts';
 
 interface Rendered {
   html: string;
@@ -12,6 +13,7 @@ interface Rendered {
 /**
  * Renders Markdown in the browser with packages/markdown, debounced. With `toc` set, lists the
  * table of contents the article page would show (same rule: off, or fewer than 2 headings, hides it).
+ * Fences of enabled plugins with a browser renderer (kumihimo) are drawn as on save.
  */
 export function MarkdownPreview({
   source,
@@ -24,6 +26,7 @@ export function MarkdownPreview({
 }) {
   const [rendered, setRendered] = useState<Rendered | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const fencePlugins = useFencePlugins();
   const tocItems = useMemo(
     () => (rendered && toc !== undefined ? visibleToc(rendered.html, toc) : []),
     [rendered, toc],
@@ -34,14 +37,16 @@ export function MarkdownPreview({
     const timer = setTimeout(() => {
       void (async () => {
         try {
-          const [{ renderMarkdown }, { getShikiHighlighter }] = await Promise.all([
+          const [{ renderMarkdown }, { getShikiHighlighter }, fences] = await Promise.all([
             import('@m-ai-blog/markdown'),
             import('@m-ai-blog/markdown/shiki'),
+            fenceRenderersFor(source, fencePlugins),
           ]);
           const result = await renderMarkdown(source, {
             highlighter: getShikiHighlighter(),
             internalOrigins: [window.location.origin],
             docId: 'preview',
+            fences,
           });
           if (!cancelled) {
             setRendered({ html: result.html, warnings: result.warnings });
@@ -56,7 +61,7 @@ export function MarkdownPreview({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [source, delayMs]);
+  }, [source, delayMs, fencePlugins]);
 
   if (error) return <p className="dash-error">プレビューに失敗しました: {error}</p>;
   if (!rendered) return <p className="dash-muted dash-small">プレビューを準備しています…</p>;

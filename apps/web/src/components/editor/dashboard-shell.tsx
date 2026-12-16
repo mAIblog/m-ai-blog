@@ -6,6 +6,8 @@ import { api } from './api.ts';
 import { FederationContext } from './federation-context.ts';
 import { TranslationsContext } from './translations-context.ts';
 import { ZennImportContext } from './zenn-import-context.ts';
+import { FencePluginsContext } from './fence-plugins-context.ts';
+import type { ClientFencePlugin } from './fence-plugins.ts';
 import { useResource } from './hooks.ts';
 import { authClient } from '../../lib/auth-client.ts';
 
@@ -42,11 +44,13 @@ export function DashboardShell({
   federation = false,
   translations = false,
   zennImport = false,
+  fencePlugins = [],
 }: {
   children: ReactNode;
   federation?: boolean;
   translations?: boolean;
   zennImport?: boolean;
+  fencePlugins?: readonly ClientFencePlugin[];
 }) {
   const me = useResource('me', () => api<Me>('/api/me'));
 
@@ -95,7 +99,9 @@ export function DashboardShell({
       </div>
       <FederationContext value={federation}>
         <TranslationsContext value={translations}>
-          <ZennImportContext value={zennImport}>{children}</ZennImportContext>
+          <ZennImportContext value={zennImport}>
+            <FencePluginsContext value={fencePlugins}>{children}</FencePluginsContext>
+          </ZennImportContext>
         </TranslationsContext>
       </FederationContext>
     </div>

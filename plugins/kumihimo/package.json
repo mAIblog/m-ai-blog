@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./fences": "./src/fences.ts"
   },
   "scripts": {
     "verify:workers": "node scripts/verify-workers.mjs"
