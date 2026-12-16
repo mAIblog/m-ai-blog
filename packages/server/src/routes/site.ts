@@ -28,6 +28,7 @@ export const blogAppearanceSchema = z.object({
   accentColor: z.string().trim().max(64).nullable().optional(),
   headerImageAssetId: z.string().min(1).max(64).nullable().optional(),
   iconAssetId: z.string().min(1).max(64).nullable().optional(),
+  iconDarkAssetId: z.string().min(1).max(64).nullable().optional(),
 });
 
 const imageKind = (c: Context<AppEnv>): SiteImageKind => {

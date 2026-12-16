@@ -5,6 +5,7 @@ import {
   Delete,
   Endpoints,
   Group,
+  Image,
   Note,
   Person,
   PUBLIC_COLLECTION,
@@ -53,6 +54,7 @@ export async function buildActor(c: Context<ApData>, identifier: string): Promis
     c.data.store.getBlogSettings(actor.id),
   ]);
   const summary = blog?.description ?? actor.summary;
+  const [icon, image] = blog ? await actorImages(c, blog.id) : [null, null];
   const values = {
     id: c.getActorUri(identifier),
     preferredUsername: actor.handle,
@@ -66,9 +68,38 @@ export async function buildActor(c: Context<ApData>, identifier: string): Promis
     manuallyApprovesFollowers: settings.manuallyApprovesFollowers,
     publicKey: keys[0]?.cryptographicKey ?? null,
     assertionMethods: keys.map((key) => key.multikey),
+    icon,
+    image,
   };
   // Orgs are Group actors (FEP-1b12); users are Person actors.
   return actor.kind === 'org' ? new Group(values) : new Person(values);
+}
+
+/**
+ * The blog's icon and header image (design §6.1) as the actor's icon / image. Only while the
+ * instance allows blog appearance overrides, like the blog page; the dark-mode icon has no
+ * ActivityPub counterpart, so the regular icon is sent.
+ */
+async function actorImages(
+  c: Context<ApData>,
+  blogId: string,
+): Promise<[icon: Image | null, image: Image | null]> {
+  const repo = repoOf(c.data);
+  const [record, site] = await Promise.all([
+    repo.getBlogAppearance(blogId),
+    repo.getSiteSettings(),
+  ]);
+  if (!record || !site.allowBlogAppearanceOverride) return [null, null];
+  const toImage = async (assetId: string | null): Promise<Image | null> => {
+    if (!assetId) return null;
+    const asset = await repo.getAsset(assetId);
+    if (!asset || asset.blogId !== blogId || asset.status !== 'ready') return null;
+    return new Image({
+      url: new URL(`/media/${asset.r2Key}`, c.canonicalOrigin),
+      mediaType: asset.mime,
+    });
+  };
+  return Promise.all([toImage(record.iconAssetId), toImage(record.headerImageAssetId)]);
 }
 
 /** The published version of a post as an Article with a FEP-b2b8 preview Note. */

@@ -1,6 +1,7 @@
 import type { PageProps } from 'waku/router';
 import { requestNotFound } from 'waku/router/server';
 import { blogOgImage } from '@m-ai-blog/server';
+import { BlogIcon } from '../../components/site/blog-icon.tsx';
 import { FollowButton } from '../../components/site/follow-button.tsx';
 import { OgImageMeta } from '../../components/site/og-image.tsx';
 import { PostList } from '../../components/site/post-list.tsx';
@@ -60,7 +61,7 @@ export default async function BlogPage({ params: { handle } }: PageProps<'/@[han
         </div>
       )}
       <header className="blog-head">
-        {appearance?.iconUrl && <img className="blog-icon" src={appearance.iconUrl} alt="" />}
+        <BlogIcon appearance={appearance} className="blog-icon" />
         <div>
           <h1 className="page-title">{title}</h1>
           <p className="blog-owner">

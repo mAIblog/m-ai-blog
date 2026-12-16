@@ -134,6 +134,13 @@
       "when": 1797402633393,
       "tag": "0018_logo_dark",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797405465128,
+      "tag": "0019_blog_icon_dark",
+      "breakpoints": true
     }
   ]
 }

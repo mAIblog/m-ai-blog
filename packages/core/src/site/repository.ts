@@ -50,6 +50,8 @@ export interface BlogAppearanceRecord {
   accentColor: string | null;
   headerImageAssetId: Id | null;
   iconAssetId: Id | null;
+  /** Shown instead of the icon in dark mode; only used while iconAssetId is set too. */
+  iconDarkAssetId: Id | null;
 }
 
 /** Persistence for site settings, themes and blog appearance (design §6.1). */

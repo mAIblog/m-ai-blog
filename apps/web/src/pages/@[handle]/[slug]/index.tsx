@@ -1,5 +1,6 @@
 import type { PageProps } from 'waku/router';
 import { requestNotFound } from 'waku/router/server';
+import { BlogIcon } from '../../../components/site/blog-icon.tsx';
 import { ArticleToc } from '../../../components/site/article-toc.tsx';
 import { OgImageMeta } from '../../../components/site/og-image.tsx';
 import { accentStyle } from '../../../lib/blog-page.ts';
@@ -75,9 +76,17 @@ export default async function PostPage({
         href={`/@${post.author.handle}/feed.xml`}
       />
 
+      {appearance?.headerImageUrl && (
+        <a className="post-cover" href={`/@${post.author.handle}`} tabIndex={-1} aria-hidden="true">
+          <img src={appearance.headerImageUrl} alt="" />
+        </a>
+      )}
       <header className="post-head">
         <p className="post-blog">
-          <a href={`/@${post.author.handle}`}>{appearance?.title ?? post.author.displayName}</a>{' '}
+          <BlogIcon appearance={appearance} className="post-blog-icon" />
+          <a href={`/@${post.author.handle}`}>
+            {appearance?.title ?? post.author.displayName}
+          </a>{' '}
           <a
             className="feed-link"
             href={`/@${post.author.handle}/feed.xml`}

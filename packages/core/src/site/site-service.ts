@@ -124,6 +124,11 @@ export interface BlogAppearance {
   accentColor: string | null;
   headerImageUrl: string | null;
   iconUrl: string | null;
+  /**
+   * The icon for dark mode (prefers-color-scheme: dark or data-theme="dark"). null: iconUrl is
+   * used in both modes. Always null while iconUrl is null.
+   */
+  iconDarkUrl: string | null;
 }
 
 export interface BlogAppearanceSettings {
@@ -131,6 +136,7 @@ export interface BlogAppearanceSettings {
   accentColor: string | null;
   headerImageAssetId: Id | null;
   iconAssetId: Id | null;
+  iconDarkAssetId: Id | null;
   overrideAllowed: boolean;
   effective: BlogAppearance;
 }
@@ -140,6 +146,7 @@ export interface BlogAppearanceUpdate {
   accentColor?: string | null;
   headerImageAssetId?: Id | null;
   iconAssetId?: Id | null;
+  iconDarkAssetId?: Id | null;
 }
 
 /** Site identity (name, logo and its dark variant, favicon, OGP), the instance front page and blog appearance. */
@@ -324,13 +331,26 @@ export class SiteService {
     ]);
     if (!record) throw notFound('blog');
     if (!site.allowBlogAppearanceOverride) {
-      return { title: record.title, accentColor: null, headerImageUrl: null, iconUrl: null };
+      return {
+        title: record.title,
+        accentColor: null,
+        headerImageUrl: null,
+        iconUrl: null,
+        iconDarkUrl: null,
+      };
     }
+    const [headerImageUrl, iconUrl, iconDarkUrl] = await Promise.all([
+      this.#blogAssetUrl(blogId, record.headerImageAssetId),
+      this.#blogAssetUrl(blogId, record.iconAssetId),
+      this.#blogAssetUrl(blogId, record.iconDarkAssetId),
+    ]);
     return {
       title: record.title,
       accentColor: record.accentColor,
-      headerImageUrl: await this.#blogAssetUrl(blogId, record.headerImageAssetId),
-      iconUrl: await this.#blogAssetUrl(blogId, record.iconAssetId),
+      headerImageUrl,
+      iconUrl,
+      // Like the site logo: the dark variant only replaces an icon that is there.
+      iconDarkUrl: iconUrl ? iconDarkUrl : null,
     };
   }
 
@@ -352,6 +372,7 @@ export class SiteService {
       accentColor: record.accentColor,
       headerImageAssetId: record.headerImageAssetId,
       iconAssetId: record.iconAssetId,
+      iconDarkAssetId: record.iconDarkAssetId,
       overrideAllowed: site.allowBlogAppearanceOverride,
       effective: await this.getBlogAppearance(blogId),
     };
@@ -363,13 +384,15 @@ export class SiteService {
     patch: BlogAppearanceUpdate,
   ): Promise<BlogAppearanceSettings> {
     const { repo } = this.#ctx;
+    requireSessionPrincipal(principal, 'changing the blog appearance');
     const blog = await loadBlog(repo, blogId);
     await requireBlogCapability(repo, blog, principal, 'manage');
     const site = await repo.getSiteSettings();
     const touchesOverride =
       patch.accentColor !== undefined ||
       patch.headerImageAssetId !== undefined ||
-      patch.iconAssetId !== undefined;
+      patch.iconAssetId !== undefined ||
+      patch.iconDarkAssetId !== undefined;
     if (touchesOverride && !site.allowBlogAppearanceOverride) {
       throw new DomainError('forbidden', 'blog appearance overrides are disabled by the admin', {
         reason: 'appearance_override_disabled',
@@ -378,7 +401,7 @@ export class SiteService {
     if (patch.accentColor != null && !isSafeCssColor(patch.accentColor)) {
       throw new DomainError('validation', 'accentColor must be a CSS color');
     }
-    for (const assetId of [patch.headerImageAssetId, patch.iconAssetId]) {
+    for (const assetId of [patch.headerImageAssetId, patch.iconAssetId, patch.iconDarkAssetId]) {
       if (assetId == null) continue;
       const asset = await repo.getAsset(assetId);
       if (!asset || asset.blogId !== blog.id || asset.status !== 'ready') {
@@ -395,6 +418,7 @@ export class SiteService {
         headerImageAssetId: patch.headerImageAssetId,
       }),
       ...(patch.iconAssetId !== undefined && { iconAssetId: patch.iconAssetId }),
+      ...(patch.iconDarkAssetId !== undefined && { iconDarkAssetId: patch.iconDarkAssetId }),
     });
     await audit(this.#ctx, principal, {
       blogId: blog.id,
