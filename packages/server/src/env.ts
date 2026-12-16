@@ -60,4 +60,9 @@ export interface ServerEnv {
    * Optional: without it only the daily limit per form applies.
    */
   CONTACT_LIMITER?: RateLimit;
+  /**
+   * Cloudflare Web Analytics site token (a var; it is public, the beacon shows it in the page).
+   * Optional: with it the blog's public pages load the beacon, without it nothing is added.
+   */
+  CF_WEB_ANALYTICS_TOKEN?: string;
 }
