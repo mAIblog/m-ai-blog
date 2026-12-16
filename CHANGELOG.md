@@ -4,6 +4,16 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-16
+
+### Added
+
+- CI: GitHub Actions で、PR と main への push のたびに typecheck、check、test、build を実行するようにしました。
+
+### Changed
+
+- 依存パッケージを更新しました (`agents` 0.36.2、`@modelcontextprotocol/server` と `@modelcontextprotocol/client` 2.5.0、`markdown-it` 15.1.0、`@types/react`、`@cloudflare/workers-types`)。
+
 ## [0.4.1] - 2026-12-16
 
 ### Added
@@ -154,7 +164,8 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - フッターと NodeInfo に製品のバージョンを表示。
 - 紹介サイト (`apps/site`、https://maiblog.dev)。
 
-[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mAIblog/m-ai-blog/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/mAIblog/m-ai-blog/compare/v0.2.0...v0.3.0
