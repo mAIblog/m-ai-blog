@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_c5c1eef8-6068-4d89-86ba-6e9085d92005",
+  "agent_id": "a46d1c37f883fb3f3",
+  "subagent_type": "general-purpose",
+  "task_description": "Blog appearance settings UI",
+  "token_usage": {
+    "input_tokens": 128,
+    "cache_creation_tokens": 210793,
+    "cache_read_tokens": 9807439,
+    "output_tokens": 44292,
+    "api_call_count": 268
+  },
+  "started_at": "2026-12-16T16:15:55.897711+09:00",
+  "completed_at": "2026-12-16T16:32:49.255961+09:00"
+}

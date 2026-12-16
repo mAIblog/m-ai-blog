@@ -1,0 +1,89 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9YW8F8H7KJC4VVEMR6DJ0A0",
+  "strategy": "manual-commit",
+  "branch": "feat/reactions",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "CHANGELOG.md",
+    "README.md",
+    "apps/web/src/components/editor/blog-dashboard.tsx",
+    "apps/web/src/components/editor/reaction-settings.tsx",
+    "apps/web/src/components/site/follow-api.ts",
+    "apps/web/src/components/site/reaction-bar.tsx",
+    "apps/web/src/lib/post-page.ts",
+    "apps/web/src/pages/@[handle]/[slug]/index.tsx",
+    "apps/web/src/styles/site.css",
+    "apps/web/worker-configuration.d.ts",
+    "apps/web/wrangler.jsonc",
+    "docs/design.md",
+    "packages/core/src/index.ts",
+    "packages/core/src/ports.ts",
+    "packages/core/src/reactions/emoji.ts",
+    "packages/core/src/reactions/index.ts",
+    "packages/core/src/reactions/reaction-service.ts",
+    "packages/core/src/reactions/repository.ts",
+    "packages/core/src/repository.ts",
+    "packages/core/src/services/index.ts",
+    "packages/core/src/site/legal.ts",
+    "packages/db/migrations/0021_reactions.sql",
+    "packages/db/migrations/meta/0021_snapshot.json",
+    "packages/db/migrations/meta/_journal.json",
+    "packages/db/src/account-repository.ts",
+    "packages/db/src/reaction-repository.ts",
+    "packages/db/src/repository.ts",
+    "packages/db/src/schema/index.ts",
+    "packages/db/src/schema/reactions.ts",
+    "packages/plugin-sdk/src/host.ts",
+    "packages/server/src/app.ts",
+    "packages/server/src/env.ts",
+    "packages/server/src/follows.test.ts",
+    "packages/server/src/reactions.test.ts",
+    "packages/server/src/routes/reactions.ts",
+    "plugins/activitypub/src/activitypub.test.ts",
+    "plugins/activitypub/src/federation.ts",
+    "plugins/activitypub/src/index.ts",
+    "plugins/activitypub/src/migrations.ts",
+    "plugins/activitypub/src/runtime.ts",
+    "plugins/activitypub/src/store.ts",
+    "plugins/activitypub/src/syndication.test.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0,
+    "subagent_tokens": {
+      "input_tokens": 4,
+      "cache_creation_tokens": 1738,
+      "cache_read_tokens": 513784,
+      "output_tokens": 2581,
+      "api_call_count": 2
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 106466,
+    "layers": {
+      "betterleaks": 10,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 62,
+      "credentialed_uri": 0,
+      "entropy": 114183,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
