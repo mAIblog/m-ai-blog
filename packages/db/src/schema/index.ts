@@ -9,3 +9,4 @@ export * from './notifications.ts';
 export * from './invites.ts';
 export * from './moderation.ts';
 export * from './contact.ts';
+export * from './reactions.ts';

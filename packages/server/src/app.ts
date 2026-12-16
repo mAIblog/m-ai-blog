@@ -28,6 +28,7 @@ import { settingsRoutes } from './routes/settings.ts';
 import { appearanceRoutes, siteMediaRoutes, siteRoutes } from './routes/site.ts';
 import { blogContactRoutes, contactRoutes, siteContactRoutes } from './routes/contact.ts';
 import { themeRoutes } from './routes/themes.ts';
+import { blogReactionRoutes, reactionRoutes } from './routes/reactions.ts';
 import { agentPolicyRoutes, postAgentRoutes, suggestionRoutes } from './routes/agent.ts';
 import { agentRoutes, oauthRoutes } from './oauth/routes.ts';
 import { createServerWorker } from './oauth/provider.ts';
@@ -141,6 +142,7 @@ export const createApp = (options: AppOptions = {}) => {
 
   app.route('/api/blogs', appearanceRoutes);
   app.route('/api/blogs', blogContactRoutes);
+  app.route('/api/blogs', blogReactionRoutes);
   app.route('/api/blogs', blogExportRoutes);
   app.route('/api/blogs', blogRoutes);
   app.route('/api/blogs', orgBlogRoutes);
@@ -158,6 +160,7 @@ export const createApp = (options: AppOptions = {}) => {
   app.route('/api/site/contact', siteContactRoutes);
   app.route('/api/site', siteRoutes);
   app.route('/api/contact', contactRoutes);
+  app.route('/api/reactions', reactionRoutes);
   app.route('/api/themes', themeRoutes);
   app.route('/media/site', siteMediaRoutes);
   app.route('/media', mediaRoutes);

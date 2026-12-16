@@ -647,6 +647,67 @@
     font-size: 0.9rem;
   }
 
+  .reactions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin: 0 0 1rem;
+  }
+
+  .reaction-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .reaction {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 2.25rem;
+    padding: 0.2rem 0.7rem;
+    border: 1px solid var(--mb-color-border);
+    border-radius: 999px;
+    background: var(--mb-color-surface);
+    color: var(--mb-color-text);
+    font: inherit;
+    font-size: 0.95rem;
+    line-height: 1;
+  }
+
+  button.reaction {
+    cursor: pointer;
+  }
+
+  button.reaction:hover:not(:disabled) {
+    border-color: var(--mb-color-accent);
+  }
+
+  button.reaction:disabled {
+    cursor: wait;
+    opacity: 0.7;
+  }
+
+  .reaction[aria-pressed='true'] {
+    border-color: var(--mb-color-accent);
+    box-shadow: inset 0 0 0 1px var(--mb-color-accent);
+  }
+
+  .reaction-count {
+    font-variant-numeric: tabular-nums;
+    color: var(--mb-color-text-muted);
+  }
+
+  .reaction[aria-pressed='true'] .reaction-count {
+    color: var(--mb-color-text);
+  }
+
+  .reaction-other {
+    color: var(--mb-color-text-muted);
+    font-size: 0.85rem;
+  }
+
   .post-reactions {
     display: flex;
     flex-wrap: wrap;

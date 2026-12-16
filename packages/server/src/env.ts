@@ -60,4 +60,9 @@ export interface ServerEnv {
    * Optional: without it only the daily limit per form applies.
    */
   CONTACT_LIMITER?: RateLimit;
+  /**
+   * Workers Rate Limiting binding for reaction changes per user (30 per 60 s). Optional: without
+   * it only the hourly limit of new reactions (D1) applies.
+   */
+  REACTION_LIMITER?: RateLimit;
 }

@@ -134,8 +134,14 @@ export interface FederationPort {
     options?: { limit?: number },
   ): Promise<SyndicatedArticle[]>;
   getSyndicatedArticle(orgActorId: string, id: string): Promise<SyndicatedArticle | null>;
-  /** Likes and boosts a published local post received from remote actors. */
-  countReactions(postId: string): Promise<{ likes: number; announces: number }>;
+  /**
+   * Likes, emoji reactions and boosts a published local post received from remote actors.
+   * `likes` counts Like and EmojiReact together; `emojis` splits them by ReactionKey (a plain
+   * Like is ❤️, anything outside the fixed set is `other`; design §7.7).
+   */
+  countReactions(
+    postId: string,
+  ): Promise<{ likes: number; announces: number; emojis: Record<string, number> }>;
   /**
    * Moderation (design §7.6): removes the followers that fall under a new block, of one local
    * actor (a user's own block) or of every local actor (`null`: a server the instance

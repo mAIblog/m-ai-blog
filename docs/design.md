@@ -66,6 +66,7 @@ plugins/
 - `audit_log`(actor、操作、リビジョンのハッシュ)
 - `agent_policies`(ブログごとの自動公開ポリシー)
 - `user_blocks` / `domain_blocks` / `reports`(ブロックと通報。§7.6)
+- `post_reactions` / `blog_reaction_settings`(記事への絵文字リアクションとブログごとの切り替え。§7.7)
 
 ## 4. 投稿の状態遷移
 
@@ -379,6 +380,20 @@ AI エージェントによる大量投稿を防ぐため、MCP 経由の操作�
 - 「ユーザーを停止」(`suspend_user`) はアカウント・ブログ・記事を残したままログインと操作を止めるだけで、管理者が戻せる。公開中の記事は残るので、必要なら「記事を非公開にする」を併用する。退会は本人だけができ、取り消せない。
 
 **CSRF**: 新しい書き込み API (`/api/moderation/*`、`/api/admin/moderation/*`) は Web セッション (SameSite=Lax の cookie) に加えて `requireSameOrigin` で `Sec-Fetch-Site: cross-site` と別オリジンの `Origin` を 403 にする。
+
+## 7.7 リアクション (2026-12-16 追加)
+
+記事への絵文字リアクション。公開するのは**種類ごとの件数だけ**で、誰がリアクションしたかの一覧は出さない (プライバシー。API の応答にもユーザーやアクターは含めない)。
+
+- **選べる絵文字は固定**: 👍 ❤️ 🎉 😄 🤔 (`REACTION_EMOJIS`、packages/core/src/reactions/emoji.ts)。自由入力・カスタム絵文字は不可。
+- **ローカルのユーザー**: `post_reactions(post_id, blog_id, user_id, emoji)`、主キー `(post_id, user_id, emoji)` で 1 ユーザー 1 記事 1 種類につき 1 つ (migration `0021_reactions`)。公開中 (削除されていない、公開リビジョンあり) の記事だけ。付け外しは `PUT /api/reactions/posts/:id` (`{ emoji, reacted }`、冪等) で、Web のセッションだけ (エージェントのトークンでは不可) + `requireSameOrigin`。件数は `GET /api/reactions/posts/:id` (誰でも。ログイン中なら自分が付けたものも `reacted` で返す)。リアクション自体は監査ログに残さない (件数しか公開しない情報を操作ごとに残さないため)。
+- **レート制限**: ユーザーごとに直近 1 時間に付けられるのは 60 件まで (`REACTION_HOURLY_LIMIT`)。1 文の `INSERT ... SELECT ... WHERE (直近 1 時間の件数) < 60 ... ON CONFLICT DO NOTHING` で数えるので、同時に押しても超えない。外しても枠は戻らない。加えて Rate Limiting バインディング `REACTION_LIMITER` (ユーザーごとに 60 秒に 30 回、付け外しの両方) を使う。バインディングが無ければ時間あたりの上限だけ (公開デプロイでは isolate ごとに 1 回警告)。超過は `rate_limited` (`reaction_limit` / `reaction_burst_limit`、429)。
+- **ブログ単位の切り替え**: `blog_reaction_settings.enabled` (行が無ければ有効)。ブログを管理できる人 (個人ブログのオーナー、Org の owner / admin) が Web のセッションから変え、監査ログ `reactions.update` に残す。無効にすると記事ページにリアクションを出さず、ローカルの追加は `reactions_disabled`、ほかのサーバーからのものは記録しない。それまでの記録は消さず、有効に戻すとまた出る。ブーストの件数は切り替えと関係なく出す。
+- **ほかのサーバー (ActivityPub プラグイン)**: `Like` と `EmojiReact` を受け取り、プラグインの `ap_reactions` に `emoji` 付きで記録する (プラグインのマイグレーション `0004_emoji_reactions` で列を足し、主キーを `(post_id, actor_uri, kind, emoji)` にした。それまでの Like は ❤️ として残す)。content の無い `Like` (Mastodon のお気に入り) は ❤️、Misskey のように content に Unicode 絵文字があればそれ (肌の色・異体字セレクタは無視して照合)、固定の 5 種類以外 (カスタム絵文字 `:name:`、ほかの絵文字) は `other` (「その他」として件数だけ表示)。content の無い `EmojiReact` は数えない。`Undo` は活動 ID と送り手が一致するものだけ消す。
+  - 受け付けない: インスタンスでブロックしたサーバー (suspend とプラグインの「ブロックするホスト」)、記事のブログのブロックリスト、個人ブログならオーナーがブロックしたアカウントとサーバー (`isBlocked(data, actor, ownerActorId)`)、リアクションを無効にしたブログ、公開中でない記事 (`ReactionService.remoteTarget` で確かめる)。あとからブロックしても、それまでの記録は自動では消さない。
+  - コアは `FederationPort.countReactions` の `emojis` (種類ごとの件数) をローカルの件数と足して表示する。プラグインを無効にするとほかのサーバーからの件数は 0 になる。
+- **退会**: 本人の `post_reactions` は退会の batch で消す (users の削除の cascade でも消える)。消えるブログの記事へのリアクションも消す。
+- 通知は出さない (件数だけの軽い反応なので)。リアクションしたリモートのアクターの一覧も出さない。
 
 ## 8. ロードマップ
 

@@ -11,6 +11,7 @@ import {
   Article,
   Create,
   Delete,
+  EmojiReact,
   Follow,
   isActor,
   Like,
@@ -25,6 +26,7 @@ import {
 export { isOwnObject } from './content.ts';
 import {
   approversOf,
+  remoteReactionKey,
   MAIBLOG_HOMEPAGE_URL,
   MAIBLOG_REPOSITORY_URL,
   MAIBLOG_VERSION,
@@ -57,6 +59,39 @@ import type { KeyKind } from './store.ts';
 import { repoOf, type ApData } from './types.ts';
 
 export const FOLLOW_PATH = '/ap/follows/';
+
+/** Text of a reaction's `content` (a language-tagged string reads as its text). */
+const contentText = (content: { toString(): string } | null): string | null =>
+  content === null ? null : content.toString();
+
+/**
+ * A Like or EmojiReact of a local article (design §7.7). Recorded only when the post is public,
+ * its blog takes reactions, and the sender is blocked neither by the instance (suspended
+ * servers) nor by the blog / its owner. Custom emoji and emoji outside the fixed set count as
+ * 'other'. Only counts are kept visible (no list of who reacted).
+ */
+async function receiveReaction(
+  c: InboxContext<ApData>,
+  activity: Like | EmojiReact,
+  kind: 'like' | 'emoji_react',
+): Promise<void> {
+  if (!activity.actorId || !activity.objectId) return;
+  if (await isInstanceBlocked(c.data, activity.actorId)) return;
+  const target = c.parseUri(activity.objectId);
+  if (target?.type !== 'object' || target.class !== Article || !target.values.id) return;
+  const emoji = remoteReactionKey(contentText(activity.content), kind);
+  if (!emoji) return;
+  const accepted = await c.data.plugin.services.reactions.remoteTarget(target.values.id);
+  if (!accepted) return;
+  if (await isBlocked(c.data, activity.actorId, accepted.ownerActorId)) return;
+  await c.data.store.addReaction({
+    postId: accepted.postId,
+    actorUri: activity.actorId.href,
+    kind: 'like',
+    emoji,
+    activityUri: activity.id?.href ?? null,
+  });
+}
 const OUTBOX_LIMIT = 50;
 /** Follow activity ids of this instance are `<origin>/ap/follows/<follow id>`. */
 export function followIdFromUri(c: { canonicalOrigin: string }, uri: URL | null): string | null {
@@ -361,7 +396,10 @@ export function registerFederation(federation: Federatable<ApData>): void {
         if (object.actorId?.href === undo.actorId.href) {
           await handleUndoOffer(c, undo.actorId, object);
         }
-      } else if ((object instanceof Like || object instanceof Announce) && object.id) {
+      } else if (
+        (object instanceof Like || object instanceof EmojiReact || object instanceof Announce) &&
+        object.id
+      ) {
         await c.data.store.removeReactionByActivity(object.id.href, undo.actorId.href);
         if (object instanceof Announce && object.objectId) {
           // The boost also leaves the timelines it was shown in (the booster's rows only).
@@ -479,19 +517,9 @@ export function registerFederation(federation: Federatable<ApData>): void {
         contentOf(revised.object, revised.object.id),
       );
     })
-    .on(Like, async (c, like) => {
-      if (!like.actorId || !like.objectId) return;
-      if (await isBlocked(c.data, like.actorId)) return;
-      const target = c.parseUri(like.objectId);
-      if (target?.type !== 'object' || target.class !== Article || !target.values.id) return;
-      // Likes are only counted (design: no per-user reaction list).
-      await c.data.store.addReaction({
-        postId: target.values.id,
-        actorUri: like.actorId.href,
-        kind: 'like',
-        activityUri: like.id?.href ?? null,
-      });
-    })
+    .on(Like, async (c, like) => receiveReaction(c, like, 'like'))
+    // Misskey / Pleroma emoji reactions (litepub EmojiReact).
+    .on(EmojiReact, async (c, react) => receiveReaction(c, react, 'emoji_react'))
     .onError((_c, error) => {
       console.error('activitypub inbox error', error);
     });

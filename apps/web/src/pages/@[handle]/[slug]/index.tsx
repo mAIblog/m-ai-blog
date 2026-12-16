@@ -6,6 +6,7 @@ import { accentStyle } from '../../../lib/blog-page.ts';
 import { formatDate, isoDate } from '../../../lib/format.ts';
 import { atLeast, languageLabel, loadPublicPost, wasUpdated } from '../../../lib/post-page.ts';
 import { ReportButton } from '../../../components/site/moderation.tsx';
+import { ReactionBar } from '../../../components/site/reaction-bar.tsx';
 import { getViewer, requestUrl } from '../../../lib/site-server.ts';
 import { visibleToc } from '../../../lib/toc.ts';
 
@@ -14,16 +15,16 @@ export default async function PostPage({
   query,
 }: PageProps<'/@[handle]/[slug]'>) {
   const lang = new URLSearchParams(query).get('lang');
-  const loaded = await loadPublicPost(handle, slug, lang);
+  const viewer = await getViewer();
+  const loaded = await loadPublicPost(handle, slug, lang, viewer?.userId ?? null);
   if (!loaded) {
     requestNotFound();
     return null;
   }
   const { post, appearance, reactions, languages, ogImage, contactOpen } = loaded;
-  const viewer = await getViewer();
   const current = languages.find((l) => l.current);
   const xDefault = languages.find((l) => l.source);
-  const reacted = reactions !== null && reactions.likes + reactions.announces > 0;
+  const boosts = reactions?.boosts ?? 0;
   const url = requestUrl();
   const base = `/@${post.author.handle}/${post.slug}`;
   const pageUrl = new URL(current?.path ?? base, url.origin).toString();
@@ -155,12 +156,19 @@ export default async function PostPage({
         <div className="md-body" dangerouslySetInnerHTML={{ __html: post.html }} />
       </div>
 
-      {((atLeast(post, 'history') && versions > 1) || reacted) && (
+      {((atLeast(post, 'history') && versions > 1) || reactions?.enabled || boosts > 0) && (
         <footer className="post-foot">
-          {reacted && reactions && (
+          {reactions?.enabled && (
+            <ReactionBar
+              postId={post.id}
+              initial={reactions}
+              signedIn={viewer !== null}
+              returnTo={url.pathname}
+            />
+          )}
+          {boosts > 0 && (
             <p className="post-reactions" aria-label="ほかのサーバーからの反応">
-              <span>いいね {reactions.likes}</span>
-              <span>ブースト {reactions.announces}</span>
+              <span>ブースト {boosts}</span>
             </p>
           )}
           {atLeast(post, 'history') && versions > 1 && (

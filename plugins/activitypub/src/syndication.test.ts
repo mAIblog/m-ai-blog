@@ -208,7 +208,11 @@ describe('org listing across servers (Offer / Accept / Announce)', () => {
     });
     expect(articles[0]!.contentHtml).toContain('first version');
     // The org's boost reached the author's server.
-    expect(await a.runtime.port().countReactions(postId)).toEqual({ likes: 0, announces: 1 });
+    expect(await a.runtime.port().countReactions(postId)).toEqual({
+      likes: 0,
+      announces: 1,
+      emojis: {},
+    });
     const told = await a.h.services.notifications.list(alice);
     expect(told.items.map((n) => n.kind)).toContain('syndication_accepted');
     // Deciding twice is refused.

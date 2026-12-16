@@ -62,7 +62,12 @@ async function languageVersions(
   }));
 }
 
-export async function loadPublicPost(handle: string, slug: string, lang?: string | null) {
+export async function loadPublicPost(
+  handle: string,
+  slug: string,
+  lang?: string | null,
+  viewerUserId: string | null = null,
+) {
   const services = getServices();
   const requested = await orNull(() => services.public.getPost(handle, slug));
   if (!requested) return null;
@@ -82,11 +87,10 @@ export async function loadPublicPost(handle: string, slug: string, lang?: string
   }));
   const record = await services.context.repo.getPost(post.id);
   const blogId = record?.blogId;
-  const { federation } = services.context;
   const [appearance, reactions, contactOpen] = await Promise.all([
     blogId ? orNull(() => services.site.getBlogAppearance(blogId)) : null,
-    // Likes and boosts from other servers; absent without a federation plugin.
-    federation ? orNull(() => federation.countReactions(post.id)) : null,
+    // Emoji reactions (local and from other servers) and boosts; counts only (design §7.7).
+    orNull(() => services.reactions.summary(post.id, viewerUserId)),
     // The blog's contact form (/@handle/contact), linked under the article when it is open.
     blogId ? services.contact.isOpen({ kind: 'blog', blogId }) : false,
   ]);

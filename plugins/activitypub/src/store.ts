@@ -1,3 +1,4 @@
+import { LIKE_REACTION } from '@m-ai-blog/core';
 import type { PluginDatabase } from '@m-ai-blog/plugin-sdk';
 
 export type KeyKind = 'rsa' | 'ed25519';
@@ -513,16 +514,25 @@ export class ApStore {
     await this.#db.run('DELETE FROM ap_pending_updates WHERE post_id = ?', [postId]);
   }
 
+  /** `emoji`: the ReactionKey of a like (Like / EmojiReact); boosts have none. */
   async addReaction(input: {
     postId: string;
     actorUri: string;
     kind: ReactionKind;
+    emoji?: string;
     activityUri: string | null;
   }): Promise<void> {
     await this.#db.run(
-      `INSERT OR IGNORE INTO ap_reactions (post_id, actor_uri, kind, activity_uri, created_at)
-       VALUES (?, ?, ?, ?, ?)`,
-      [input.postId, input.actorUri, input.kind, input.activityUri, Date.now()],
+      `INSERT OR IGNORE INTO ap_reactions (post_id, actor_uri, kind, emoji, activity_uri, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        input.postId,
+        input.actorUri,
+        input.kind,
+        input.kind === 'like' ? (input.emoji ?? LIKE_REACTION) : '',
+        input.activityUri,
+        Date.now(),
+      ],
     );
   }
 
@@ -549,6 +559,16 @@ export class ApStore {
     const counts: Record<ReactionKind, number> = { like: 0, announce: 0 };
     for (const row of rows) counts[row.kind] = row.n;
     return counts;
+  }
+
+  /** Likes and emoji reactions of a post per ReactionKey (fixed emoji or 'other'). */
+  async countEmojiReactions(postId: string): Promise<Record<string, number>> {
+    const rows = await this.#db.all<{ emoji: string; n: number }>(
+      `SELECT emoji, count(*) AS n FROM ap_reactions
+       WHERE post_id = ? AND kind = 'like' GROUP BY emoji`,
+      [postId],
+    );
+    return Object.fromEntries(rows.map((r) => [r.emoji, r.n]));
   }
 
   // ---- placements (author side) ----
