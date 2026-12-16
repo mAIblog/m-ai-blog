@@ -6,6 +6,7 @@ packages:
 minimumReleaseAgeExclude:
   - '@cloudflare/workers-types@5.20261211.1'
   - hono@5.0.3
+  - waku@1.0.0-rc.7
 
 allowBuilds:
   core-js-pure: false

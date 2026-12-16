@@ -2,7 +2,7 @@ import type { PageProps } from 'waku/router';
 import { RevisionsPanel } from '../../../../components/editor/revisions-panel.tsx';
 
 export default async function PostRevisionsPage({
-  id,
+  params: { id },
 }: PageProps<'/dashboard/posts/[id]/revisions'>) {
   return <RevisionsPanel postId={id} />;
 }

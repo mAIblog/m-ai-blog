@@ -1,8 +1,11 @@
+import type { PageProps } from 'waku/router';
 import { requestNotFound } from 'waku/router/server';
 import { ContactPage } from '../../components/site/contact-page.tsx';
 import { getServices } from '../../lib/site-server.ts';
 
-export default async function BlogContactPage({ handle }: { handle: string }) {
+export default async function BlogContactPage({
+  params: { handle },
+}: PageProps<'/@[handle]/contact'>) {
   const form = await getServices().contact.getPublicBlogForm(handle);
   if (!form) {
     requestNotFound();

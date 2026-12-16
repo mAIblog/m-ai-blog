@@ -2,7 +2,7 @@ import type { PageProps } from 'waku/router';
 import { RemoteEditor } from '../../../components/editor/remote-editor.tsx';
 
 export default async function RemoteEditPage({
-  grantId,
+  params: { grantId },
 }: PageProps<'/dashboard/remote/[grantId]'>) {
   return <RemoteEditor grantId={grantId} />;
 }

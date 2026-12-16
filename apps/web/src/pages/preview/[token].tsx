@@ -1,3 +1,4 @@
+import type { PageProps } from 'waku/router';
 import { isDomainError, tocEnabled } from '@m-ai-blog/core';
 import { requestNotFound } from 'waku/router/server';
 import { ArticleToc } from '../../components/site/article-toc.tsx';
@@ -18,7 +19,7 @@ async function load(token: string) {
 }
 
 /** Signed, expiring preview of an unpublished revision; no login needed. */
-export default async function PreviewPage({ token }: { token: string }) {
+export default async function PreviewPage({ params: { token } }: PageProps<'/preview/[token]'>) {
   const { preview, expired } = await load(token);
   if (!preview) {
     if (!expired) {

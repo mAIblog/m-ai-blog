@@ -1,10 +1,13 @@
+import type { PageProps } from 'waku/router';
 import { requestNotFound } from 'waku/router/server';
 import { DiffPicker } from '../../../components/site/diff-picker.tsx';
 import { accentStyle } from '../../../lib/blog-page.ts';
 import { formatDateTime, isoDate } from '../../../lib/format.ts';
 import { atLeast, loadPublicPost } from '../../../lib/post-page.ts';
 
-export default async function RevisionsPage({ handle, slug }: { handle: string; slug: string }) {
+export default async function RevisionsPage({
+  params: { handle, slug },
+}: PageProps<'/@[handle]/[slug]/revisions'>) {
   const loaded = await loadPublicPost(handle, slug);
   if (!loaded || !atLeast(loaded.post, 'history')) {
     requestNotFound();

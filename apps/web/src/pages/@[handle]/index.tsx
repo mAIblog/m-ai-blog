@@ -1,3 +1,4 @@
+import type { PageProps } from 'waku/router';
 import { requestNotFound } from 'waku/router/server';
 import { blogOgImage } from '@m-ai-blog/server';
 import { FollowButton } from '../../components/site/follow-button.tsx';
@@ -6,7 +7,7 @@ import { PostList } from '../../components/site/post-list.tsx';
 import { accentStyle, pageFromUrl, PAGE_SIZE_DEFAULT } from '../../lib/blog-page.ts';
 import { getServices, getViewer, orNull, requestUrl, serverEnv } from '../../lib/site-server.ts';
 
-export default async function BlogPage({ handle }: { handle: string }) {
+export default async function BlogPage({ params: { handle } }: PageProps<'/@[handle]'>) {
   const services = getServices();
   const url = requestUrl();
   const { page, limit, offset } = pageFromUrl(url);

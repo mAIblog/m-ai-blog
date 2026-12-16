@@ -1,3 +1,4 @@
+import type { PageProps } from 'waku/router';
 import { sanitizeHtml } from '@m-ai-blog/markdown';
 import { requestNotFound } from 'waku/router/server';
 import { accentStyle } from '../../../lib/blog-page.ts';
@@ -7,12 +8,8 @@ import { getServices, orNull } from '../../../lib/site-server.ts';
 // A remote article an org lists (design §7.1). The original on the author's server is the
 // canonical page; this copy follows its updates and disappears with it.
 export default async function SyndicatedArticlePage({
-  handle,
-  id,
-}: {
-  handle: string;
-  id: string;
-}) {
+  params: { handle, id },
+}: PageProps<'/@[handle]/remote/[id]'>) {
   const services = getServices();
   const { federation } = services.context;
   const profile = await orNull(() => services.public.getProfile(handle, { limit: 1, offset: 0 }));
