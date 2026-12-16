@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { renderMarkdown } from './render.ts';
-import { replaceFenceBlocks } from './plugins/fences.ts';
+import { MAX_RENDERED_FENCES, MAX_RENDERED_SOURCE, replaceFenceBlocks } from './plugins/fences.ts';
 import { sanitizeFenceHtml } from './sanitize.ts';
 import type { FenceRenderer } from './types.ts';
 
@@ -49,6 +49,22 @@ describe('fence renderers', () => {
   it('passes renderer warnings through with the fence line', async () => {
     const out = await renderMarkdown('text\n\n```box\nwarn\n```', { fences: [box] });
     expect(out.warnings).toEqual([{ code: 'fence-render', message: 'careful', line: 3 }]);
+  });
+
+  it('renders at most a budget of fences per document', async () => {
+    const many = Array.from(
+      { length: MAX_RENDERED_FENCES + 2 },
+      (_, i) => `\`\`\`box\nn${i}\n\`\`\``,
+    ).join('\n\n');
+    const out = await renderMarkdown(many, { fences: [box] });
+    expect(out.html.match(/<figure class="box">/g)).toHaveLength(MAX_RENDERED_FENCES);
+    expect(out.warnings.filter((w) => w.code === 'fence-render')).toHaveLength(2);
+
+    const big = 'x'.repeat(MAX_RENDERED_SOURCE / 2 + 1);
+    const twoBig = await renderMarkdown(`\`\`\`box\n${big}\n\`\`\`\n\n\`\`\`box\n${big}\n\`\`\``, {
+      fences: [box],
+    });
+    expect(twoBig.html.match(/<figure class="box">/g)).toHaveLength(1);
   });
 
   it('does not let authors forge a slot', async () => {

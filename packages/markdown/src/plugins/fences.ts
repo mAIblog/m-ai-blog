@@ -10,6 +10,10 @@ interface SlotMeta {
   slot: string;
 }
 
+/** Per document: fences beyond these stay as code (rendering is CPU work on save). */
+export const MAX_RENDERED_FENCES = 20;
+export const MAX_RENDERED_SOURCE = 100_000;
+
 const slotTag = (slot: string): string => `<div class="mai-fence-slot-${slot}"></div>`;
 
 /** Marks rendered fences; their HTML is put back after sanitizing (fillFenceSlots). */
@@ -43,31 +47,38 @@ export async function renderFences(
     }
   }
   const nonce = randomId();
-  const jobs: Promise<void>[] = [];
-  tokens.forEach((token, index) => {
-    if (token.type !== 'fence') return;
+  let count = 0;
+  let source = 0;
+  // One at a time, within a per-document budget: a post full of diagrams must not make a
+  // save run out of CPU time.
+  for (const [index, token] of tokens.entries()) {
+    if (token.type !== 'fence') continue;
     const lang = parseFenceInfo(token.info).lang.toLowerCase();
     const renderer = byLang.get(lang);
-    if (!renderer) return;
+    if (!renderer) continue;
     const warn = (message: string) =>
       pushWarning(env, { code: 'fence-render', message }, token.map);
-    jobs.push(
-      renderer.render(token.content, { lang, warn }).then(
-        (html) => {
-          if (html === null) return;
-          const slot = `${nonce}-${index}`;
-          out.set(slot, sanitizeFenceHtml(html));
-          token.type = FENCE_SLOT;
-          token.meta = { ...(token.meta as object), slot } satisfies SlotMeta;
-        },
-        (error: unknown) =>
-          warn(
-            `"${lang}" ブロックを描けませんでした: ${error instanceof Error ? error.message : String(error)}`,
-          ),
-      ),
-    );
-  });
-  await Promise.all(jobs);
+    if (count >= MAX_RENDERED_FENCES || source + token.content.length > MAX_RENDERED_SOURCE) {
+      warn(
+        `"${lang}" ブロックは描きませんでした (1 記事で ${MAX_RENDERED_FENCES} 個、合計 ${MAX_RENDERED_SOURCE} 文字まで)`,
+      );
+      continue;
+    }
+    count += 1;
+    source += token.content.length;
+    try {
+      const html = await renderer.render(token.content, { lang, warn });
+      if (html === null) continue;
+      const slot = `${nonce}-${index}`;
+      out.set(slot, sanitizeFenceHtml(html));
+      token.type = FENCE_SLOT;
+      token.meta = { ...(token.meta as object), slot } satisfies SlotMeta;
+    } catch (error) {
+      warn(
+        `"${lang}" ブロックを描けませんでした: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
   return out;
 }
 
