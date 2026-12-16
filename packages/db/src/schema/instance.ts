@@ -29,6 +29,8 @@ export const instanceSettings = sqliteTable(
     // site appearance (design §6.1); asset ids point at site_assets
     tagline: text(),
     logoAssetId: text(),
+    // optional logo shown in dark mode (falls back to logoAssetId)
+    logoDarkAssetId: text(),
     faviconAssetId: text(),
     ogpAssetId: text(),
     activeThemeId: text().notNull().default('default'),

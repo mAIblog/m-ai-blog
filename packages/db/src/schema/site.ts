@@ -18,12 +18,12 @@ export const themes = sqliteTable('themes', {
   updatedAt: updatedAt(),
 });
 
-// Instance-level files: logo / favicon / OGP image and theme assets. Not tied to a blog.
+// Instance-level files: logo (light / dark) / favicon / OGP image and theme assets. Not tied to a blog.
 export const siteAssets = sqliteTable(
   'site_assets',
   {
     id: id(),
-    kind: text({ enum: ['logo', 'favicon', 'ogp', 'theme'] }).notNull(),
+    kind: text({ enum: ['logo', 'logo_dark', 'favicon', 'ogp', 'theme'] }).notNull(),
     themeId: text().references(() => themes.id, { onDelete: 'cascade' }),
     path: text(),
     r2Key: text().notNull().unique(),

@@ -1,0 +1,1 @@
+ALTER TABLE `instance_settings` ADD `logo_dark_asset_id` text;

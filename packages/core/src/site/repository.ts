@@ -1,11 +1,13 @@
 import type { Id } from '../domain.ts';
 
-export type SiteAssetKind = 'logo' | 'favicon' | 'ogp' | 'theme';
+export type SiteAssetKind = 'logo' | 'logo_dark' | 'favicon' | 'ogp' | 'theme';
 
 export interface SiteSettingsRecord {
   name: string;
   tagline: string | null;
   logoAssetId: Id | null;
+  /** Shown instead of the logo in dark mode; only used while logoAssetId is set too. */
+  logoDarkAssetId: Id | null;
   faviconAssetId: Id | null;
   ogpAssetId: Id | null;
   activeThemeId: string;

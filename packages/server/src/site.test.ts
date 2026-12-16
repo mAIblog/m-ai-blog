@@ -1,4 +1,4 @@
-import { legalTemplate, MAX_LEGAL_LENGTH } from '@m-ai-blog/core';
+import { legalTemplate, MAX_LEGAL_LENGTH, type PublicSite } from '@m-ai-blog/core';
 import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 import { createMarkdownRenderer } from './renderer.ts';
@@ -103,6 +103,54 @@ describe('site API', () => {
     const cleared = await api.request('/api/site/images/logo', { method: 'DELETE', user: 'admin' });
     expect(((await cleared.json()) as { logoUrl: null }).logoUrl).toBeNull();
     expect(h.blobs.objects.size).toBe(0);
+  });
+
+  it('keeps an optional dark-mode logo next to the logo', async () => {
+    const put = (kind: string) =>
+      api.request(`/api/site/images/${kind}`, {
+        method: 'PUT',
+        user: 'admin',
+        headers: { 'Content-Type': 'image/png' },
+        body: PNG,
+      });
+    const site = async () => (await (await api.request('/api/site')).json()) as PublicSite;
+
+    expect(await site()).toMatchObject({ logoUrl: null, logoDarkUrl: null });
+    expect((await put('logo_dark')).status).toBe(200);
+    expect((await put('logo')).status).toBe(200);
+    const both = await site();
+    expect(both.logoUrl).toMatch(/^\/media\/site\/logo\/.+\.png$/);
+    expect(both.logoDarkUrl).toMatch(/^\/media\/site\/logo_dark\/.+\.png$/);
+    expect((await api.request(both.logoDarkUrl!)).status).toBe(200);
+
+    // Clearing one leaves the other in place.
+    await api.request('/api/site/images/logo', { method: 'DELETE', user: 'admin' });
+    expect(await site()).toMatchObject({ logoUrl: null, logoDarkUrl: both.logoDarkUrl });
+    const cleared = await api.request('/api/site/images/logo_dark', {
+      method: 'DELETE',
+      user: 'admin',
+    });
+    expect(((await cleared.json()) as PublicSite).logoDarkUrl).toBeNull();
+    expect((await api.request(both.logoDarkUrl!)).status).toBe(404);
+    expect(h.blobs.objects.size).toBe(0);
+
+    expect(
+      (
+        await api.request('/api/site/images/logo_dark', {
+          method: 'PUT',
+          user: 'alice',
+          headers: { 'Content-Type': 'image/png' },
+          body: PNG,
+        })
+      ).status,
+    ).toBe(403);
+    const svg = await api.request('/api/site/images/logo_dark', {
+      method: 'PUT',
+      user: 'admin',
+      headers: { 'Content-Type': 'image/svg+xml' },
+      body: '<svg onload="alert(1)"/>',
+    });
+    expect(svg.status).toBe(415);
   });
 
   it('rejects SVG and unknown kinds', async () => {

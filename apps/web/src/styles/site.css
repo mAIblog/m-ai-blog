@@ -1021,6 +1021,11 @@
     max-height: 80%;
   }
 
+  /* The dark-mode logo is previewed on a dark ground in either theme. */
+  .image-preview.is-logo_dark {
+    background: #1f2023;
+  }
+
   .theme-item {
     padding: 0.9rem 1rem;
     border: 1px solid var(--mb-color-border);
