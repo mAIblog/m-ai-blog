@@ -25,6 +25,10 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - プライバシーポリシーの雛形に、問い合わせフォームで受け取る情報と扱いを追加。
 - 紹介サイトのセットアップに、Turnstile のキーと `CONTACT_LIMITER`、migration 0017 の案内を追加。
 - `contact` を予約スラッグに追加 (`/@handle/contact` と衝突するため。既存の記事のスラッグはそのまま)。
+- トピックページ。記事の frontmatter の `topics` (Zenn 互換) ごとに、インスタンス全体の `/topics/<topic>` と、ブログごとの `/@handle/topics/<topic>` で記事を新しい順に一覧します (20 件ずつ、10 ページまで)。トピックは前後の空白を除き英字を小文字にしてまとめます (`TypeScript` と `typescript` は同じ)。記事ページのトピックはリンクになりました。記事の無いトピックは 404 です。
+- サイト内検索 `/search?q=`。配信済みの公開記事のタイトルと本文 (公開ページに表示されるテキスト。Markdown の原文ではないので、コメントやリンクの URL などは当たりません) から、スペースで区切ったすべての語を含む記事を探します (部分一致、英字の大文字小文字は区別しない、日本語は 1 文字から)。結果では一致した語を強調し、本文の一致箇所の前後を表示します。ヘッダーに検索欄を追加しました。クエリは 100 文字・5 語まで、送信元 IP ごとに 60 秒 20 回まで (`SEARCH_LIMITER`)。
+- トピックページと検索に出るのは、配信済み (猶予が明けた) の公開記事だけです。下書き・承認待ち・猶予中・配信を取り消した記事・非公開・削除済み・プレビューは出ません。
+
 - SEO: 構造化データ (JSON-LD) を出力。記事ページに `BlogPosting` (見出し・説明・公開日時・更新日時・著者・発行者・画像・言語・トピック) と `BreadcrumbList`、ブログのトップに `Blog` (掲載中の記事つき) と `BreadcrumbList`、サイトのトップに `WebSite` (`/search?q=` の `SearchAction` つき)。JSON の `<` `>` `&` は Unicode エスケープして埋め込み、記事のタイトルなどから `</script>` を差し込めないようにしています。
 - SEO: 記事ページに `article:modified_time` (更新を表示しない記事は公開日時)、`article:author` (ブログ、Org で執筆者を表示するならその人のページ)、トピックごとの `article:tag`、翻訳がある記事の `og:locale:alternate` を追加。全ページに `og:locale` を追加。
 - SEO: ログイン・新規登録・パスワード再設定・アカウント・マイページ・ダッシュボード・管理画面・プレビュー・記事の更新履歴と差分のページ、404 に `noindex` (`<meta name="robots">` と `X-Robots-Tag`) を付けるようにしました。
@@ -32,15 +36,18 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ### Changed
 
+- `/robots.txt` に `Disallow: /search` を追加 (検索結果のページは `noindex` も付けます)。
 - ブログの見た目の変更 (`PUT /api/blogs/:id/appearance`) を Web のセッションからだけ受け付けるようにしました (MCP / OAuth のトークンでは不可)。変更は従来どおり監査ログ (`blog.appearance`) に記録します。
 - `<html lang>` を表示中の記事の言語にしました。翻訳バージョン (`?lang=en` や翻訳のスラッグ) を開いたときは `lang="en"` と `og:locale` `en_US` になります (これまではどのページも `ja`)。記事以外のページは今までどおり `ja` です。
 - サイトのトップに `canonical` と `og:url` を追加し、サイトの説明文 (タグライン) を `og:description` にも使うようにしました。
 - ブログのトップの 2 ページ目以降の `canonical` を、1 ページ目ではなくそのページ自身 (`?page=N`) にしました (Google の推奨に合わせ、古い記事の一覧もクロールされるように)。`og:url` も追加。
-- 公開 API の記事 (`PublicPost`) に `topics` (frontmatter のトピック。前後の空白を除き重複なし、64 文字以内を最大 20 件) を追加。
+- 公開 API の記事 (`PublicPost`) に `topics` (frontmatter のトピック。トピックページと同じく前後の空白を除き英字を小文字にして重複なし、64 文字以内を最大 20 件) を追加。
 - Waku を 1.0.0-rc.7 に更新。ページ (HTML) の応答に `Cache-Control: private, no-store` が付くようになりました (これまでは 404 とリダイレクト以外は未指定)。`/feed.xml` と `/sitemap.xml` の `Cache-Control` は変わりません。
 
 ### Upgrade notes
 
+- migration `0020_topics_search` を適用してからデプロイしてください: 検索とトピックの読み取り用テーブル `search_documents` / `post_topics` と、`posts` のトリガーを作り、配信済みの既存記事を索引します。`revisions` に検索用のテキストの列 (`search_text`) を加えます。FTS5 などの仮想テーブルは使っていないので、`wrangler d1 export` は今までどおり使えます。適用前に公開された記事は、タイトルだけが検索の対象です。デプロイ後にサイト設定 `/admin/site` の「検索の索引」で「索引を作成」を押すと、本文も検索できるようになります (記事の多いインスタンスでも 100 件ずつ進みます)。
+- `wrangler.jsonc` の `ratelimits` に `SEARCH_LIMITER` (`namespace_id` 4104、60 秒に 20 回) を追加しました (トップレベルと `env.production`)。独自の設定を使っている場合は同じ行を加え、`namespace_id` がアカウント内のほかの Worker と重ならないようにしてください。無くても動きますが、検索に IP ごとの上限がかかりません (本番では警告をログに出します)。
 - migration `0019_blog_icon_dark` を適用してからデプロイしてください: `blogs` にダークモード用のアイコンの列 (`icon_dark_asset_id`) を追加します。
 - アクセス解析を使うなら、Cloudflare のダッシュボードの Web Analytics でサイトを追加し、トークンを `vars.CF_WEB_ANALYTICS_TOKEN` に設定してください (secret ではありません)。Cloudflare にプロキシされたドメインでは、自動の埋め込みのままだとダッシュボードやプレビューにも入るので、「Enable with JS Snippet installation」に切り替えます。既存のプライバシーポリシーは自動では変わらないので、必要なら雛形の「アクセス解析」の節を参考に追記してください。
 - migration `0018_logo_dark` を適用してからデプロイしてください: `instance_settings` にダークモード用のロゴの列 (`logo_dark_asset_id`) を追加します。

@@ -59,10 +59,20 @@ describe('robotsDirective', () => {
     expect(robotsDirective('/@alice/hello/revisions')).toBe('noindex');
     expect(robotsDirective('/@alice/hello/diff/1..2')).toBe('noindex');
     expect(robotsDirective('/@alice/hello', 404)).toBe('noindex');
+    expect(robotsDirective('/search')).toBe('noindex');
   });
 
   it('lets public pages be indexed', () => {
-    for (const path of ['/', '/@alice', '/@alice/hello', '/terms', '/contact', '/@alice/contact']) {
+    for (const path of [
+      '/',
+      '/@alice',
+      '/@alice/hello',
+      '/terms',
+      '/contact',
+      '/@alice/contact',
+      '/topics/waku',
+      '/@alice/topics/waku',
+    ]) {
       expect(robotsDirective(path)).toBeNull();
     }
     expect(robotsDirective('/administrator')).toBeNull();

@@ -70,6 +70,9 @@ export const revisions = sqliteTable(
     contentHash: text().notNull(),
     html: text(),
     excerpt: text(),
+    // Plain text of the rendered, sanitized HTML: what the public page shows. Site search indexes
+    // this, never bodyMd (which may hold comments and markup the sanitizer drops). Set at publish.
+    searchText: text(),
     changeNote: text(),
     changeKind: text({ enum: ['major', 'minor'] }),
     // set when this revision first became the published version

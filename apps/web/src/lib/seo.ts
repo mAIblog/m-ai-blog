@@ -64,6 +64,8 @@ const NOINDEX_EXACT = new Set([
   '/reset-password',
   '/account',
   '/me',
+  // Site search results: thin, query-made pages (also Disallowed in robots.txt, design §4.3).
+  '/search',
 ]);
 const NOINDEX_PREFIX = ['/dashboard', '/admin', '/preview'];
 // Revision history and diffs of a post repeat its text; the post itself is the page to index.

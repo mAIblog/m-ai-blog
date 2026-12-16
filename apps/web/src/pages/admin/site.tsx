@@ -2,6 +2,7 @@ import { LEGAL_KINDS, legalTemplate, type LegalKind } from '@m-ai-blog/core';
 import { requestRedirect } from 'waku/router/server';
 import { ContactSettingsForm } from '../../components/contact-settings.tsx';
 import { RegistrationPanel } from '../../components/site/registration-panel.tsx';
+import { SearchReindexPanel } from '../../components/site/search-reindex-panel.tsx';
 import { SiteAdmin } from '../../components/site/site-admin.tsx';
 import { getServices, getViewer } from '../../lib/site-server.ts';
 
@@ -21,14 +22,16 @@ export default async function SiteAdminPage() {
     );
   }
   const services = getServices();
-  const [site, themes, revisionDisplay, registrationMode, general, legal] = await Promise.all([
-    services.site.getSite(),
-    services.themes.list(viewer.principal),
-    services.settings.getInstanceRevisionDisplay(),
-    services.registration.getMode(),
-    services.settings.getInstanceGeneral(),
-    services.site.getLegalSettings(viewer.principal),
-  ]);
+  const [site, themes, revisionDisplay, registrationMode, general, legal, searchPending] =
+    await Promise.all([
+      services.site.getSite(),
+      services.themes.list(viewer.principal),
+      services.settings.getInstanceRevisionDisplay(),
+      services.registration.getMode(),
+      services.settings.getInstanceGeneral(),
+      services.site.getLegalSettings(viewer.principal),
+      services.search.pendingReindex(viewer.principal),
+    ]);
   const legalTemplates = Object.fromEntries(
     LEGAL_KINDS.map((kind) => [kind, legalTemplate(kind, site.name)]),
   ) as Record<LegalKind, string>;
@@ -51,6 +54,7 @@ export default async function SiteAdminPage() {
         legalTemplates={legalTemplates}
       />
       <RegistrationPanel initial={registrationMode} />
+      <SearchReindexPanel initialRemaining={searchPending} />
       <section className="admin-panel">
         <h2 className="admin-panel-title">運営者への問い合わせフォーム</h2>
         <p className="muted small">

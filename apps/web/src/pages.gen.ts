@@ -16,6 +16,8 @@ import type { getConfig as File_HandleIndex_getConfig } from './pages/@[handle]/
 // prettier-ignore
 import type { getConfig as File_HandleRemoteId_getConfig } from './pages/@[handle]/remote/[id]';
 // prettier-ignore
+import type { getConfig as File_HandleTopicsTopic_getConfig } from './pages/@[handle]/topics/[topic]';
+// prettier-ignore
 import type { getConfig as File_Account_getConfig } from './pages/account';
 // prettier-ignore
 import type { getConfig as File_AdminModeration_getConfig } from './pages/admin/moderation';
@@ -66,9 +68,13 @@ import type { getConfig as File_Privacy_getConfig } from './pages/privacy';
 // prettier-ignore
 import type { getConfig as File_ResetPassword_getConfig } from './pages/reset-password';
 // prettier-ignore
+import type { getConfig as File_Search_getConfig } from './pages/search';
+// prettier-ignore
 import type { getConfig as File_Signup_getConfig } from './pages/signup';
 // prettier-ignore
 import type { getConfig as File_Terms_getConfig } from './pages/terms';
+// prettier-ignore
+import type { getConfig as File_TopicsTopic_getConfig } from './pages/topics/[topic]';
 // prettier-ignore
 import type { getConfig as File_Layout_getConfig } from './pages/_layout';
 // prettier-ignore
@@ -82,6 +88,7 @@ type Page =
 | ({ path: '/@[handle]/contact' } & GetConfigResponse<typeof File_HandleContact_getConfig>)
 | ({ path: '/@[handle]' } & GetConfigResponse<typeof File_HandleIndex_getConfig>)
 | ({ path: '/@[handle]/remote/[id]' } & GetConfigResponse<typeof File_HandleRemoteId_getConfig>)
+| ({ path: '/@[handle]/topics/[topic]' } & GetConfigResponse<typeof File_HandleTopicsTopic_getConfig>)
 | ({ path: '/account' } & GetConfigResponse<typeof File_Account_getConfig>)
 | ({ path: '/admin/moderation' } & GetConfigResponse<typeof File_AdminModeration_getConfig>)
 | ({ path: '/admin/plugins' } & GetConfigResponse<typeof File_AdminPlugins_getConfig>)
@@ -107,8 +114,10 @@ type Page =
 | ({ path: '/preview/[token]' } & GetConfigResponse<typeof File_PreviewToken_getConfig>)
 | ({ path: '/privacy' } & GetConfigResponse<typeof File_Privacy_getConfig>)
 | ({ path: '/reset-password' } & GetConfigResponse<typeof File_ResetPassword_getConfig>)
+| ({ path: '/search' } & GetConfigResponse<typeof File_Search_getConfig>)
 | ({ path: '/signup' } & GetConfigResponse<typeof File_Signup_getConfig>)
-| ({ path: '/terms' } & GetConfigResponse<typeof File_Terms_getConfig>);
+| ({ path: '/terms' } & GetConfigResponse<typeof File_Terms_getConfig>)
+| ({ path: '/topics/[topic]' } & GetConfigResponse<typeof File_TopicsTopic_getConfig>);
 
 // prettier-ignore
 type Layout =

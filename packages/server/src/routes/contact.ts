@@ -53,8 +53,13 @@ const clientIp = (c: Context<AppEnv>): string | null =>
  * whole /64, so per-address keys would let them rotate through it).
  */
 export function contactRateLimitKey(ip: string | null): string {
-  if (!ip) return 'contact:unknown';
-  if (!ip.includes(':')) return `contact:${ip}`;
+  return addressRateLimitKey('contact', ip);
+}
+
+/** Like contactRateLimitKey, under another prefix (e.g. `search`). */
+export function addressRateLimitKey(prefix: string, ip: string | null): string {
+  if (!ip) return `${prefix}:unknown`;
+  if (!ip.includes(':')) return `${prefix}:${ip}`;
   const address = ip
     .toLowerCase()
     .replace(/^\[|\]$/g, '')
@@ -69,7 +74,7 @@ export function contactRateLimitKey(ip: string | null): string {
   const hextets = [...left, ...fill, ...right]
     .slice(0, 4)
     .map((p) => (p || '0').replace(/^0+(?=.)/, ''));
-  return `contact:${hextets.join(':')}::/64`;
+  return `${prefix}:${hextets.join(':')}::/64`;
 }
 
 let warnedNoLimiter = false;

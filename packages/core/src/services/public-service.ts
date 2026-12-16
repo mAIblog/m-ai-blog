@@ -2,6 +2,7 @@ import type { Id } from '../domain.ts';
 import { notFound } from '../errors.ts';
 import { buildAtom, buildRss, type Feed, type FeedItem } from '../feed.ts';
 import type { ActorRecord, PublishedEntry } from '../repository.ts';
+import { topicsFromFrontmatter } from '../search/query.ts';
 import { compareRevisionDisplayLevels } from '../settings/revision-display.ts';
 import type { ServiceContext } from './context.ts';
 import {
@@ -44,7 +45,10 @@ export interface PublicPost {
   /** Zenn-style frontmatter of the published revision, for themes (eye-catch emoji, tech/idea). */
   emoji: string | null;
   articleType: 'tech' | 'idea' | null;
-  /** Topics (tags) from the frontmatter, for keywords and article:tag. */
+  /**
+   * Topics of the published revision, normalized as topic pages use them (publicTopics), for the
+   * topic links, keywords and article:tag.
+   */
   topics: string[];
   /** False when the frontmatter says `toc: false`: the page shows no table of contents. */
   toc: boolean;
@@ -291,15 +295,13 @@ export function tocEnabled(frontmatter: unknown): boolean {
   return frontmatterRecord(frontmatter).toc !== false;
 }
 
-/** Topics of a revision's frontmatter for a public page: trimmed, unique, at most 20 of 64 chars. */
+/**
+ * Topics of a revision's frontmatter for a public page, normalized as the topic pages index them
+ * (normalizeTopic: trimmed, ASCII lowercased, at most 64 chars), unique, at most 20. Used for the
+ * topic links, keywords and article:tag alike.
+ */
 export function publicTopics(frontmatter: unknown): string[] {
-  const { topics } = frontmatterRecord(frontmatter);
-  if (!Array.isArray(topics)) return [];
-  const names = topics
-    .filter((t): t is string => typeof t === 'string')
-    .map((t) => t.trim())
-    .filter((t) => t !== '' && t.length <= 64);
-  return [...new Set(names)].slice(0, 20);
+  return topicsFromFrontmatter(frontmatterRecord(frontmatter)).slice(0, 20);
 }
 
 /** Eye-catch emoji, article type, topics and toc switch from Zenn-style frontmatter (absent or malformed: null / []). */

@@ -135,6 +135,7 @@ pnpm db:migrate:local   # wrangler d1 migrations apply DB --local
    - パスキーの rpID は `BETTER_AUTH_URL` のホスト名になります。URL を変えると登録済みのパスキーは使えなくなります。
    - 問い合わせフォームを使うなら: Cloudflare のダッシュボードで Turnstile のウィジェットを作り (ホスト名に公開ドメインを登録)、サイトキーを `vars.TURNSTILE_SITE_KEY` に、シークレットキーを secret の `TURNSTILE_SECRET_KEY` に設定します。両方が無いと問い合わせフォームは有効にできず、ページも出ません (fail closed)。送信元 IP ごとの上限 `CONTACT_LIMITER` (60 秒に 5 回、`namespace_id` 4103) は `ratelimits` に入っています。ローカルでは `.dev.vars.example` にある Cloudflare 公式のテスト用キーを使えます (公開 URL の構成ではテスト用キーは未設定とみなします)。メールで受け取るには `EMAIL` と `MAIL_FROM` の設定が要ります (無ければ Webhook だけで受け取れます)。
    - アクセス解析 (任意): Cloudflare のダッシュボードの Web Analytics で「Add a site」から公開ホスト名を登録し、「Manage site」の JS スニペットにある `data-cf-beacon` の `token` の値を `vars.CF_WEB_ANALYTICS_TOKEN` に設定すると、公開ページにビーコンが入ります (Cookie は使いません。プレビュー・ダッシュボード・管理画面・ログイン画面には入れません)。Cloudflare にプロキシされたドメインでは、サイトの追加で既定になる自動の埋め込みだと全ページに入ってしまうので、「Manage site」で「Enable with JS Snippet installation」に切り替えてください。詳しくは [docs/operations.md](docs/operations.md) の「アクセス解析」。
+   - サイト内検索の送信元 IP ごとの上限 `SEARCH_LIMITER` (60 秒に 20 回、`namespace_id` 4104) も `ratelimits` に入っています。無くても検索は動きますが、上限がかかりません。
    - MCP のバースト制限用の `ratelimits` (`MCP_CALL_LIMITER` 60 回 / 60 秒、`MCP_WRITE_LIMITER` 10 回 / 60 秒) は作成するリソースが無く、`namespace_id` はアカウント内で一意な任意の整数です (同じアカウントの別の Worker と重ならない値にする)。`env` ごとに書く必要があります。無くても KV で代わりに数えます。
 
 3. シークレットを登録する:
