@@ -75,6 +75,8 @@ export const blogs = sqliteTable('blogs', {
   accentColor: text(),
   headerImageAssetId: text(),
   iconAssetId: text(),
+  // optional icon shown in dark mode (only used while iconAssetId is set)
+  iconDarkAssetId: text(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

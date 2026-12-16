@@ -1,6 +1,7 @@
 import type { PageProps } from 'waku/router';
 import { requestNotFound } from 'waku/router/server';
 import { blogOgImage } from '@m-ai-blog/server';
+import { BlogIcon } from '../../components/site/blog-icon.tsx';
 import { FollowButton } from '../../components/site/follow-button.tsx';
 import { JsonLd } from '../../components/site/json-ld.tsx';
 import { OgImageMeta } from '../../components/site/og-image.tsx';
@@ -69,7 +70,12 @@ export default async function BlogPage({ params: { handle } }: PageProps<'/@[han
           title,
           url: blogUrl,
           description,
-          owner: { name: profile.actor.displayName, url: blogUrl, kind: profile.actor.kind },
+          owner: {
+            name: profile.actor.displayName,
+            url: blogUrl,
+            kind: profile.actor.kind,
+            image: appearance?.iconUrl ? new URL(appearance.iconUrl, url.origin).toString() : null,
+          },
           imageUrl: imageUrl ? new URL(imageUrl, url.origin).toString() : null,
           posts: profile.posts.map((p) => ({
             title: p.title,
@@ -85,7 +91,7 @@ export default async function BlogPage({ params: { handle } }: PageProps<'/@[han
         </div>
       )}
       <header className="blog-head">
-        {appearance?.iconUrl && <img className="blog-icon" src={appearance.iconUrl} alt="" />}
+        <BlogIcon appearance={appearance} className="blog-icon" />
         <div>
           <h1 className="page-title">{title}</h1>
           <p className="blog-owner">

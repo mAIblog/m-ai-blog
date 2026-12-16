@@ -1,5 +1,6 @@
 import type { PageProps } from 'waku/router';
 import { requestNotFound } from 'waku/router/server';
+import { BlogIcon } from '../../../components/site/blog-icon.tsx';
 import { ArticleToc } from '../../../components/site/article-toc.tsx';
 import { JsonLd } from '../../../components/site/json-ld.tsx';
 import { OgImageMeta } from '../../../components/site/og-image.tsx';
@@ -37,6 +38,7 @@ export default async function PostPage({
   const updated = atLeast(post, 'updated') && wasUpdated(post);
   const blogUrl = new URL(`/@${post.author.handle}`, url.origin).toString();
   const blogTitle = appearance?.title ?? post.author.displayName;
+  const blogIcon = appearance?.iconUrl ? new URL(appearance.iconUrl, url.origin).toString() : null;
   const writerUrl = post.writer?.handle
     ? new URL(`/@${post.writer.handle}`, url.origin).toString()
     : null;
@@ -103,11 +105,16 @@ export default async function PostPage({
           authors: [
             post.writer
               ? { name: post.writer.name, url: writerUrl }
-              : { name: post.author.displayName, url: blogUrl, kind: post.author.kind },
+              : {
+                  name: post.author.displayName,
+                  url: blogUrl,
+                  kind: post.author.kind,
+                  image: blogIcon,
+                },
           ],
           publisher:
             post.author.kind === 'org'
-              ? { name: post.author.displayName, url: blogUrl, kind: 'org' }
+              ? { name: post.author.displayName, url: blogUrl, kind: 'org', image: blogIcon }
               : null,
           imageUrl,
           locale: current?.locale ?? SITE_LANGUAGE,
@@ -115,9 +122,17 @@ export default async function PostPage({
         })}
       />
 
+      {appearance?.headerImageUrl && (
+        <a className="post-cover" href={`/@${post.author.handle}`} tabIndex={-1} aria-hidden="true">
+          <img src={appearance.headerImageUrl} alt="" />
+        </a>
+      )}
       <header className="post-head">
         <p className="post-blog">
-          <a href={`/@${post.author.handle}`}>{appearance?.title ?? post.author.displayName}</a>{' '}
+          <BlogIcon appearance={appearance} className="post-blog-icon" />
+          <a href={`/@${post.author.handle}`}>
+            {appearance?.title ?? post.author.displayName}
+          </a>{' '}
           <a
             className="feed-link"
             href={`/@${post.author.handle}/feed.xml`}

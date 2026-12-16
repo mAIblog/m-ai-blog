@@ -91,12 +91,15 @@ export interface JsonLdActor {
   url?: string | null;
   /** 'org' blogs are organizations; everyone else is a person. */
   kind?: string;
+  /** Absolute URL of the blog's icon, when it has one. */
+  image?: string | null;
 }
 
 const actorNode = (actor: JsonLdActor): JsonLd => ({
   '@type': actor.kind === 'org' ? 'Organization' : 'Person',
   name: actor.name,
   url: actor.url ?? undefined,
+  image: actor.image ?? undefined,
 });
 
 export interface SiteRef {

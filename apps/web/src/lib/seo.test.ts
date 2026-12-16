@@ -166,4 +166,20 @@ describe('blogJsonLd', () => {
       blogPost: [{ '@type': 'BlogPosting', headline: 'One', url: 'https://blog.test/@org/one' }],
     });
   });
+
+  it("uses the blog's icon as the image of its owner", () => {
+    const data = blogJsonLd({
+      site,
+      title: 'Alice Blog',
+      url: 'https://blog.test/@alice',
+      owner: { name: 'Alice', image: 'https://blog.test/media/blogs/b/icon.png' },
+      posts: [],
+    }) as { '@graph': Array<Record<string, unknown>> };
+    expect(data['@graph'][0]!.author).toEqual({
+      '@type': 'Person',
+      name: 'Alice',
+      url: 'https://blog.test/@alice',
+      image: 'https://blog.test/media/blogs/b/icon.png',
+    });
+  });
 });
