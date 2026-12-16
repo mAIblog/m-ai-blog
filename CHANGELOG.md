@@ -4,6 +4,8 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
 ### Added
 
 - プラグイン `kumihimo` (既定で無効): `kumihimo / `khm のコードブロックを [kumihimo](https://kumihimo.love-rox.cc) の AV 系統図 (SVG) にします。ライトとダークの 2 枚を描き、表示モードに合わせて切り替えます。配線の誤りは保存時の警告に出ます。
@@ -175,7 +177,8 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - フッターと NodeInfo に製品のバージョンを表示。
 - 紹介サイト (`apps/site`、https://maiblog.dev)。
 
-[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.0...v0.4.1
