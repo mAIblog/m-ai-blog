@@ -12,7 +12,10 @@ import {
 } from '../services/permissions.ts';
 import { isReactionEmoji, OTHER_REACTION, REACTION_EMOJIS, type ReactionEmoji } from './emoji.ts';
 
-/** A user adds at most this many reactions per hour (removing does not give any back). */
+/**
+ * A user adds at most this many reactions per clock hour (UTC). Every add counts, and removing
+ * gives nothing back, so toggling a reaction on and off cannot get around the limit.
+ */
 export const REACTION_HOURLY_LIMIT = 60;
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -91,20 +94,21 @@ export class ReactionService {
     }
     if (reacted) {
       const at = clock.now();
+      const windowStart = Math.floor(at.getTime() / HOUR_MS) * HOUR_MS;
       const result = await repo.addPostReaction({
         postId: post.id,
         blogId: post.blogId,
         userId: principal.userId,
         emoji,
         at,
-        since: new Date(at.getTime() - HOUR_MS),
+        windowStart,
         max: REACTION_HOURLY_LIMIT,
       });
       if (result === 'rate_limited') {
-        throw new DomainError('rate_limited', 'too many reactions in the last hour', {
+        throw new DomainError('rate_limited', 'too many reactions in this hour', {
           reason: 'reaction_limit',
           limit: REACTION_HOURLY_LIMIT,
-          retry_after: 60 * 10,
+          retry_after: Math.max(1, Math.ceil((windowStart + HOUR_MS - at.getTime()) / 1000)),
         });
       }
     } else {

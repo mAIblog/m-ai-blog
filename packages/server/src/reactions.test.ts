@@ -181,6 +181,25 @@ describe('ReactionService', () => {
     await h.services.reactions.setReaction(bob, last.id, '👍', true);
   });
 
+  it('counts every add, so adding and removing in a loop still reaches the limit', async () => {
+    const { blog } = await blogOf(alice, 'alice');
+    const post = await publishPost(alice, blog.id, 'hello');
+    const reactions = h.services.reactions;
+    for (let i = 0; i < REACTION_HOURLY_LIMIT; i++) {
+      await reactions.setReaction(bob, post.id, '👍', true);
+      await reactions.setReaction(bob, post.id, '👍', false);
+    }
+    // Only one reaction ever existed at a time, but the hourly budget is spent.
+    expect(await reasonOf(reactions.setReaction(bob, post.id, '👍', true))).toBe('reaction_limit');
+    expect(await reasonOf(reactions.setReaction(bob, post.id, '🎉', true))).toBe('reaction_limit');
+    // Removing is never limited.
+    await reactions.setReaction(bob, post.id, '👍', false);
+    expect((await reactions.summary(post.id)).total).toBe(0);
+    h.clock.advanceMinutes(61);
+    const summary = await reactions.setReaction(bob, post.id, '👍', true);
+    expect(summary.total).toBe(1);
+  });
+
   it("removes a user's reactions when the account is deleted", async () => {
     const { blog } = await blogOf(alice, 'alice');
     const post = await publishPost(alice, blog.id, 'hello');

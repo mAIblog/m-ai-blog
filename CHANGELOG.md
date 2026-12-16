@@ -9,7 +9,7 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - 記事へのリアクション。ログインしているユーザーは、記事ページの下で 👍 ❤️ 🎉 😄 🤔 のどれか (複数可) を付け外しできます (1 人 1 記事 1 種類につき 1 つ。自由入力やカスタム絵文字は不可)。記事ページには種類ごとの件数だけを表示し、誰がリアクションしたかは表示しません。ログインしていない人には件数と「ログインしてリアクションする」のリンクを出します。
   - ほかのサーバーからの `Like` と `EmojiReact` (Misskey などの絵文字リアクション) も件数に含めます。content の無い `Like` は ❤️、上の 5 種類以外の絵文字 (カスタム絵文字を含む) は「その他」として件数だけ表示します。`Undo` で取り消されます。インスタンスでブロックしたサーバー、ブログのブロックリスト、個人ブログのオーナーがブロックしたアカウント・サーバーからのものは受け付けません。
   - ブログ設定 (`/dashboard/blogs/:id`) の「リアクション」で、ブログを管理できる人がブログごとに無効にできます (既定は有効)。無効の間は表示せず、新しいリアクション (ほかのサーバーからのものを含む) も受け付けません。変更は Web のセッションからだけでき、監査ログ (`reactions.update`) に記録します。
-  - 付け外しは Web のセッションからだけできます (AI エージェントのトークンでは不可)。1 人あたり直近 1 時間に付けられるのは 60 件まで (D1 で原子的に数えます) で、Rate Limiting バインディング `REACTION_LIMITER` (60 秒に 30 回) もかけます。
+  - 付け外しは Web のセッションからだけできます (AI エージェントのトークンでは不可)。1 人あたり 1 時間 (毎正時で区切ります) に付けられるのは 60 件まで (D1 の加算専用のカウンタで原子的に数え、外しても減らないので付け外しを繰り返しても回避できません) で、Rate Limiting バインディング `REACTION_LIMITER` (60 秒に 30 回) もかけます。
   - 退会すると、本人のリアクションは削除されます。
 - プライバシーポリシーの雛形に、リアクションで保存する情報と扱いを追加。
 - ActivityPub プラグインのマイグレーション `0004_emoji_reactions` (`ap_reactions` に `emoji` を追加。それまでの Like は ❤️ として残ります)。
@@ -31,8 +31,8 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ### Upgrade notes
 
-- migration `0021_reactions` を適用してからデプロイしてください: `post_reactions` と `blog_reaction_settings` を作ります。ActivityPub プラグインのマイグレーション `0004_emoji_reactions` は起動時に自動で適用されます。
-- `wrangler.jsonc` の `ratelimits` に `REACTION_LIMITER` (`namespace_id` 4104、60 秒に 30 回) を追加しました (トップレベルと `env.production`)。独自の設定を使っている場合は同じ行を加えてください (無くても動きますが、時間あたりの上限だけになります)。
+- migration `0021_reactions` を適用してからデプロイしてください: `post_reactions`・`blog_reaction_settings`・`reaction_rate_windows` を作ります。ActivityPub プラグインのマイグレーション `0004_emoji_reactions` は起動時に自動で適用されます。
+- `wrangler.jsonc` の `ratelimits` に `REACTION_LIMITER` (`namespace_id` 4105、60 秒に 30 回) を追加しました (トップレベルと `env.production`)。独自の設定を使っている場合は同じ行を加えてください (無くても動きますが、時間あたりの上限だけになります)。
 - migration `0018_logo_dark` を適用してからデプロイしてください: `instance_settings` にダークモード用のロゴの列 (`logo_dark_asset_id`) を追加します。
 - migration `0017_contact_forms` を適用してからデプロイしてください: `instance_settings` に運営者フォームの列を追加し、`blog_contact_forms` と `contact_daily_counts` を作ります。
 - 問い合わせフォームを使うなら、Cloudflare のダッシュボードで Turnstile のウィジェットを作り、サイトキーを `vars.TURNSTILE_SITE_KEY` に、シークレットキーを `wrangler secret put TURNSTILE_SECRET_KEY` で設定してください。両方が無いとフォームは有効にできず、ページも出ません。ローカル開発は `.dev.vars.example` の Cloudflare 公式のテスト用キーを使えます。

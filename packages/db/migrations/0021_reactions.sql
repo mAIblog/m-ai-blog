@@ -19,4 +19,9 @@ CREATE TABLE `post_reactions` (
 	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE INDEX `post_reactions_user_created_idx` ON `post_reactions` (`user_id`,`created_at`);
+CREATE TABLE `reaction_rate_windows` (
+	`user_id` text PRIMARY KEY NOT NULL,
+	`window_start` integer NOT NULL,
+	`count` integer NOT NULL,
+	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade
+);

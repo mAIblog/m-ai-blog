@@ -65,7 +65,7 @@
     { "name": "CONTACT_LIMITER", "namespace_id": "4103", "simple": { "limit": 5, "period": 60 } },
     {
       "name": "REACTION_LIMITER",
-      "namespace_id": "4104",
+      "namespace_id": "4105",
       "simple": { "limit": 30, "period": 60 },
     },
   ],
@@ -126,7 +126,7 @@
         },
         {
           "name": "REACTION_LIMITER",
-          "namespace_id": "4104",
+          "namespace_id": "4105",
           "simple": { "limit": 30, "period": 60 },
         },
       ],

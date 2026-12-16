@@ -6,9 +6,10 @@ export type AddReactionResult = 'added' | 'exists' | 'rate_limited';
 /** Persistence of local users' reactions and of the per-blog switch. */
 export interface ReactionRepository {
   /**
-   * Adds the user's reaction; one INSERT ... SELECT that only inserts while the user added fewer
-   * than `max` reactions since `since` (concurrent requests cannot pass the limit). 'exists'
-   * when the user already reacted with that emoji.
+   * Adds the user's reaction. Each call first counts one add in the user's hourly window
+   * (`windowStart`, ms) with one atomic upsert of a counter that removals never decrease, so
+   * adding and removing in a loop still reaches the limit; past `max` nothing is inserted
+   * ('rate_limited'). 'exists' when the user already reacted with that emoji.
    */
   addPostReaction(input: {
     postId: Id;
@@ -16,7 +17,7 @@ export interface ReactionRepository {
     userId: Id;
     emoji: ReactionEmoji;
     at: Date;
-    since: Date;
+    windowStart: number;
     max: number;
   }): Promise<AddReactionResult>;
   /** false when there was no such reaction. */

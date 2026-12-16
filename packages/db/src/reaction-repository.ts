@@ -3,34 +3,35 @@ import { and, count, eq, sql } from 'drizzle-orm';
 import type { AnyDatabase } from './repository.ts';
 import * as schema from './schema/index.ts';
 
-const { blogReactionSettings, postReactions } = schema;
+const { blogReactionSettings, postReactions, reactionRateWindows } = schema;
 
 export function createReactionRepository(db: AnyDatabase): ReactionRepository {
   return {
-    async addPostReaction({ postId, blogId, userId, emoji, at, since, max }) {
-      // One statement: inserted only while the user is under the hourly limit. ON CONFLICT
-      // DO NOTHING keeps a second click (or a parallel one) from adding a duplicate.
-      const rows = await db.all<{ post_id: string }>(sql`
-        INSERT INTO post_reactions (post_id, blog_id, user_id, emoji, created_at)
-        SELECT ${postId}, ${blogId}, ${userId}, ${emoji}, ${at.getTime()}
-        WHERE (
-          SELECT count(*) FROM post_reactions
-          WHERE user_id = ${userId} AND created_at > ${since.getTime()}
-        ) < ${max}
-        ON CONFLICT (post_id, user_id, emoji) DO NOTHING
-        RETURNING post_id`);
-      if (rows.length > 0) return 'added';
-      const existing = await db
-        .select({ n: count() })
-        .from(postReactions)
-        .where(
-          and(
-            eq(postReactions.postId, postId),
-            eq(postReactions.userId, userId),
-            eq(postReactions.emoji, emoji),
-          ),
-        );
-      return (existing[0]?.n ?? 0) > 0 ? 'exists' : 'rate_limited';
+    async addPostReaction({ postId, blogId, userId, emoji, at, windowStart, max }) {
+      // Count the attempt first. SET reads the row as it was before the update, so both
+      // expressions see the old window; parallel requests each get a distinct count.
+      const sameWindow = sql`${reactionRateWindows.windowStart} = ${windowStart}`;
+      const hit = await db
+        .insert(reactionRateWindows)
+        .values({ userId, windowStart, count: 1 })
+        .onConflictDoUpdate({
+          target: reactionRateWindows.userId,
+          set: {
+            count: sql`CASE WHEN ${sameWindow} THEN ${reactionRateWindows.count} + 1 ELSE 1 END`,
+            windowStart,
+          },
+        })
+        .returning({ count: reactionRateWindows.count });
+      const used = hit[0]?.count;
+      if (used === undefined) throw new Error('reaction counter upsert returned no row');
+      if (used > max) return 'rate_limited';
+      // ON CONFLICT DO NOTHING keeps a second click (or a parallel one) from adding a duplicate.
+      const rows = await db
+        .insert(postReactions)
+        .values({ postId, blogId, userId, emoji, createdAt: at })
+        .onConflictDoNothing()
+        .returning({ postId: postReactions.postId });
+      return rows.length > 0 ? 'added' : 'exists';
     },
 
     async removePostReaction({ postId, userId, emoji }) {
