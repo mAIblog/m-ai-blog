@@ -290,7 +290,7 @@ export class PluginRuntime {
       getSyndicatedArticle: async (orgActorId, id) =>
         (await enabled()) ? port.getSyndicatedArticle(orgActorId, id) : null,
       countReactions: async (postId) =>
-        (await enabled()) ? port.countReactions(postId) : { likes: 0, announces: 0 },
+        (await enabled()) ? port.countReactions(postId) : { likes: 0, announces: 0, emojis: {} },
       removeBlockedFollowers: async (input) =>
         (await enabled()) ? port.removeBlockedFollowers(input) : 0,
     };

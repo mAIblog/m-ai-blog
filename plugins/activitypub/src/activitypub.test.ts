@@ -7,6 +7,7 @@ import {
   Article,
   Create,
   Delete,
+  EmojiReact,
   Follow,
   Like,
   Person,
@@ -936,6 +937,105 @@ describe('inbox', () => {
       }),
     );
     expect(await store.countReactions(post.id)).toEqual({ like: 0, announce: 1 });
+  });
+
+  it('counts emoji reactions with local ones and takes them back on Undo', async () => {
+    const { store, receive } = mockFederation();
+    const { blog } = await blogOf(alice, 'alice');
+    const { post } = await publishPost(alice, blog.id, 'hello', 'Hello');
+    const object = new URL(`${ORIGIN}/ap/articles/${post.id}`);
+    const react = (
+      n: number,
+      actor: string,
+      content: string | null,
+      type: typeof EmojiReact | typeof Like = EmojiReact,
+    ) =>
+      new type({
+        id: new URL(`https://${new URL(actor).host}/reactions/${n}`),
+        actor: new URL(actor),
+        object,
+        ...(content !== null && { content }),
+      });
+    const DAVE = 'https://remote.example/users/dave';
+    const ERIN = 'https://other.example/users/erin';
+
+    // Misskey sends its reaction as a Like with the emoji in content.
+    await receive(react(1, REMOTE, '🎉', Like));
+    await receive(react(2, DAVE, '👍🏽'));
+    // Custom emoji count as "other"; an EmojiReact without content counts as nothing.
+    const custom = react(3, ERIN, ':blobcat:');
+    await receive(custom);
+    await receive(react(4, ERIN, null));
+    // A plain Like is a heart.
+    await receive(react(5, ERIN, null, Like));
+    await h.services.reactions.setReaction(bob, post.id, '👍', true);
+
+    expect(await store.countEmojiReactions(post.id)).toEqual({
+      '🎉': 1,
+      '👍': 1,
+      '❤️': 1,
+      other: 1,
+    });
+    const summary = await h.services.reactions.summary(post.id, 'bob');
+    expect(Object.fromEntries(summary.reactions.map((r) => [r.emoji, r.count]))).toEqual({
+      '👍': 2,
+      '❤️': 1,
+      '🎉': 1,
+      '😄': 0,
+      '🤔': 0,
+    });
+    expect(summary).toMatchObject({ other: 1, total: 5, boosts: 0 });
+
+    await receive(
+      new Undo({
+        id: new URL('https://other.example/undos/1'),
+        actor: new URL(ERIN),
+        object: custom,
+      }),
+    );
+    // Someone else cannot take a reaction back.
+    await receive(
+      new Undo({
+        id: new URL('https://remote.example/undos/9'),
+        actor: new URL(DAVE),
+        object: react(1, REMOTE, '🎉', Like),
+      }),
+    );
+    expect(await store.countEmojiReactions(post.id)).toEqual({ '🎉': 1, '👍': 1, '❤️': 1 });
+  });
+
+  it('ignores reactions from blocked senders and to blogs that turned reactions off', async () => {
+    const { store, receive } = mockFederation();
+    const { blog } = await blogOf(alice, 'alice');
+    const { post } = await publishPost(alice, blog.id, 'hello', 'Hello');
+    const object = new URL(`${ORIGIN}/ap/articles/${post.id}`);
+    const react = (n: number, actor: string) =>
+      new EmojiReact({
+        id: new URL(`${actor}/reactions/${n}`),
+        actor: new URL(actor),
+        object,
+        content: '😄',
+      });
+    const repo = h.services.context.repo;
+    await repo.insertUserBlock({ userId: 'alice', kind: 'actor', value: REMOTE });
+    await repo.insertDomainBlock({
+      domain: 'evil.example',
+      severity: 'suspend',
+      reason: null,
+      createdByUserId: 'alice',
+    });
+
+    await receive(react(1, REMOTE));
+    await receive(react(2, 'https://sub.evil.example/users/mallory'));
+    expect(await store.countEmojiReactions(post.id)).toEqual({});
+
+    await h.services.reactions.updateBlogSettings(alice, blog.id, { enabled: false });
+    await receive(react(3, 'https://remote.example/users/dave'));
+    expect(await store.countEmojiReactions(post.id)).toEqual({});
+
+    await h.services.reactions.updateBlogSettings(alice, blog.id, { enabled: true });
+    await receive(react(4, 'https://remote.example/users/dave'));
+    expect(await store.countEmojiReactions(post.id)).toEqual({ '😄': 1 });
   });
 });
 

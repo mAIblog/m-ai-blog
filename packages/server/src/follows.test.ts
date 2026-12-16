@@ -88,7 +88,7 @@ function fakeFederation(): FederationPort & { sent: string[] } {
       return null;
     },
     async countReactions() {
-      return { likes: 0, announces: 0 };
+      return { likes: 0, announces: 0, emojis: {} };
     },
     async removeBlockedFollowers({ localActorId, rule }) {
       sent.push(`remove-followers:${localActorId ?? '*'}:${rule.kind}:${rule.value}`);

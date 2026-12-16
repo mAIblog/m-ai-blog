@@ -13,6 +13,7 @@ export * from './moderation/index.ts';
 export * from './notifications/index.ts';
 export * from './orgs/index.ts';
 export * from './ports.ts';
+export * from './reactions/index.ts';
 export * from './principal.ts';
 export * from './repository.ts';
 export * from './search/index.ts';

@@ -443,8 +443,11 @@ export class ApRuntime {
         this.syndication.listedArticles(orgActorId, options?.limit),
       getSyndicatedArticle: (orgActorId, id) => this.syndication.listedArticle(orgActorId, id),
       countReactions: async (postId) => {
-        const counts = await this.store.countReactions(postId);
-        return { likes: counts.like, announces: counts.announce };
+        const [counts, emojis] = await Promise.all([
+          this.store.countReactions(postId),
+          this.store.countEmojiReactions(postId),
+        ]);
+        return { likes: counts.like, announces: counts.announce, emojis };
       },
       removeBlockedFollowers: (input) => this.removeBlockedFollowers(input),
     };

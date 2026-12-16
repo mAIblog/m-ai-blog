@@ -8,10 +8,11 @@ import { accentStyle } from '../../../lib/blog-page.ts';
 import { formatDate, isoDate } from '../../../lib/format.ts';
 import { atLeast, languageLabel, loadPublicPost, wasUpdated } from '../../../lib/post-page.ts';
 import { ReportButton } from '../../../components/site/moderation.tsx';
+import { ReactionBar } from '../../../components/site/reaction-bar.tsx';
 import { ogLocale, postJsonLd, siteRef, SITE_LANGUAGE } from '../../../lib/seo.ts';
 import { siteSettings } from '../../../lib/seo-server.ts';
 import { TopicLinks } from '../../../components/site/topic-list.tsx';
-import { getViewer, requestUrl } from '../../../lib/site-server.ts';
+import { getServices, getViewer, orNull, requestUrl } from '../../../lib/site-server.ts';
 import { visibleToc } from '../../../lib/toc.ts';
 
 export default async function PostPage({
@@ -24,11 +25,16 @@ export default async function PostPage({
     requestNotFound();
     return null;
   }
-  const { post, appearance, reactions, languages, ogImage, contactOpen } = loaded;
+  const { post, appearance, languages, ogImage, contactOpen } = loaded;
   const [viewer, site] = await Promise.all([getViewer(), siteSettings()]);
+  // Emoji reactions (local and from other servers) and boosts; counts only (design §7.7). The
+  // viewer's own choices are included, so this is not part of the memoized loadPublicPost.
+  const reactions = await orNull(() =>
+    getServices().reactions.summary(post.id, viewer?.userId ?? null),
+  );
   const current = languages.find((l) => l.current);
   const xDefault = languages.find((l) => l.source);
-  const reacted = reactions !== null && reactions.likes + reactions.announces > 0;
+  const boosts = reactions?.boosts ?? 0;
   const url = requestUrl();
   const base = `/@${post.author.handle}/${post.slug}`;
   const pageUrl = new URL(current?.path ?? base, url.origin).toString();
@@ -212,12 +218,19 @@ export default async function PostPage({
         <div className="md-body" dangerouslySetInnerHTML={{ __html: post.html }} />
       </div>
 
-      {((atLeast(post, 'history') && versions > 1) || reacted) && (
+      {((atLeast(post, 'history') && versions > 1) || reactions?.enabled || boosts > 0) && (
         <footer className="post-foot">
-          {reacted && reactions && (
+          {reactions?.enabled && (
+            <ReactionBar
+              postId={post.id}
+              initial={reactions}
+              signedIn={viewer !== null}
+              returnTo={url.pathname}
+            />
+          )}
+          {boosts > 0 && (
             <p className="post-reactions" aria-label="ほかのサーバーからの反応">
-              <span>いいね {reactions.likes}</span>
-              <span>ブースト {reactions.announces}</span>
+              <span>ブースト {boosts}</span>
             </p>
           )}
           {atLeast(post, 'history') && versions > 1 && (

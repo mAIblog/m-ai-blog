@@ -11,6 +11,7 @@ const {
   auditLog,
   inboxItems,
   orgMembers,
+  postReactions,
   posts,
   reauthAttempts,
   reports,
@@ -129,11 +130,17 @@ export function createAccountRepository(db: AnyDatabase): AccountRepository {
           statements.push(
             db.delete(inboxItems).where(and(eq(inboxItems.localBlogId, blogId), guard)),
           );
+          // Reactions others left on the blog's posts (the posts cascade too; explicit here).
+          statements.push(
+            db.delete(postReactions).where(and(eq(postReactions.blogId, blogId), guard)),
+          );
         }
         statements.push(db.delete(actors).where(and(eq(actors.id, actorId), guard)));
       }
       // The user's blocks go, and the reports they filed lose their free text (§7.6).
       statements.push(db.delete(userBlocks).where(and(eq(userBlocks.userId, userId), guard)));
+      // The user's own reactions go too (design §7.7); counts on other blogs drop by them.
+      statements.push(db.delete(postReactions).where(and(eq(postReactions.userId, userId), guard)));
       statements.push(
         db
           .update(reports)

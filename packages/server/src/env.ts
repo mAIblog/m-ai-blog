@@ -61,6 +61,11 @@ export interface ServerEnv {
    */
   CONTACT_LIMITER?: RateLimit;
   /**
+   * Workers Rate Limiting binding for reaction changes per user (30 per 60 s). Optional: without
+   * it only the hourly limit of new reactions (D1) applies.
+   */
+  REACTION_LIMITER?: RateLimit;
+  /**
    * Cloudflare Web Analytics site token (a var; it is public, the beacon shows it in the page).
    * Optional: with it the blog's public pages load the beacon, without it nothing is added.
    */

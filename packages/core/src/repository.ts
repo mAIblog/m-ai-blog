@@ -20,6 +20,7 @@ import type { EditGrantRepository } from './delegation/repository.ts';
 import type { ModerationRepository } from './moderation/repository.ts';
 import type { AccountRepository } from './account/repository.ts';
 import type { ContactRepository } from './contact/repository.ts';
+import type { ReactionRepository } from './reactions/repository.ts';
 import type { SearchRepository } from './search/repository.ts';
 
 // Persistence port for the service layer. packages/db implements it with Drizzle.
@@ -313,6 +314,7 @@ export interface Repository
     ModerationRepository,
     AccountRepository,
     ContactRepository,
+    ReactionRepository,
     SearchRepository {
   getInstanceSettings(): Promise<InstanceSettingsRecord>;
   updateInstanceSettings(patch: Partial<InstanceSettingsRecord>): Promise<InstanceSettingsRecord>;

@@ -83,17 +83,14 @@ async function loadPublicPostUncached(handle: string, slug: string, lang?: strin
   }));
   const record = await services.context.repo.getPost(post.id);
   const blogId = record?.blogId;
-  const { federation } = services.context;
-  const [appearance, reactions, contactOpen] = await Promise.all([
+  const [appearance, contactOpen] = await Promise.all([
     blogId ? orNull(() => services.site.getBlogAppearance(blogId)) : null,
-    // Likes and boosts from other servers; absent without a federation plugin.
-    federation ? orNull(() => federation.countReactions(post.id)) : null,
     // The blog's contact form (/@handle/contact), linked under the article when it is open.
     blogId ? services.contact.isOpen({ kind: 'blog', blogId }) : false,
   ]);
   /** Path of the post's own og:image, or null to keep the site-wide one. */
   const ogImage = postOgImage(serverEnv(), post.id, record?.publishedRevisionId ?? null);
-  return { post, appearance, reactions, languages, ogImage, contactOpen };
+  return { post, appearance, languages, ogImage, contactOpen };
 }
 
 /** A published post and what its page shows; memoized per request (the root reads its language). */

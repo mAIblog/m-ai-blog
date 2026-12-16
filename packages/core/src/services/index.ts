@@ -11,6 +11,7 @@ import type { Repository } from '../repository.ts';
 import { AgentToolRegistry } from '../agent/tools.ts';
 import { AccountService } from '../account/account-service.ts';
 import { ContactService } from '../contact/contact-service.ts';
+import { ReactionService } from '../reactions/reaction-service.ts';
 import { SearchService } from '../search/search-service.ts';
 import { AgentPolicyService } from './agent-policy-service.ts';
 import { AgentQuotaService } from './agent-quota-service.ts';
@@ -76,6 +77,8 @@ export interface Services {
   accounts: AccountService;
   /** Contact forms of the instance operator and of blogs (design §6.2). */
   contact: ContactService;
+  /** Emoji reactions to posts (design §7.7). */
+  reactions: ReactionService;
   /** Site search and topic pages (design §4.3). */
   search: SearchService;
 }
@@ -122,6 +125,7 @@ export function createServices(deps: ServiceDeps): Services {
     moderation: new ModerationService(context, posts, admin),
     accounts: new AccountService(context),
     contact: new ContactService(context),
+    reactions: new ReactionService(context),
     search: new SearchService(context),
   };
 }

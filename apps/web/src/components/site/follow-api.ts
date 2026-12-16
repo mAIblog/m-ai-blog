@@ -17,6 +17,11 @@ const REASONS: Record<string, string> = {
   own_content: '自分の記事は通報できません。',
   comment_required: '「その他」を選んだときは、内容を書いてください。',
   cross_site: 'ほかのサイトからの操作は受け付けません。ページを開き直してください。',
+  reactions_disabled: 'このブログはリアクションを受け付けていません。',
+  reaction_limit: 'リアクションが多すぎます。しばらく時間をおいてから試してください。',
+  reaction_burst_limit: '短時間に多くのリアクションが送られました。少し待ってから試してください。',
+  unknown_reaction: 'その絵文字ではリアクションできません。',
+  session_required: 'この操作はブラウザでログインしてから行ってください。',
 };
 
 /** JSON request for the follow screens; known failure reasons become readable messages. */

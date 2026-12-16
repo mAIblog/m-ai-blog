@@ -122,4 +122,27 @@ export const migrations: PluginMigration[] = [
       )`,
     ],
   },
+  {
+    // Emoji reactions (design §7.7): Like and EmojiReact carry the emoji they count as (a plain
+    // Like is ❤️, anything outside the fixed set is 'other'); boosts keep ''. One row per actor,
+    // post and emoji. Likes stored before this count as ❤️.
+    id: '0004_emoji_reactions',
+    statements: [
+      `CREATE TABLE ap_reactions_v2 (
+        post_id TEXT NOT NULL,
+        actor_uri TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        emoji TEXT NOT NULL DEFAULT '',
+        activity_uri TEXT,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (post_id, actor_uri, kind, emoji)
+      )`,
+      `INSERT OR IGNORE INTO ap_reactions_v2 (post_id, actor_uri, kind, emoji, activity_uri, created_at)
+        SELECT post_id, actor_uri, kind, CASE kind WHEN 'like' THEN '❤️' ELSE '' END, activity_uri, created_at
+        FROM ap_reactions`,
+      'DROP TABLE ap_reactions',
+      'ALTER TABLE ap_reactions_v2 RENAME TO ap_reactions',
+      'CREATE INDEX ap_reactions_activity_idx ON ap_reactions (activity_uri)',
+    ],
+  },
 ];

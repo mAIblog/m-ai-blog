@@ -115,8 +115,12 @@ export const activityPub = definePlugin({
       getSyndicatedArticle: async (orgActorId, id) =>
         (await port()).getSyndicatedArticle(orgActorId, id),
       countReactions: async (postId) => {
-        const counts = await new ApStore(ctx.db).countReactions(postId);
-        return { likes: counts.like, announces: counts.announce };
+        const store = new ApStore(ctx.db);
+        const [counts, emojis] = await Promise.all([
+          store.countReactions(postId),
+          store.countEmojiReactions(postId),
+        ]);
+        return { likes: counts.like, announces: counts.announce, emojis };
       },
       removeBlockedFollowers: async (input) => (await port()).removeBlockedFollowers(input),
     };

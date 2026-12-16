@@ -18,6 +18,7 @@ import {
 import { useNow, useResource } from './hooks.ts';
 import { APPROVER_ROLES } from './post-data.ts';
 import { ContactSettingsForm } from '../contact-settings.tsx';
+import { ReactionSettingsForm } from './reaction-settings.tsx';
 import { AgentPolicyForm } from './agent-policy-form.tsx';
 import { BlogAppearanceForm } from './blog-appearance-form.tsx';
 import { OrgPanel } from './org-panel.tsx';
@@ -296,6 +297,14 @@ export function BlogDashboard({ blogId }: { blogId: string }) {
               publicPath={`/@${entry.actor.handle}/contact`}
               variant="dash"
             />
+          </section>
+          <section className="dash-panel">
+            <h2>リアクション</h2>
+            <p className="dash-muted dash-small">
+              ログインしている読者が、記事に絵文字 (👍 ❤️ 🎉 😄 🤔)
+              でリアクションできます。ほかのサーバーからのいいね・絵文字リアクションも件数に含めます。公開するのは種類ごとの件数だけで、誰がリアクションしたかは表示しません。
+            </p>
+            <ReactionSettingsForm blogId={blogId} canEdit={canManage} />
           </section>
         </div>
       )}
