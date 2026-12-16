@@ -1,5 +1,5 @@
 import { escapeLike, type ActorRecord, type SearchRepository } from '@m-ai-blog/core';
-import { and, asc, desc, eq, isNotNull, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNotNull, isNull, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import type { AnyDatabase } from './repository.ts';
 import * as schema from './schema/index.ts';
@@ -60,6 +60,25 @@ export function createSearchRepository(db: AnyDatabase): SearchRepository {
         .limit(query.limit)
         .offset(query.offset);
       return rows.map(toHit);
+    },
+
+    async listRevisionsWithoutSearchText(limit) {
+      return db
+        .select({ id: revisions.id, html: revisions.html, bodyMd: revisions.bodyMd })
+        .from(revisions)
+        .innerJoin(posts, eq(posts.publishedRevisionId, revisions.id))
+        .where(and(isNull(revisions.searchText), isNull(posts.deletedAt)))
+        .orderBy(asc(revisions.createdAt), asc(revisions.id))
+        .limit(limit);
+    },
+
+    async countRevisionsWithoutSearchText() {
+      const rows = await db
+        .select({ n: count() })
+        .from(revisions)
+        .innerJoin(posts, eq(posts.publishedRevisionId, revisions.id))
+        .where(and(isNull(revisions.searchText), isNull(posts.deletedAt)));
+      return rows[0]?.n ?? 0;
     },
 
     async listTopicPosts(query) {

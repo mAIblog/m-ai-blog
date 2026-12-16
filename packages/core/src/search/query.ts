@@ -69,18 +69,52 @@ export function topicsFromFrontmatter(frontmatter: Record<string, unknown>): str
 /** Escapes LIKE wildcards for `ESCAPE '\\'`. */
 export const escapeLike = (s: string): string => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+};
+
+const decodeEntities = (text: string): string =>
+  text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, name: string) => {
+    if (name[0] === '#') {
+      const code =
+        name[1] === 'x' || name[1] === 'X'
+          ? Number.parseInt(name.slice(2), 16)
+          : Number.parseInt(name.slice(1), 10);
+      return Number.isInteger(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : whole;
+    }
+    return NAMED_ENTITIES[name.toLowerCase()] ?? whole;
+  });
+
 /**
- * A short plain-text window of the body around the first word found, for the result list.
- * Null when no word occurs in the body (the title matched).
+ * The text a public page shows, from the rendered and sanitized HTML of a revision: comments,
+ * hidden source (script, style, template, noscript, the TeX annotation of KaTeX) and every tag
+ * with its attributes are dropped, entities decoded. Code blocks are shown, so they stay.
+ * Search indexes this (revisions.search_text), never the Markdown source.
  */
-export function searchSnippet(body: string, terms: string[], radius = 60): string | null {
-  const text = body
-    .replace(/```[^\n]*\n?/g, ' ')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/^[#>\-*+ ]+|[*_`~]+/gm, '')
+export function htmlToSearchText(html: string): string {
+  return decodeEntities(
+    html
+      .replace(/<!--[\s\S]*?(?:-->|$)/g, ' ')
+      .replace(/<(script|style|template|noscript|annotation)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
+      .replace(/<[^>]*>?/g, ' '),
+  )
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * A short window of a search document (plain text, see htmlToSearchText) around the first word
+ * found, for the result list. Null when no word occurs in it (the title matched).
+ */
+export function searchSnippet(body: string, terms: string[], radius = 60): string | null {
+  const text = body.replace(/\s+/g, ' ').trim();
   const lower = asciiLower(text);
   let at = -1;
   let len = 0;

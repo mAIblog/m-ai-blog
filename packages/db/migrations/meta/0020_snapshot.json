@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "68438d12-f309-4208-80ad-d97030e1f7b6",
+  "id": "755364e4-8eab-48bc-8fd0-d17b0513cc12",
   "prevId": "81f51e8f-2064-447d-9c8a-a8fc076da19e",
   "tables": {
     "accounts": {
@@ -1689,6 +1689,13 @@
         },
         "excerpt": {
           "name": "excerpt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "search_text": {
+          "name": "search_text",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

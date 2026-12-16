@@ -297,7 +297,10 @@ export type NewRevision = Omit<
 >;
 
 export type RevisionPatch = Partial<
-  Pick<RevisionRecord, 'html' | 'excerpt' | 'changeNote' | 'changeKind' | 'publishedAt'>
+  Pick<RevisionRecord, 'html' | 'excerpt' | 'changeNote' | 'changeKind' | 'publishedAt'> & {
+    /** Plain text of the sanitized HTML for site search (htmlToSearchText). */
+    searchText: string | null;
+  }
 >;
 
 export interface Repository

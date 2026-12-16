@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { sessionPrincipal } from '@m-ai-blog/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { createMarkdownRenderer } from './renderer.ts';
 import { allowSearch, SEARCH_BURST_LIMIT } from './search.ts';
 import { createHarness, createTestApp, type Harness } from './testing.ts';
 
@@ -150,6 +151,94 @@ describe('site search', () => {
       (h.database.sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
     expect(count('search_documents')).toBe(0);
     expect(count('post_topics')).toBe(0);
+  });
+
+  it('indexes the rendered text, not URLs or other attributes of the Markdown', async () => {
+    // The production renderer (raw HTML in Markdown is escaped and shown as text).
+    Object.assign(h.services.context, { renderer: createMarkdownRenderer({ highlight: false }) });
+    const blogId = await createBlog('alice', 'alice');
+    const body = [
+      'Visible intro with [a link](https://example.com/hiddenurl).',
+      '',
+      '![picture](https://example.com/hiddenimage.png)',
+      '',
+      '```ts',
+      'const visiblecode = 1;',
+      '```',
+    ].join('\n');
+    await delivered(blogId, 'p', 'Title', body);
+    expect(await slugsOf('hiddenurl')).toEqual([]);
+    expect(await slugsOf('hiddenimage')).toEqual([]);
+    expect(await slugsOf('example.com')).toEqual([]);
+    expect(await slugsOf('a link')).toEqual(['p']);
+    expect(await slugsOf('visiblecode')).toEqual(['p']); // code blocks are shown, so indexed
+  });
+
+  it('never indexes HTML comments or what the sanitized HTML hides', async () => {
+    // Stored HTML that carries a comment, hidden elements and attributes (e.g. from a plugin).
+    Object.assign(h.services.context, {
+      renderer: {
+        async render() {
+          return {
+            html:
+              '<p>Visible intro.</p><!-- hiddencomment draft note -->' +
+              '<script>hiddenscript()</script><style>.hiddenstyle{}</style>' +
+              '<p><span title="hiddenattr" data-x="hiddendata">shown span</span></p>' +
+              '<pre><code>const visiblecode = 1;</code></pre>',
+            excerpt: 'Visible intro.',
+          };
+        },
+      },
+    });
+    const blogId = await createBlog('alice', 'alice');
+    await delivered(blogId, 'p', 'Title', 'source <!-- hiddensource -->');
+    for (const hidden of [
+      'hiddencomment',
+      'draft note',
+      'hiddenscript',
+      'hiddenstyle',
+      'hiddenattr',
+      'hiddendata',
+      'hiddensource',
+      'title=',
+      '<!--',
+    ]) {
+      expect(await slugsOf(hidden), hidden).toEqual([]);
+    }
+    expect(await slugsOf('shown span')).toEqual(['p']);
+    expect(await slugsOf('visiblecode')).toEqual(['p']);
+    const result = await h.services.search.search('visible');
+    const snippet = result.ok ? (result.items[0]?.snippet ?? '') : '';
+    expect(snippet).toBe('Visible intro. shown span const visiblecode = 1;');
+  });
+
+  it('lets an admin reindex revisions published before the migration', async () => {
+    h.addUser('root', 'admin');
+    const root = sessionPrincipal('root');
+    const blogId = await createBlog('alice', 'alice');
+    await delivered(blogId, 'old', 'Old post', 'legacy body text');
+    // As left by migration 0020 for an earlier revision: no search text, body not searchable.
+    h.database.sqlite.exec('UPDATE revisions SET search_text = NULL');
+    h.database.sqlite.exec("UPDATE search_documents SET body = ''");
+    expect(await slugsOf('legacy')).toEqual([]);
+    expect(await slugsOf('old')).toEqual(['old']); // the title still is
+
+    await expect(h.services.search.reindex(alice)).rejects.toThrow(); // not an admin
+    expect(await h.services.search.pendingReindex(root)).toBe(1);
+    expect(await h.services.search.reindex(root)).toEqual({ updated: 1, remaining: 0 });
+    expect(await slugsOf('legacy')).toEqual(['old']);
+    const audits = h.database.sqlite
+      .prepare("SELECT count(*) AS n FROM audit_log WHERE action = 'search.reindex'")
+      .get() as { n: number };
+    expect(audits.n).toBe(1);
+
+    // Over the API: web session admins only.
+    const res = await api.request('/api/admin/search/reindex', { method: 'POST', user: 'root' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ updated: 0, remaining: 0 });
+    expect(
+      (await api.request('/api/admin/search/reindex', { method: 'POST', user: 'alice' })).status,
+    ).toBe(403);
   });
 
   it('indexes posts delivered before the migration (backfill statements of 0020)', async () => {

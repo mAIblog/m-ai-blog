@@ -22,6 +22,14 @@ export interface SearchRepository {
     limit: number;
     offset: number;
   }): Promise<(SearchHit & { body: string })[]>;
+  /**
+   * Published revisions (of posts not deleted) without a search text yet: revisions published
+   * before migration 0020. Oldest first.
+   */
+  listRevisionsWithoutSearchText(
+    limit: number,
+  ): Promise<{ id: Id; html: string | null; bodyMd: string }[]>;
+  countRevisionsWithoutSearchText(): Promise<number>;
   /** Newest first. `topic` is normalized (normalizeTopic). */
   listTopicPosts(query: {
     topic: string;

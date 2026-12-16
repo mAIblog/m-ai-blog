@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
   escapeLike,
+  htmlToSearchText,
   normalizeTopic,
   parseSearchQuery,
   searchSnippet,
@@ -44,10 +45,27 @@ describe('helpers', () => {
     expect(escapeLike('100%_\\')).toBe('100\\%\\_\\\\');
   });
 
-  it('cuts a plain-text snippet around the first match', () => {
-    expect(searchSnippet('# Title\n\nSome **bold** text about Waku.', ['waku'])).toBe(
-      'Title Some bold text about Waku.',
+  it('cuts a snippet around the first match', () => {
+    expect(searchSnippet(`${'a'.repeat(80)} about Waku.`, ['waku'])).toBe(
+      `…${'a'.repeat(53)} about Waku.`,
     );
     expect(searchSnippet('abc', ['zzz'])).toBeNull();
+  });
+});
+
+describe('htmlToSearchText', () => {
+  it('keeps only the text a page shows', () => {
+    expect(
+      htmlToSearchText(
+        '<h1 id="x">Title</h1><!-- note --><p title="attr">A &amp; B &lt;tag&gt; &#x1F600;</p>' +
+          '<script>s()</script><style>.c{}</style><pre><code>const x = 1;</code></pre>' +
+          '<math><mi>x</mi><annotation encoding="application/x-tex">\\secret</annotation></math>',
+      ),
+    ).toBe('Title A & B <tag> 😀 const x = 1; x');
+  });
+
+  it('drops an unterminated comment and a cut-off tag', () => {
+    expect(htmlToSearchText('ok <!-- never closed')).toBe('ok');
+    expect(htmlToSearchText('ok <span title="x')).toBe('ok');
   });
 });

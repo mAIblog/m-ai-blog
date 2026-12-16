@@ -1,7 +1,11 @@
 import type { Id } from '../domain.ts';
 import { notFound } from '../errors.ts';
+import type { Principal } from '../principal.ts';
+import { audit } from '../services/audit.ts';
+import { requireInstanceAdmin, requireSessionPrincipal } from '../services/permissions.ts';
 import type { ServiceContext } from '../services/context.ts';
 import {
+  htmlToSearchText,
   MAX_SEARCH_PAGE,
   normalizeTopic,
   parseSearchQuery,
@@ -77,6 +81,40 @@ export class SearchService {
       items,
       hasMore: rows.length > SEARCH_PAGE_SIZE && page < MAX_SEARCH_PAGE,
     };
+  }
+
+  /** Published revisions still waiting for their search text (see reindex). Instance admins. */
+  async pendingReindex(principal: Principal): Promise<number> {
+    await requireInstanceAdmin(this.#ctx.repo, principal);
+    return this.#ctx.repo.countRevisionsWithoutSearchText();
+  }
+
+  /**
+   * One-time catch-up for revisions published before migration 0020: fills in the search text
+   * (plain text of the sanitized HTML) of up to `limit` published revisions; their search
+   * documents follow through a trigger. Until then only their titles are searchable. Instance
+   * admins with a web session; audited as `search.reindex`. Call again while `remaining` > 0.
+   */
+  async reindex(
+    principal: Principal,
+    options: { limit?: number } = {},
+  ): Promise<{ updated: number; remaining: number }> {
+    const { repo, renderer } = this.#ctx;
+    requireSessionPrincipal(principal, 'reindexing site search');
+    await requireInstanceAdmin(repo, principal);
+    const limit = Math.min(Math.max(Math.trunc(options.limit ?? 100), 1), 500);
+    const rows = await repo.listRevisionsWithoutSearchText(limit);
+    for (const row of rows) {
+      const html = row.html ?? (await renderer.render(row.bodyMd)).html;
+      await repo.updateRevision(row.id, { searchText: htmlToSearchText(html) });
+    }
+    const remaining = await repo.countRevisionsWithoutSearchText();
+    await audit(this.#ctx, principal, {
+      blogId: null,
+      action: 'search.reindex',
+      metadata: { updated: rows.length, remaining },
+    });
+    return { updated: rows.length, remaining };
   }
 
   /** Posts with a topic, instance-wide or in the blog of `handle`. not_found for a bad topic or blog. */
