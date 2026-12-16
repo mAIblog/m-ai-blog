@@ -23,6 +23,8 @@ export default adapter(fsRouter(import.meta.glob('./pages/**/*.{tsx,ts}')), {
       }
       await next();
       // The OAuth consent screen and the rest of the dashboard must never be framed.
+      // (frame-ancestors only. A script-src / connect-src added later must allow
+      // https://static.cloudflareinsights.com and https://cloudflareinsights.com for Web Analytics.)
       if (pathname.startsWith('/dashboard')) {
         c.res.headers.set('X-Frame-Options', 'DENY');
         c.res.headers.set('Content-Security-Policy', "frame-ancestors 'none'");

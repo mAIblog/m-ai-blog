@@ -10,6 +10,11 @@ import {
   requestUrl,
   serverEnv,
 } from '../lib/site-server.ts';
+import {
+  WEB_ANALYTICS_BEACON_SRC,
+  webAnalyticsBeaconConfig,
+  webAnalyticsTokenFor,
+} from '../lib/web-analytics.ts';
 import '@m-ai-blog/markdown/katex.css';
 import '../styles/site.css';
 import '../styles.css';
@@ -36,6 +41,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const mode = cookieMode === 'light' || cookieMode === 'dark' ? cookieMode : 'system';
   const ogImage = new URL(site.ogpUrl ?? '/brand/ogp.png', url.origin).toString();
   const { layout, scheme, name: themeName } = theme.manifest;
+  const analyticsToken = webAnalyticsTokenFor(serverEnv(), url.pathname);
 
   return (
     <>
@@ -153,6 +159,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           </div>
         </footer>
       </div>
+      {analyticsToken && (
+        <script
+          defer
+          src={WEB_ANALYTICS_BEACON_SRC}
+          data-cf-beacon={webAnalyticsBeaconConfig(analyticsToken)}
+        />
+      )}
     </>
   );
 }
