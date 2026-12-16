@@ -1,0 +1,50 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9ZM84TYBWE1JQ6QQSPW0261",
+  "strategy": "manual-commit",
+  "branch": "feat/kumihimo-preview",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "CHANGELOG.md",
+    "README.md",
+    "apps/web/src/components/editor/dashboard-shell.tsx",
+    "apps/web/src/components/editor/fence-plugins-context.test.ts",
+    "apps/web/src/components/editor/fence-plugins-context.ts",
+    "apps/web/src/components/editor/fence-plugins.ts",
+    "apps/web/src/components/editor/markdown-preview.tsx",
+    "apps/web/src/pages/dashboard/_layout.tsx",
+    "plugins/kumihimo/package.json",
+    "plugins/kumihimo/src/fences.ts",
+    "plugins/kumihimo/src/index.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 36,
+    "cache_creation_tokens": 126804,
+    "cache_read_tokens": 4420560,
+    "output_tokens": 14038,
+    "api_call_count": 18
+  },
+  "redaction": {
+    "replacements": 106721,
+    "layers": {
+      "betterleaks": 22,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 67,
+      "credentialed_uri": 0,
+      "entropy": 114421,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
