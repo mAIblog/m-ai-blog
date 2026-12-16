@@ -3,7 +3,7 @@
  * root package.json, apps/* and packages/* carry the same value, and packages/server/src/version.test.ts keeps them
  * in sync. Plugins keep their own versions.
  */
-export const MAIBLOG_VERSION = '0.3.0';
+export const MAIBLOG_VERSION = '0.4.0';
 
 export const MAIBLOG_REPOSITORY_URL = 'https://github.com/mAIblog/m-ai-blog';
 export const MAIBLOG_HOMEPAGE_URL = 'https://maiblog.dev';

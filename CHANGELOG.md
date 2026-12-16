@@ -4,6 +4,8 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
 ### Added
 
 - ブログの見た目の設定 (ダッシュボードのブログ画面「見た目」、ブログのオーナー・管理者だけ)。アイコン・ヘッダー画像のアップロードと取り外し、アクセントカラーの設定ができます (これまでは API だけでした)。アクセントカラーは標準テーマのライト・ダークの背景とのコントラスト比を表示し、3:1 を下回ると注意を出します (保存は止めません)。インスタンスがブログごとの見た目の変更を許可していないときは、その旨を表示して変更できなくします。
@@ -51,6 +53,10 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - 公開 API の記事 (`PublicPost`) に `topics` (frontmatter のトピック。トピックページと同じく前後の空白を除き英字を小文字にして重複なし、64 文字以内を最大 20 件) を追加。
 - 記事ページの「いいね N / ブースト N」の表示を、リアクション (いいねを含む) とブーストの件数に分けました。プラグインのポート `FederationPort.countReactions` は種類ごとの件数 (`emojis`) も返します。
 - Waku を 1.0.0-rc.7 に更新。ページ (HTML) の応答に `Cache-Control: private, no-store` が付くようになりました (これまでは 404 とリダイレクト以外は未指定)。`/feed.xml` と `/sitemap.xml` の `Cache-Control` は変わりません。
+
+### Fixed
+
+- 新着一覧とサイト全体・ブログごとの RSS を、最新の版の公開日時ではなく記事を最初に公開した日時の新しい順に並べるようにしました。取り込んだ記事や後から編集した古い記事が先頭に来ていました。
 
 ### Upgrade notes
 
@@ -142,7 +148,8 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - フッターと NodeInfo に製品のバージョンを表示。
 - 紹介サイト (`apps/site`、https://maiblog.dev)。
 
-[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/mAIblog/m-ai-blog/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/mAIblog/m-ai-blog/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/mAIblog/m-ai-blog/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mAIblog/m-ai-blog/releases/tag/v0.1.0
