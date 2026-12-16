@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_b375aa0a-291f-4234-9d7d-b3e4ebc811ca",
+  "agent_id": "aab68972081c06bfa",
+  "subagent_type": "general-purpose",
+  "task_description": "Article reactions",
+  "token_usage": {
+    "input_tokens": 154,
+    "cache_creation_tokens": 287588,
+    "cache_read_tokens": 16468273,
+    "output_tokens": 69364,
+    "api_call_count": 331
+  },
+  "started_at": "2026-12-16T16:16:20.006725+09:00",
+  "completed_at": "2026-12-16T16:34:15.684593+09:00"
+}
