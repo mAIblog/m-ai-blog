@@ -4,6 +4,10 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Added
+
+- SEO: 翻訳のある記事の JSON-LD に、原文には `workTranslation` (翻訳版の一覧)、翻訳版には `translationOfWork` (原文) を入れるようにしました。URL は hreflang の alternate と同じです。
+
 ## [0.4.0] - 2026-12-16
 
 ### Added

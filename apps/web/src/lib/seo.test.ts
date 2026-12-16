@@ -138,6 +138,39 @@ describe('postJsonLd', () => {
     });
   });
 
+  it('links a translation to its original and the original to its translations', () => {
+    const original = 'https://blog.test/@alice/hello';
+    const translated = postJsonLd({
+      ...base,
+      translationOf: { url: original, locale: 'ja' },
+    }) as { '@graph': Array<Record<string, unknown>> };
+    expect(translated['@graph'][0]).toMatchObject({
+      translationOfWork: {
+        '@type': 'BlogPosting',
+        '@id': `${original}#article`,
+        url: original,
+        inLanguage: 'ja',
+      },
+    });
+    expect(JSON.parse(JSON.stringify(translated['@graph'][0]))).not.toHaveProperty(
+      'workTranslation',
+    );
+
+    const source = postJsonLd({
+      ...base,
+      url: original,
+      locale: 'ja',
+      translations: [{ url: base.url, locale: 'en' }],
+    }) as { '@graph': Array<Record<string, unknown>> };
+    expect(source['@graph'][0]).toMatchObject({
+      workTranslation: [{ '@type': 'BlogPosting', '@id': `${base.url}#article`, inLanguage: 'en' }],
+    });
+    expect(JSON.parse(JSON.stringify(source['@graph'][0]))).not.toHaveProperty('translationOfWork');
+    // Without translations neither field is set.
+    const plain = postJsonLd(base) as { '@graph': Array<Record<string, unknown>> };
+    expect(JSON.parse(JSON.stringify(plain['@graph'][0]))).not.toHaveProperty('workTranslation');
+  });
+
   it('lets an org publish its posts and leaves out empty fields', () => {
     const data = postJsonLd({
       ...base,

@@ -126,6 +126,17 @@ export default async function PostPage({
           imageUrl,
           locale: current?.locale ?? SITE_LANGUAGE,
           topics: post.topics,
+          // Translations link to each other: the original lists its translations, a translation
+          // names its original. Same URLs as the hreflang alternates.
+          translationOf:
+            current && !current.source && xDefault
+              ? { url: new URL(xDefault.path, url.origin).toString(), locale: xDefault.locale }
+              : null,
+          translations: current?.source
+            ? languages
+                .filter((l) => !l.current)
+                .map((l) => ({ url: new URL(l.path, url.origin).toString(), locale: l.locale }))
+            : [],
         })}
       />
 
