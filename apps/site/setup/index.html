@@ -137,6 +137,12 @@ pnpm exec wrangler queues create m-ai-blog-federation   <span class="c"># 名前
                 に書きます。サイトキーとシークレットキーの両方が無いと、問い合わせフォームは有効にできず、ページも出ません。公式のテスト用キーは本番では使えません
                 (未設定とみなします)。
               </li>
+              <li>
+                サイト内検索の上限 <code>SEARCH_LIMITER</code> (送信元 IP ごとに 60 秒 20 回、<code
+                  >namespace_id</code
+                >
+                は既定で 4104) も <code>ratelimits</code> にそのまま残します。
+              </li>
             </ul>
           </section>
 
@@ -249,6 +255,13 @@ pnpm exec wrangler deploy</code></pre>
               >
               と <code>TURNSTILE_SITE_KEY</code> /
               <code>TURNSTILE_SECRET_KEY</code> も設定してください。
+            </p>
+            <p>
+              マイグレーション 0020 (<code>0020_topics_search.sql</code>)
+              で、検索とトピックページ用のテーブルとトリガーが加わり、配信済みの記事が索引されます。<code
+                >SEARCH_LIMITER</code
+              >
+              も <code>ratelimits</code> に加えてください。
             </p>
             <pre tabindex="0"><code>git pull
 pnpm install

@@ -94,6 +94,10 @@ pnpm dev                                            <span class="c"># http://loc
                 keys count as not set on a public deployment.
               </li>
               <li>
+                Keep the <code>SEARCH_LIMITER</code> binding for site search (20 searches per IP per
+                60 s; <code>namespace_id</code> 4104 by default).
+              </li>
+              <li>
                 Set the secrets <code>BETTER_AUTH_SECRET</code> and
                 <code>BOOTSTRAP_TOKEN</code> (required; e.g. <code>openssl rand -hex 32</code>),
                 optionally <code>PREVIEW_SECRET</code>, GitHub login and
@@ -104,7 +108,8 @@ pnpm dev                                            <span class="c"># http://loc
                 <code>wrangler d1 migrations apply DB --remote</code> (this changes the production
                 schema). When updating, migration 0013 adds the agent rate limit settings, so apply
                 it before you deploy. Migration 0017 adds the contact form settings and their daily
-                counters.
+                counters. Migration 0020 adds the search and topic tables and their triggers, and
+                indexes the delivered posts.
               </li>
               <li><code>pnpm build</code>, then <code>wrangler deploy</code>.</li>
               <li>

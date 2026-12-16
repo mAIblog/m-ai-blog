@@ -6,6 +6,7 @@ import { accentStyle } from '../../../lib/blog-page.ts';
 import { formatDate, isoDate } from '../../../lib/format.ts';
 import { atLeast, languageLabel, loadPublicPost, wasUpdated } from '../../../lib/post-page.ts';
 import { ReportButton } from '../../../components/site/moderation.tsx';
+import { TopicLinks } from '../../../components/site/topic-list.tsx';
 import { getViewer, requestUrl } from '../../../lib/site-server.ts';
 import { visibleToc } from '../../../lib/toc.ts';
 
@@ -140,6 +141,7 @@ export default async function PostPage({
             <a href={`${base}/revisions`}>更新履歴 ({versions} リビジョン)</a>
           )}
         </p>
+        <TopicLinks topics={post.topics} base={`/@${post.author.handle}`} />
         {post.canonicalUrl && (
           <p className="post-origin">
             この記事の元の掲載先:{' '}

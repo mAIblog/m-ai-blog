@@ -1,4 +1,4 @@
-import { MAIBLOG_VERSION, releaseUrlOf } from '@m-ai-blog/core';
+import { MAIBLOG_VERSION, MAX_SEARCH_QUERY_LENGTH, releaseUrlOf } from '@m-ai-blog/core';
 import type { ReactNode } from 'react';
 import { ThemeToggle } from '../components/site/theme-toggle.tsx';
 import { pageOwnsOgImage } from '../lib/og-image.ts';
@@ -102,6 +102,15 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               <p className="site-tagline">{site.tagline}</p>
             )}
             <nav className="site-nav" aria-label="サイト">
+              <form className="site-search" action="/search" method="get" role="search">
+                <input
+                  type="search"
+                  name="q"
+                  maxLength={MAX_SEARCH_QUERY_LENGTH}
+                  placeholder="記事を検索"
+                  aria-label="記事を検索"
+                />
+              </form>
               {viewer ? (
                 <>
                   <a href="/me">マイページ</a>

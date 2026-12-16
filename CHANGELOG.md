@@ -16,13 +16,19 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - プライバシーポリシーの雛形に、問い合わせフォームで受け取る情報と扱いを追加。
 - 紹介サイトのセットアップに、Turnstile のキーと `CONTACT_LIMITER`、migration 0017 の案内を追加。
 - `contact` を予約スラッグに追加 (`/@handle/contact` と衝突するため。既存の記事のスラッグはそのまま)。
+- トピックページ。記事の frontmatter の `topics` (Zenn 互換) ごとに、インスタンス全体の `/topics/<topic>` と、ブログごとの `/@handle/topics/<topic>` で記事を新しい順に一覧します (20 件ずつ、10 ページまで)。トピックは前後の空白を除き英字を小文字にしてまとめます (`TypeScript` と `typescript` は同じ)。記事ページのトピックはリンクになりました。記事の無いトピックは 404 です。
+- サイト内検索 `/search?q=`。配信済みの公開記事のタイトルと本文から、スペースで区切ったすべての語を含む記事を探します (部分一致、英字の大文字小文字は区別しない、日本語は 1 文字から)。結果では一致した語を強調し、本文の一致箇所の前後を表示します。ヘッダーに検索欄を追加しました。クエリは 100 文字・5 語まで、送信元 IP ごとに 60 秒 20 回まで (`SEARCH_LIMITER`)。
+- トピックページと検索に出るのは、配信済み (猶予が明けた) の公開記事だけです。下書き・承認待ち・猶予中・配信を取り消した記事・非公開・削除済み・プレビューは出ません。
 
 ### Changed
 
+- `/robots.txt` に `Disallow: /search` を追加 (検索結果のページは `noindex` も付けます)。
 - Waku を 1.0.0-rc.7 に更新。ページ (HTML) の応答に `Cache-Control: private, no-store` が付くようになりました (これまでは 404 とリダイレクト以外は未指定)。`/feed.xml` と `/sitemap.xml` の `Cache-Control` は変わりません。
 
 ### Upgrade notes
 
+- migration `0020_topics_search` を適用してからデプロイしてください: 検索とトピックの読み取り用テーブル `search_documents` / `post_topics` と、`posts` のトリガーを作り、配信済みの既存記事を索引します。FTS5 などの仮想テーブルは使っていないので、`wrangler d1 export` は今までどおり使えます。
+- `wrangler.jsonc` の `ratelimits` に `SEARCH_LIMITER` (`namespace_id` 4104、60 秒に 20 回) を追加しました (トップレベルと `env.production`)。独自の設定を使っている場合は同じ行を加え、`namespace_id` がアカウント内のほかの Worker と重ならないようにしてください。無くても動きますが、検索に IP ごとの上限がかかりません (本番では警告をログに出します)。
 - migration `0018_logo_dark` を適用してからデプロイしてください: `instance_settings` にダークモード用のロゴの列 (`logo_dark_asset_id`) を追加します。
 - migration `0017_contact_forms` を適用してからデプロイしてください: `instance_settings` に運営者フォームの列を追加し、`blog_contact_forms` と `contact_daily_counts` を作ります。
 - 問い合わせフォームを使うなら、Cloudflare のダッシュボードで Turnstile のウィジェットを作り、サイトキーを `vars.TURNSTILE_SITE_KEY` に、シークレットキーを `wrangler secret put TURNSTILE_SECRET_KEY` で設定してください。両方が無いとフォームは有効にできず、ページも出ません。ローカル開発は `.dev.vars.example` の Cloudflare 公式のテスト用キーを使えます。

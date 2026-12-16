@@ -2,6 +2,7 @@ import type { Id } from '../domain.ts';
 import { notFound } from '../errors.ts';
 import { buildAtom, buildRss, type Feed, type FeedItem } from '../feed.ts';
 import type { ActorRecord, PublishedEntry } from '../repository.ts';
+import { topicsFromFrontmatter } from '../search/query.ts';
 import { compareRevisionDisplayLevels } from '../settings/revision-display.ts';
 import type { ServiceContext } from './context.ts';
 import {
@@ -46,6 +47,8 @@ export interface PublicPost {
   articleType: 'tech' | 'idea' | null;
   /** False when the frontmatter says `toc: false`: the page shows no table of contents. */
   toc: boolean;
+  /** Topics of the published revision, normalized as topic pages use them (normalizeTopic). */
+  topics: string[];
   author: PublicActor;
   /** The member who wrote an org post, when the org shows authors. */
   writer: { name: string; handle: string | null } | null;
@@ -290,14 +293,16 @@ export function tocEnabled(frontmatter: unknown): boolean {
 }
 
 /** Eye-catch emoji, article type and toc switch from Zenn-style frontmatter (absent or malformed: null). */
-function articleMeta(frontmatter: unknown): Pick<PublicPost, 'emoji' | 'articleType' | 'toc'> {
+function articleMeta(
+  frontmatter: unknown,
+): Pick<PublicPost, 'emoji' | 'articleType' | 'toc' | 'topics'> {
   const record = frontmatterRecord(frontmatter);
   const emoji =
     typeof record.emoji === 'string' && record.emoji.trim() !== '' && record.emoji.length <= 32
       ? record.emoji.trim()
       : null;
   const articleType = record.type === 'tech' || record.type === 'idea' ? record.type : null;
-  return { emoji, articleType, toc: record.toc !== false };
+  return { emoji, articleType, toc: record.toc !== false, topics: topicsFromFrontmatter(record) };
 }
 
 function latest(entries: PublishedEntry[]): Date {

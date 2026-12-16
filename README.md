@@ -134,6 +134,7 @@ pnpm db:migrate:local   # wrangler d1 migrations apply DB --local
    - メール送信 (Cloudflare Email Sending) を使うなら、送信ドメインを Email Sending に登録し (`pnpm exec wrangler email sending enable <domain>`)、`"send_email": [{ "name": "EMAIL" }]` バインディングと `vars.MAIL_FROM` (例: `"mAIblog <noreply@maiblog.dev>"`。アドレスは登録済みドメインのもの) を追加する。公式インスタンスの `env.production` には両方入っています。どちらかが無いとメールは送られずログに出力されるだけで、パスワード再設定などがメールで届きません。
    - パスキーの rpID は `BETTER_AUTH_URL` のホスト名になります。URL を変えると登録済みのパスキーは使えなくなります。
    - 問い合わせフォームを使うなら: Cloudflare のダッシュボードで Turnstile のウィジェットを作り (ホスト名に公開ドメインを登録)、サイトキーを `vars.TURNSTILE_SITE_KEY` に、シークレットキーを secret の `TURNSTILE_SECRET_KEY` に設定します。両方が無いと問い合わせフォームは有効にできず、ページも出ません (fail closed)。送信元 IP ごとの上限 `CONTACT_LIMITER` (60 秒に 5 回、`namespace_id` 4103) は `ratelimits` に入っています。ローカルでは `.dev.vars.example` にある Cloudflare 公式のテスト用キーを使えます (公開 URL の構成ではテスト用キーは未設定とみなします)。メールで受け取るには `EMAIL` と `MAIL_FROM` の設定が要ります (無ければ Webhook だけで受け取れます)。
+   - サイト内検索の送信元 IP ごとの上限 `SEARCH_LIMITER` (60 秒に 20 回、`namespace_id` 4104) も `ratelimits` に入っています。無くても検索は動きますが、上限がかかりません。
    - MCP のバースト制限用の `ratelimits` (`MCP_CALL_LIMITER` 60 回 / 60 秒、`MCP_WRITE_LIMITER` 10 回 / 60 秒) は作成するリソースが無く、`namespace_id` はアカウント内で一意な任意の整数です (同じアカウントの別の Worker と重ならない値にする)。`env` ごとに書く必要があります。無くても KV で代わりに数えます。
 
 3. シークレットを登録する:

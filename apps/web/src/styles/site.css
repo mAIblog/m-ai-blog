@@ -480,6 +480,81 @@
     font-weight: 600;
   }
 
+  /* ---- topics & search (design §4.3) ---- */
+
+  .post-topics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0.75rem 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.8rem;
+  }
+
+  .post-topics a {
+    display: inline-block;
+    padding: 0.1rem 0.6rem;
+    border: 1px solid var(--mb-color-border);
+    border-radius: 999px;
+    color: var(--mb-color-text-muted);
+    text-decoration: none;
+  }
+
+  .post-topics a:hover {
+    border-color: var(--mb-color-accent);
+    color: var(--mb-color-text);
+  }
+
+  .page-kicker {
+    margin: 0 0 0.25rem;
+    color: var(--mb-color-text-muted);
+    font-size: 0.85rem;
+  }
+
+  .page-kicker a {
+    color: inherit;
+  }
+
+  .site-search input,
+  .search-form input {
+    padding: 0.3rem 0.6rem;
+    border: 1px solid var(--mb-color-border);
+    border-radius: var(--mb-radius-sm);
+    background: var(--mb-color-bg);
+    color: var(--mb-color-text);
+    font: inherit;
+    font-size: 0.85rem;
+  }
+
+  .site-search {
+    margin: 0;
+  }
+
+  .site-search input {
+    width: 10rem;
+  }
+
+  .search-form {
+    display: flex;
+    gap: 0.5rem;
+    margin: 0 0 0.5rem;
+  }
+
+  .search-form input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.45rem 0.7rem;
+    font-size: 1rem;
+  }
+
+  .search-results mark {
+    padding: 0 0.1em;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--mb-color-accent) 25%, transparent);
+    color: inherit;
+  }
+
   /* ---- table of contents (components/site/article-toc.tsx) ---- */
 
   .post.has-toc {

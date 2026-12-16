@@ -63,6 +63,9 @@
     // Contact form submissions per IP address. Keep in sync with CONTACT_BURST_LIMIT
     // (packages/server/src/routes/contact.ts).
     { "name": "CONTACT_LIMITER", "namespace_id": "4103", "simple": { "limit": 5, "period": 60 } },
+    // Site searches (/search) per IP address. Keep in sync with SEARCH_BURST_LIMIT
+    // (packages/server/src/search.ts).
+    { "name": "SEARCH_LIMITER", "namespace_id": "4104", "simple": { "limit": 20, "period": 60 } },
   ],
   "vars": {
     "BETTER_AUTH_URL": "http://localhost:3000",
@@ -118,6 +121,11 @@
           "name": "CONTACT_LIMITER",
           "namespace_id": "4103",
           "simple": { "limit": 5, "period": 60 },
+        },
+        {
+          "name": "SEARCH_LIMITER",
+          "namespace_id": "4104",
+          "simple": { "limit": 20, "period": 60 },
         },
       ],
       "vars": {

@@ -60,4 +60,9 @@ export interface ServerEnv {
    * Optional: without it only the daily limit per form applies.
    */
   CONTACT_LIMITER?: RateLimit;
+  /**
+   * Workers Rate Limiting binding for site searches per IP address (20 per 60 s, design §4.3).
+   * Optional: without it searches are limited only by the query length and page caps.
+   */
+  SEARCH_LIMITER?: RateLimit;
 }
