@@ -1,0 +1,64 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9ZJMG32FG84AV8VKT1YT958",
+  "strategy": "manual-commit",
+  "branch": "feat/kumihimo-plugin",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "CHANGELOG.md",
+    "README.md",
+    "apps/web/mai.config.ts",
+    "apps/web/package.json",
+    "package.json",
+    "packages/markdown/src/fences.test.ts",
+    "packages/markdown/src/index.ts",
+    "packages/markdown/src/plugins/fences.ts",
+    "packages/markdown/src/render.ts",
+    "packages/markdown/src/sanitize.ts",
+    "packages/markdown/src/types.ts",
+    "packages/markdown/styles.css",
+    "packages/plugin-sdk/src/host.ts",
+    "packages/plugin-sdk/src/types.ts",
+    "packages/server/src/renderer.ts",
+    "packages/server/src/services.ts",
+    "plugins/activitypub/src/objects.ts",
+    "plugins/kumihimo/package.json",
+    "plugins/kumihimo/scripts/verify-workers.mjs",
+    "plugins/kumihimo/scripts/worker-entry.ts",
+    "plugins/kumihimo/src/index.ts",
+    "plugins/kumihimo/src/kumihimo.test.ts",
+    "plugins/kumihimo/src/render.ts",
+    "plugins/kumihimo/tsconfig.json",
+    "pnpm-lock.yaml"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 58,
+    "cache_creation_tokens": 87694,
+    "cache_read_tokens": 8718360,
+    "output_tokens": 39101,
+    "api_call_count": 29
+  },
+  "redaction": {
+    "replacements": 106658,
+    "layers": {
+      "betterleaks": 22,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 67,
+      "credentialed_uri": 0,
+      "entropy": 114358,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
