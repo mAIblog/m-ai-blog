@@ -18,7 +18,7 @@
     "typecheck": "tsc -p packages/core && tsc -p packages/db && tsc -p packages/theme && tsc -p packages/markdown && tsc -p packages/plugin-sdk && tsc -p packages/server && tsc -p plugins/activitypub && tsc -p plugins/i18n && tsc -p plugins/zenn-import && tsc -p apps/web && tsc -p apps/ogp && tsc -p apps/site"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261211.1",
+    "@cloudflare/workers-types": "5.20261214.1",
     "typescript": "7.0.2",
     "vite-plus": "1.10.0",
     "wrangler": "4.173.1"
