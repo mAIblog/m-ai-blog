@@ -1,0 +1,57 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9YY6QZ4SKVZS726KXZMWYQC",
+  "strategy": "manual-commit",
+  "branch": "feat/reactions",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "apps/web/src/lib/post-page.ts",
+    "apps/web/src/pages/@[handle]/index.tsx",
+    "apps/web/src/pages/_root.tsx",
+    "apps/web/src/pages/index.tsx",
+    "packages/core/src/site/repository.ts",
+    "packages/core/src/site/site-service.ts",
+    "packages/db/src/site-repository.ts",
+    "packages/server/src/index.ts",
+    "packages/server/src/routes/site.ts",
+    "packages/server/src/site.test.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 12,
+    "cache_creation_tokens": 7828,
+    "cache_read_tokens": 1456882,
+    "output_tokens": 1607,
+    "api_call_count": 5,
+    "subagent_tokens": {
+      "input_tokens": 70,
+      "cache_creation_tokens": 334817,
+      "cache_read_tokens": 10625056,
+      "output_tokens": 19459,
+      "api_call_count": 35
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 106495,
+    "layers": {
+      "betterleaks": 10,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 62,
+      "credentialed_uri": 0,
+      "entropy": 114212,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
