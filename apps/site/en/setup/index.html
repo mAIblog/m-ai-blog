@@ -94,6 +94,15 @@ pnpm dev                                            <span class="c"># http://loc
                 keys count as not set on a public deployment.
               </li>
               <li>
+                For optional analytics, add your public host name under Web Analytics → Add a site
+                in the Cloudflare dashboard, and put the <code>token</code> from the
+                <code>data-cf-beacon</code> attribute of the JS snippet (Manage site) in
+                <code>vars.CF_WEB_ANALYTICS_TOKEN</code>. Public pages then load the cookie-free
+                beacon; previews, the dashboard, admin and sign-in pages never do. On a domain
+                proxied by Cloudflare, switch Manage site to "Enable with JS Snippet installation":
+                the default automatic setup would inject it into every page.
+              </li>
+              <li>
                 Set the secrets <code>BETTER_AUTH_SECRET</code> and
                 <code>BOOTSTRAP_TOKEN</code> (required; e.g. <code>openssl rand -hex 32</code>),
                 optionally <code>PREVIEW_SECRET</code>, GitHub login and
@@ -104,7 +113,13 @@ pnpm dev                                            <span class="c"># http://loc
                 <code>wrangler d1 migrations apply DB --remote</code> (this changes the production
                 schema). When updating, migration 0013 adds the agent rate limit settings, so apply
                 it before you deploy. Migration 0017 adds the contact form settings and their daily
-                counters.
+                counters. Record a D1 Time Travel bookmark first (<code
+                  >wrangler d1 time-travel info</code
+                >) so you can go back; backup and recovery steps are in
+                <a href="https://github.com/mAIblog/m-ai-blog/blob/main/docs/operations.md"
+                  >docs/operations.md</a
+                >
+                (Japanese).
               </li>
               <li><code>pnpm build</code>, then <code>wrangler deploy</code>.</li>
               <li>

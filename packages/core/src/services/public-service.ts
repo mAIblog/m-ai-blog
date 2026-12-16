@@ -44,6 +44,8 @@ export interface PublicPost {
   /** Zenn-style frontmatter of the published revision, for themes (eye-catch emoji, tech/idea). */
   emoji: string | null;
   articleType: 'tech' | 'idea' | null;
+  /** Topics (tags) from the frontmatter, for keywords and article:tag. */
+  topics: string[];
   /** False when the frontmatter says `toc: false`: the page shows no table of contents. */
   toc: boolean;
   author: PublicActor;
@@ -289,15 +291,28 @@ export function tocEnabled(frontmatter: unknown): boolean {
   return frontmatterRecord(frontmatter).toc !== false;
 }
 
-/** Eye-catch emoji, article type and toc switch from Zenn-style frontmatter (absent or malformed: null). */
-function articleMeta(frontmatter: unknown): Pick<PublicPost, 'emoji' | 'articleType' | 'toc'> {
+/** Topics of a revision's frontmatter for a public page: trimmed, unique, at most 20 of 64 chars. */
+export function publicTopics(frontmatter: unknown): string[] {
+  const { topics } = frontmatterRecord(frontmatter);
+  if (!Array.isArray(topics)) return [];
+  const names = topics
+    .filter((t): t is string => typeof t === 'string')
+    .map((t) => t.trim())
+    .filter((t) => t !== '' && t.length <= 64);
+  return [...new Set(names)].slice(0, 20);
+}
+
+/** Eye-catch emoji, article type, topics and toc switch from Zenn-style frontmatter (absent or malformed: null / []). */
+function articleMeta(
+  frontmatter: unknown,
+): Pick<PublicPost, 'emoji' | 'articleType' | 'topics' | 'toc'> {
   const record = frontmatterRecord(frontmatter);
   const emoji =
     typeof record.emoji === 'string' && record.emoji.trim() !== '' && record.emoji.length <= 32
       ? record.emoji.trim()
       : null;
   const articleType = record.type === 'tech' || record.type === 'idea' ? record.type : null;
-  return { emoji, articleType, toc: record.toc !== false };
+  return { emoji, articleType, topics: publicTopics(record), toc: record.toc !== false };
 }
 
 function latest(entries: PublishedEntry[]): Date {

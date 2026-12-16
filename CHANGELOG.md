@@ -10,6 +10,11 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - ブログのダークモード用のアイコン (任意)。アイコンとは別にアップロードでき、ダークモード (OS の設定、またはテーマ切り替えでダークを選んだとき) にはアイコンの代わりに表示します。サイトのダークモード用のロゴと同じ仕組み (`.logo-light` / `.logo-dark`) で、アイコンを設定しているときだけ使います。
 - 記事ページに、ブログ名の横のアイコンと、上部のヘッダー画像 (細い帯) を表示するようにしました (これまではブログのトップだけ)。
 - ActivityPub: ブログのアイコンとヘッダー画像を Actor の `icon` / `image` として配信します (インスタンスが見た目の変更を許可しているときだけ。ダークモード用のアイコンは送りません)。ほかのサーバーには、次に Actor を取りに来たときに反映されます。
+- SEO: 構造化データ (JSON-LD) の著者・発行者 (ブログ) の `image` にブログのアイコンを入れるようにしました (設定しているときだけ)。
+- 運用の手順書 [docs/operations.md](docs/operations.md) (日本語)。D1 の Time Travel (ブックマークの記録と復元、保持期間は Workers Paid で 30 日 / Free で 7 日)、`wrangler d1 export` による定期エクスポートと新しいデータベースへの戻し方、R2 のバックアップの選択肢 (rclone、Super Slurper、バックアップ用バケットのバケットロック)、ブログのエクスポート API、KV・Queues・secrets の作り直し、migration を適用する前の手順、障害時のチェックリストをまとめました。README と紹介サイトのセットアップからリンクしています。
+- Cloudflare Web Analytics (任意)。var `CF_WEB_ANALYTICS_TOKEN` にサイトトークンを設定すると、ブログの公開ページにビーコンを入れます。未設定なら何も出しません。プレビュー (URL のトークンで未公開の版が開けるため)、ダッシュボード・管理画面・アカウント・マイページ (運営者や著者の作業画面のため)、ログイン・登録・パスワード再設定 (URL に一度きりのトークンが入ることがあるため) には入れません。紹介サイトはビルド時の `VITE_CF_WEB_ANALYTICS_TOKEN` で同様に入れられます。
+- プライバシーポリシーの雛形に「アクセス解析」(Cloudflare Web Analytics、Cookie を使わない) の節を追加。使わない場合は節を消してください。
+- 紹介サイトのセットアップに、Web Analytics のトークンの取り方と、アップデートの前に Time Travel のブックマークを記録する案内を追加。
 - ダークモード用のロゴ (任意)。サイト設定 `/admin/site` の「ロゴ・アイコン・OGP」でロゴとは別にアップロードでき、ダークモード (OS の設定、またはテーマ切り替えでダークを選んだとき) にはロゴの代わりに表示します。ロゴを設定しているときだけ使い、未登録ならダークモードでも今のロゴのままです。形式と上限はロゴと同じ (PNG / JPEG / WebP / GIF / AVIF、2MB まで、SVG は不可)。
 - 問い合わせフォーム (任意、既定は無効)。インスタンスの運営者あての `/contact` (サイト設定 `/admin/site` で有効化、有効ならフッターにリンク) と、ブログごとの `/@handle/contact` (ブログ設定で、ブログを管理できる人が有効化。有効ならブログのトップと記事ページにリンク) の 2 種類です。ページの目立つ位置に、運営者のフォームは「各ブログの記事や著者への問い合わせは受け付けていません」、ブログのフォームは「このサイト (mAIblog インスタンス) の運営者への問い合わせではありません」と書きます (運営者のフォームが開いていれば、ブログのフォームからそちらへリンク)。
   - 受け取り方はメールと Webhook のどちらか、または両方。実際に届く送り先が 1 つも無くなったフォーム (送り先の確認済みアドレスが外れた、Webhook が停止中など) は公開せず (404)、設定画面に「現在届く送り先がないため公開されていません」と表示します。メールの宛先は入力できず、確認済みメールアドレスを持つ管理者 (ブログならオーナー・管理者) から選びます。メールを送れない本番構成 (`EMAIL` / `MAIL_FROM` が未設定) ではメールの送り先を選んだまま有効にできず (設定画面に理由を表示)、配送も失敗として扱います。ローカルでコンソールに出すときも本文は出しません。送信者が入力したアドレスは Reply-To に入れ、本文に未確認のアドレスと明記します。件名などのヘッダには改行を入れません。
@@ -20,15 +25,24 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - プライバシーポリシーの雛形に、問い合わせフォームで受け取る情報と扱いを追加。
 - 紹介サイトのセットアップに、Turnstile のキーと `CONTACT_LIMITER`、migration 0017 の案内を追加。
 - `contact` を予約スラッグに追加 (`/@handle/contact` と衝突するため。既存の記事のスラッグはそのまま)。
+- SEO: 構造化データ (JSON-LD) を出力。記事ページに `BlogPosting` (見出し・説明・公開日時・更新日時・著者・発行者・画像・言語・トピック) と `BreadcrumbList`、ブログのトップに `Blog` (掲載中の記事つき) と `BreadcrumbList`、サイトのトップに `WebSite` (`/search?q=` の `SearchAction` つき)。JSON の `<` `>` `&` は Unicode エスケープして埋め込み、記事のタイトルなどから `</script>` を差し込めないようにしています。
+- SEO: 記事ページに `article:modified_time` (更新を表示しない記事は公開日時)、`article:author` (ブログ、Org で執筆者を表示するならその人のページ)、トピックごとの `article:tag`、翻訳がある記事の `og:locale:alternate` を追加。全ページに `og:locale` を追加。
+- SEO: ログイン・新規登録・パスワード再設定・アカウント・マイページ・ダッシュボード・管理画面・プレビュー・記事の更新履歴と差分のページ、404 に `noindex` (`<meta name="robots">` と `X-Robots-Tag`) を付けるようにしました。
+- 紹介サイトのトップ (日本語・英語) に `WebSite` と `SoftwareApplication` の構造化データを追加。
 
 ### Changed
 
 - ブログの見た目の変更 (`PUT /api/blogs/:id/appearance`) を Web のセッションからだけ受け付けるようにしました (MCP / OAuth のトークンでは不可)。変更は従来どおり監査ログ (`blog.appearance`) に記録します。
+- `<html lang>` を表示中の記事の言語にしました。翻訳バージョン (`?lang=en` や翻訳のスラッグ) を開いたときは `lang="en"` と `og:locale` `en_US` になります (これまではどのページも `ja`)。記事以外のページは今までどおり `ja` です。
+- サイトのトップに `canonical` と `og:url` を追加し、サイトの説明文 (タグライン) を `og:description` にも使うようにしました。
+- ブログのトップの 2 ページ目以降の `canonical` を、1 ページ目ではなくそのページ自身 (`?page=N`) にしました (Google の推奨に合わせ、古い記事の一覧もクロールされるように)。`og:url` も追加。
+- 公開 API の記事 (`PublicPost`) に `topics` (frontmatter のトピック。前後の空白を除き重複なし、64 文字以内を最大 20 件) を追加。
 - Waku を 1.0.0-rc.7 に更新。ページ (HTML) の応答に `Cache-Control: private, no-store` が付くようになりました (これまでは 404 とリダイレクト以外は未指定)。`/feed.xml` と `/sitemap.xml` の `Cache-Control` は変わりません。
 
 ### Upgrade notes
 
 - migration `0019_blog_icon_dark` を適用してからデプロイしてください: `blogs` にダークモード用のアイコンの列 (`icon_dark_asset_id`) を追加します。
+- アクセス解析を使うなら、Cloudflare のダッシュボードの Web Analytics でサイトを追加し、トークンを `vars.CF_WEB_ANALYTICS_TOKEN` に設定してください (secret ではありません)。Cloudflare にプロキシされたドメインでは、自動の埋め込みのままだとダッシュボードやプレビューにも入るので、「Enable with JS Snippet installation」に切り替えます。既存のプライバシーポリシーは自動では変わらないので、必要なら雛形の「アクセス解析」の節を参考に追記してください。
 - migration `0018_logo_dark` を適用してからデプロイしてください: `instance_settings` にダークモード用のロゴの列 (`logo_dark_asset_id`) を追加します。
 - migration `0017_contact_forms` を適用してからデプロイしてください: `instance_settings` に運営者フォームの列を追加し、`blog_contact_forms` と `contact_daily_counts` を作ります。
 - 問い合わせフォームを使うなら、Cloudflare のダッシュボードで Turnstile のウィジェットを作り、サイトキーを `vars.TURNSTILE_SITE_KEY` に、シークレットキーを `wrangler secret put TURNSTILE_SECRET_KEY` で設定してください。両方が無いとフォームは有効にできず、ページも出ません。ローカル開発は `.dev.vars.example` の Cloudflare 公式のテスト用キーを使えます。
