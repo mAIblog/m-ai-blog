@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_2b7a57fb-4f1d-495f-8c88-76173108fc89",
+  "agent_id": "aa198c9c19c9f84c0",
+  "subagent_type": "general-purpose",
+  "task_description": "Ops docs and analytics",
+  "token_usage": {
+    "input_tokens": 64,
+    "cache_creation_tokens": 175694,
+    "cache_read_tokens": 4205146,
+    "output_tokens": 40658,
+    "api_call_count": 153
+  },
+  "started_at": "2026-12-16T16:07:29.339752+09:00",
+  "completed_at": "2026-12-16T16:16:39.406302+09:00"
+}
