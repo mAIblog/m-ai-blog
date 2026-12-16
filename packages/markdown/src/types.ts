@@ -9,7 +9,8 @@ export type WarningCode =
   | 'code-lang-unsupported'
   | 'html-sanitized'
   | 'frontmatter-invalid'
-  | 'frontmatter-field';
+  | 'frontmatter-field'
+  | 'fence-render';
 
 export interface MarkdownWarning {
   code: WarningCode;
@@ -32,6 +33,26 @@ export interface CodeHighlighter {
   highlight(code: string, lang: string): Promise<string[] | null>;
 }
 
+/** What a fence renderer can do besides returning HTML. */
+export interface FenceRenderContext {
+  /** The fence language as written (lower-cased). */
+  lang: string;
+  /** Adds a render warning, pointing at the fence. */
+  warn(message: string): void;
+}
+
+/**
+ * Replaces fenced code blocks of some languages with HTML produced asynchronously (diagrams
+ * and the like). The HTML goes through an SVG-aware sanitizer of its own (sanitizeFenceHtml)
+ * after the document sanitizer, so it never widens what Markdown authors can write directly.
+ */
+export interface FenceRenderer {
+  /** Fence languages handled (compared lower-case). */
+  langs: readonly string[];
+  /** HTML that replaces the block, or null to leave it as a code block. */
+  render(code: string, ctx: FenceRenderContext): Promise<string | null>;
+}
+
 export interface SanitizeOptions {
   /** Extra tags/attributes to allow, merged into the built-in allow list. */
   allowList?: Record<string, string[]>;
@@ -44,6 +65,8 @@ export interface RenderOptions {
   highlighter?: CodeHighlighter;
   /** markdown-it plugins applied after the built-in ones. */
   plugins?: MarkdownPlugin[];
+  /** Asynchronous renderers for fenced blocks of particular languages (e.g. diagrams). */
+  fences?: readonly FenceRenderer[];
   /** Prefix for footnote ids, to keep them unique when several documents share a page. */
   docId?: string;
   /** Links to these origins are treated as internal (no target/rel attributes). */

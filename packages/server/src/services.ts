@@ -107,6 +107,7 @@ export function buildServices(env: ServerEnv, options: ServiceOptions = {}): Ser
       createMarkdownRenderer({
         internalOrigins: env.BETTER_AUTH_URL ? [env.BETTER_AUTH_URL] : [],
         plugins: async () => (holder.runtime ? holder.runtime.markdownPlugins() : []),
+        fences: async () => (holder.runtime ? holder.runtime.fenceRenderers() : []),
       }),
     hooks: options.hooks ?? new HookBus(),
     blobs: env.MEDIA ? r2BlobStore(env.MEDIA) : null,

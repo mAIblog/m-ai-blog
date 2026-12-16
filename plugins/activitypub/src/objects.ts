@@ -20,6 +20,7 @@ import {
   type PostRecord,
   type RevisionRecord,
 } from '@m-ai-blog/core';
+import { replaceFenceBlocks } from '@m-ai-blog/markdown';
 import { Temporal } from 'temporal-polyfill';
 import { repoOf, type ApData } from './types.ts';
 
@@ -114,7 +115,11 @@ export async function buildArticle(c: Context<ApData>, entry: PublishedPost): Pr
   const updated = revised.getTime() > published.getTime() ? revised : null;
   const audience = { to: PUBLIC_COLLECTION, cc: c.getFollowersUri(actor.id) };
 
-  let content = revision.html ?? '';
+  // Diagrams drawn by plugins (inline SVG) do not survive remote sanitizers: link to the page.
+  let content = replaceFenceBlocks(
+    revision.html ?? '',
+    `<p><a href="${escapeHtml(url.href)}">(図は記事のページで表示しています)</a></p>`,
+  );
   const blog = await repo.getBlog(post.blogId);
   if (blog) {
     const display = await effectiveRevisionDisplay(repo, blog, post);

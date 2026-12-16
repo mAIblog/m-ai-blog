@@ -215,6 +215,9 @@ importers:
       '@m-ai-blog/plugin-i18n':
         specifier: workspace:*
         version: link:../../plugins/i18n
+      '@m-ai-blog/plugin-kumihimo':
+        specifier: workspace:*
+        version: link:../../plugins/kumihimo
       '@m-ai-blog/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -455,6 +458,25 @@ importers:
       '@m-ai-blog/server':
         specifier: workspace:*
         version: link:../../packages/server
+
+  plugins/kumihimo:
+    dependencies:
+      '@love-rox/kumihimo-core':
+        specifier: 0.12.1
+        version: 0.12.1
+      '@m-ai-blog/markdown':
+        specifier: workspace:*
+        version: link:../../packages/markdown
+      '@m-ai-blog/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+    devDependencies:
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      miniflare:
+        specifier: 5.20261208.1
+        version: 5.20261208.1(@types/node@26.6.12)
 
   plugins/zenn-import:
     dependencies:
@@ -1512,6 +1534,9 @@ packages:
 
   '@logtape/logtape@2.4.3':
     resolution: {integrity: sha512-EkXZ9QjKT3yTeA3HN3eCNlMJ0heTx3+WIC1RUAH68qvkqIZRwIbRSBzM7vBXSjtf4qSON9h0j9X1gvQeIywr+w==}
+
+  '@love-rox/kumihimo-core@0.12.1':
+    resolution: {integrity: sha512-ptKIFVhTP2+vgnH43ZIWaFiRHi3J45GxJVUZuI0g8yyWks26SYCd7eLeMP68wfRr4YTeR1RsWkBW9gKOGhG1vg==}
 
   '@mixmark-io/domino@2.3.0':
     resolution: {integrity: sha512-O6F8Yv5+hw4yegCsSNg52Jc7r3JSL1S5ZnO6uY5AHtEMz0ujWQOwpT43l0TAzW/HoK3HokTsZD32fPqnDl0l7w==}
@@ -3116,6 +3141,9 @@ packages:
 
   electron-to-chromium@1.5.506:
     resolution: {integrity: sha512-JhFskueBono6E/zOUXtRaCigBZ/jMcHXk5xhm3yIoQxTTSjmtff89uj8JbI7xUxRYuTJ5FhArUlfqF1MkD+wjw==}
+
+  elkjs@0.12.2:
+    resolution: {integrity: sha512-YC42gyUwsOeKWB/EVTr1abEnNhDEoz+qeLshCBufNW0qrJPcxk+/s1lih4Sbke4BOgjficJGvJ2D9jL/QTC/ew==}
 
   emoji-regex-xs@2.0.1:
     resolution: {integrity: sha512-1QFuh8l7LqUcKe24LsPUNzjrzJQ7pgRwp1QMcZ5MX6mFplk2zQ08NVCM84++1cveaUUYtcCYHmeFEuNg16sU4g==}
@@ -5047,6 +5075,10 @@ snapshots:
 
   '@logtape/logtape@2.4.3': {}
 
+  '@love-rox/kumihimo-core@0.12.1':
+    dependencies:
+      elkjs: 0.12.2
+
   '@mixmark-io/domino@2.3.0': {}
 
   '@modelcontextprotocol/client@2.5.0':
@@ -6290,6 +6322,8 @@ snapshots:
       gopd: 1.2.0
 
   electron-to-chromium@1.5.506: {}
+
+  elkjs@0.12.2: {}
 
   emoji-regex-xs@2.0.1: {}
 

@@ -1,5 +1,5 @@
 import type { Renderer } from '@m-ai-blog/core';
-import { renderMarkdown, type MarkdownPlugin } from '@m-ai-blog/markdown';
+import { renderMarkdown, type FenceRenderer, type MarkdownPlugin } from '@m-ai-blog/markdown';
 import { getShikiHighlighter } from '@m-ai-blog/markdown/shiki';
 
 const escapeHtml = (value: string): string =>
@@ -16,15 +16,21 @@ export interface MarkdownRendererOptions {
   highlight?: boolean;
   /** Extra markdown-it plugins (from enabled plugins), resolved per render. */
   plugins?: () => Promise<MarkdownPlugin[]>;
+  /** Fence renderers (from enabled plugins), resolved per render. */
+  fences?: () => Promise<FenceRenderer[]>;
 }
 
 /** Zenn compatible renderer from packages/markdown, with Shiki highlighting. */
 export function createMarkdownRenderer(options: MarkdownRendererOptions = {}): Renderer {
   return {
     async render(markdown) {
-      const plugins = options.plugins ? await options.plugins() : [];
+      const [plugins, fences] = await Promise.all([
+        options.plugins ? options.plugins() : [],
+        options.fences ? options.fences() : [],
+      ]);
       const result = await renderMarkdown(markdown, {
         ...(plugins.length > 0 && { plugins }),
+        ...(fences.length > 0 && { fences }),
         ...(options.highlight !== false && { highlighter: getShikiHighlighter() }),
         internalOrigins: options.internalOrigins ?? [],
         excerptLength: EXCERPT_LENGTH,

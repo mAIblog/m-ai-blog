@@ -11,7 +11,7 @@ import type {
   Services,
   TranslationPort,
 } from '@m-ai-blog/core';
-import type { MarkdownPlugin } from '@m-ai-blog/markdown';
+import type { FenceRenderer, MarkdownPlugin } from '@m-ai-blog/markdown';
 import type { z } from 'zod';
 import type { MessageCatalog } from './messages.ts';
 
@@ -138,6 +138,8 @@ export interface PluginDefinition<Schema extends z.ZodType = z.ZodType> {
   mcpTools?: AnyAgentTool[] | ((ctx: PluginContext<z.output<Schema>>) => AnyAgentTool[]);
   /** markdown-it plugins applied after the built-in ones. */
   markdown?: MarkdownPlugin[];
+  /** Asynchronous renderers for fenced blocks of particular languages (diagrams and the like). */
+  fences?: FenceRenderer[];
   adminPanels?: AdminPanel[];
   /**
    * UI strings by locale (extension point; the site UI itself is Japanese only for now).

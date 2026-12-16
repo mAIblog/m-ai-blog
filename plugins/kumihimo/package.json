@@ -1,0 +1,21 @@
+{
+  "name": "@m-ai-blog/plugin-kumihimo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "verify:workers": "node scripts/verify-workers.mjs"
+  },
+  "dependencies": {
+    "@love-rox/kumihimo-core": "0.12.1",
+    "@m-ai-blog/markdown": "workspace:*",
+    "@m-ai-blog/plugin-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261208.1"
+  }
+}

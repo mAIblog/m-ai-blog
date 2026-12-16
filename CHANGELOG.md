@@ -4,6 +4,11 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Added
+
+- プラグイン `kumihimo` (既定で無効): `kumihimo / `khm のコードブロックを [kumihimo](https://kumihimo.love-rox.cc) の AV 系統図 (SVG) にします。ライトとダークの 2 枚を描き、表示モードに合わせて切り替えます。配線の誤りは保存時の警告に出ます。
+- プラグイン SDK: `fences` で、特定の言語のコードブロックを非同期に描くレンダラを足せるようにしました。出力は SVG 専用の許可リストで通してから記事に入れ、ActivityPub の本文では記事へのリンクに置き換えます。
+
 ## [0.4.3] - 2026-12-16
 
 ### Fixed
