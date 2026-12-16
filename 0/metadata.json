@@ -1,0 +1,137 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9YW2XMAT1GE7R56D2PZJNVA",
+  "session_id": "af8fc394-474e-432c-884a-adf74ca07079",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-16T07:30:41.061552Z",
+  "branch": "feat/topics-search",
+  "checkpoints_count": 1,
+  "save_step_count": 2,
+  "files_touched": [
+    "CHANGELOG.md",
+    "README.md",
+    "apps/site/en/setup/index.html",
+    "apps/site/setup/index.html",
+    "apps/web/src/components/site/search-results.tsx",
+    "apps/web/src/components/site/topic-list.tsx",
+    "apps/web/src/pages.gen.ts",
+    "apps/web/src/pages/@[handle]/[slug]/index.tsx",
+    "apps/web/src/pages/@[handle]/topics/[topic].tsx",
+    "apps/web/src/pages/_layout.tsx",
+    "apps/web/src/pages/search.tsx",
+    "apps/web/src/pages/topics/[topic].tsx",
+    "apps/web/src/styles/site.css",
+    "apps/web/worker-configuration.d.ts",
+    "apps/web/wrangler.jsonc",
+    "docs/design.md",
+    "packages/core/src/index.ts",
+    "packages/core/src/repository.ts",
+    "packages/core/src/search/index.ts",
+    "packages/core/src/search/query.test.ts",
+    "packages/core/src/search/query.ts",
+    "packages/core/src/search/repository.ts",
+    "packages/core/src/search/search-service.ts",
+    "packages/core/src/services/index.ts",
+    "packages/core/src/services/public-service.ts",
+    "packages/core/src/sitemap.ts",
+    "packages/db/migrations/0020_topics_search.sql",
+    "packages/db/migrations/meta/0020_snapshot.json",
+    "packages/db/migrations/meta/_journal.json",
+    "packages/db/src/repository.ts",
+    "packages/db/src/schema/index.ts",
+    "packages/db/src/schema/search.ts",
+    "packages/db/src/search-repository.ts",
+    "packages/server/src/env.ts",
+    "packages/server/src/index.ts",
+    "packages/server/src/routes/contact.ts",
+    "packages/server/src/search.test.ts",
+    "packages/server/src/search.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "0a50e5f251ba",
+  "checkpoint_transcript_start": 35023,
+  "transcript_lines_at_start": 35023,
+  "compact_transcript_start": 4893,
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0,
+    "subagent_tokens": {
+      "input_tokens": 54,
+      "cache_creation_tokens": 55548,
+      "cache_read_tokens": 6250821,
+      "output_tokens": 19618,
+      "api_call_count": 27
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 1622,
+    "cache_creation_tokens": 2266602,
+    "cache_read_tokens": 165045382,
+    "output_tokens": 489237,
+    "api_call_count": 786,
+    "subagent_tokens": {
+      "input_tokens": 5778,
+      "cache_creation_tokens": 14103013,
+      "cache_read_tokens": 508409085,
+      "output_tokens": 3482544,
+      "api_call_count": 2875
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 106463,
+    "layers": {
+      "betterleaks": 10,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 62,
+      "credentialed_uri": 0,
+      "entropy": 114180,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-repl_7d2873f1-bc58-41d9-92cf-240b16752d64",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "anthropic-skills:my-writing-style"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "21e18184e250",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 19366,
+        "end": 19367,
+        "entry_ids": [
+          "b7b6eebc-b2d2-49ff-8887-7e70c42d5f8d"
+        ],
+        "tool_use_id": "repl_7d2873f1-bc58-41d9-92cf-240b16752d64"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "repl_7d2873f1-bc58-41d9-92cf-240b16752d64"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: anthropic-skills:my-writing-style",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 113
+  }
+}

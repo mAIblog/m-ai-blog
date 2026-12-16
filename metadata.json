@@ -1,0 +1,85 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9YW2XMAT1GE7R56D2PZJNVA",
+  "strategy": "manual-commit",
+  "branch": "feat/topics-search",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "CHANGELOG.md",
+    "README.md",
+    "apps/site/en/setup/index.html",
+    "apps/site/setup/index.html",
+    "apps/web/src/components/site/search-results.tsx",
+    "apps/web/src/components/site/topic-list.tsx",
+    "apps/web/src/pages.gen.ts",
+    "apps/web/src/pages/@[handle]/[slug]/index.tsx",
+    "apps/web/src/pages/@[handle]/topics/[topic].tsx",
+    "apps/web/src/pages/_layout.tsx",
+    "apps/web/src/pages/search.tsx",
+    "apps/web/src/pages/topics/[topic].tsx",
+    "apps/web/src/styles/site.css",
+    "apps/web/worker-configuration.d.ts",
+    "apps/web/wrangler.jsonc",
+    "docs/design.md",
+    "packages/core/src/index.ts",
+    "packages/core/src/repository.ts",
+    "packages/core/src/search/index.ts",
+    "packages/core/src/search/query.test.ts",
+    "packages/core/src/search/query.ts",
+    "packages/core/src/search/repository.ts",
+    "packages/core/src/search/search-service.ts",
+    "packages/core/src/services/index.ts",
+    "packages/core/src/services/public-service.ts",
+    "packages/core/src/sitemap.ts",
+    "packages/db/migrations/0020_topics_search.sql",
+    "packages/db/migrations/meta/0020_snapshot.json",
+    "packages/db/migrations/meta/_journal.json",
+    "packages/db/src/repository.ts",
+    "packages/db/src/schema/index.ts",
+    "packages/db/src/schema/search.ts",
+    "packages/db/src/search-repository.ts",
+    "packages/server/src/env.ts",
+    "packages/server/src/index.ts",
+    "packages/server/src/routes/contact.ts",
+    "packages/server/src/search.test.ts",
+    "packages/server/src/search.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0,
+    "subagent_tokens": {
+      "input_tokens": 54,
+      "cache_creation_tokens": 55548,
+      "cache_read_tokens": 6250821,
+      "output_tokens": 19618,
+      "api_call_count": 27
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 106463,
+    "layers": {
+      "betterleaks": 10,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 62,
+      "credentialed_uri": 0,
+      "entropy": 114180,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
