@@ -21,7 +21,7 @@ Cloudflare Workers (D1 / R2 / KV / Queues) の上で動きます。設計の詳�
   - `activitypub` (既定で有効): ブログを ActivityPub の Actor として公開し、記事を `Article` で配信。リモートのブログのフォロー、マイページの新着、サーバーをまたいだ Org への掲載と編集の委任。
   - `i18n` (既定で有効): 記事の翻訳バージョン (言語ごとのバージョンを翻訳グループで束ねる)、公開ページの言語切り替えと `hreflang`、MCP ツール `translate_post`。
   - `zenn-import` (既定で有効): Zenn の記事の取り込み (GitHub 連携リポジトリ / zip / Zenn のユーザー名 / Markdown ファイル)、MCP ツール `import_zenn`。
-  - `kumihimo` (既定で無効): ```kumihimo のコードブロックを [kumihimo](https://kumihimo.love-rox.cc) の AV 系統図 (SVG) にする。
+  - `kumihimo` (既定で無効): 言語が `kumihimo` のコードブロックを [kumihimo](https://kumihimo.love-rox.cc) の AV 系統図 (SVG) にする。
 
 ## アーキテクチャ
 
