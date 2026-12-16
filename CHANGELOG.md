@@ -4,6 +4,8 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-16
+
 ### Fixed
 
 - スマホ幅でヘッダーが収まりきらない問題を直しました。狭い画面では、1 段目にサイト名・リンク・表示モード (アイコンのみ)、2 段目に横幅いっぱいの検索欄を置きます。ログイン中のリンクは、幅が足りないときは「メニュー」にまとめます。
@@ -168,7 +170,8 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - フッターと NodeInfo に製品のバージョンを表示。
 - 紹介サイト (`apps/site`、https://maiblog.dev)。
 
-[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mAIblog/m-ai-blog/compare/v0.3.0...v0.4.0
