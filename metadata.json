@@ -1,0 +1,61 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9YRTVCKQ5WYETMS0JMDVTRH",
+  "strategy": "manual-commit",
+  "branch": "feat/dark-logo",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "CHANGELOG.md",
+    "apps/web/src/components/site/site-admin.tsx",
+    "apps/web/src/pages/_layout.tsx",
+    "apps/web/src/styles/site.css",
+    "docs/design.md",
+    "packages/core/src/site/repository.ts",
+    "packages/core/src/site/site-service.ts",
+    "packages/db/migrations/0018_logo_dark.sql",
+    "packages/db/migrations/meta/0018_snapshot.json",
+    "packages/db/migrations/meta/_journal.json",
+    "packages/db/src/schema/instance.ts",
+    "packages/db/src/schema/site.ts",
+    "packages/db/src/site-repository.ts",
+    "packages/server/src/site.test.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 18,
+    "cache_creation_tokens": 14494,
+    "cache_read_tokens": 1533153,
+    "output_tokens": 12905,
+    "api_call_count": 9,
+    "subagent_tokens": {
+      "input_tokens": 34,
+      "cache_creation_tokens": 104739,
+      "cache_read_tokens": 1309016,
+      "output_tokens": 10642,
+      "api_call_count": 17
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 106370,
+    "layers": {
+      "betterleaks": 10,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 60,
+      "credentialed_uri": 0,
+      "entropy": 114089,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
