@@ -125,7 +125,7 @@
         "MAIL_FROM": "mAIblog <noreply@maiblog.dev>",
         // Contact forms (optional): set the site key of the Turnstile widget here and the secret
         // with `wrangler secret put TURNSTILE_SECRET_KEY --env production`.
-        // "TURNSTILE_SITE_KEY": "0x...",
+        "TURNSTILE_SITE_KEY": "0x4AAAAAAGx0xYEze79LPRBv",
       },
     },
   },
