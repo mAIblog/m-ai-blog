@@ -11,6 +11,7 @@ interface __BaseEnv_Env {
 	MCP_WRITE_LIMITER: RateLimit;
 	CONTACT_LIMITER: RateLimit;
 	REACTION_LIMITER: RateLimit;
+	SEARCH_LIMITER: RateLimit;
 	ASSETS: Fetcher;
 	BETTER_AUTH_URL: "http://localhost:3000";
 	BETTER_AUTH_SECRET: string;

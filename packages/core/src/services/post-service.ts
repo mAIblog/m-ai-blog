@@ -15,6 +15,7 @@ import { AGENT_QUOTA_WINDOW_MS, RateLimitError } from '../agent/quota.ts';
 import { AgentQuotaService } from './agent-quota-service.ts';
 import { NotificationService } from '../notifications/notification-service.ts';
 import { audit } from './audit.ts';
+import { htmlToSearchText } from '../search/query.ts';
 import type { ServiceContext } from './context.ts';
 import {
   approversOf,
@@ -1263,6 +1264,8 @@ export class PostService {
     const revision = await repo.updateRevision(current.id, {
       html: rendered.html,
       excerpt: rendered.excerpt,
+      // What site search indexes: only text the public page shows (design §4.3).
+      searchText: htmlToSearchText(rendered.html),
       publishedAt: current.publishedAt ?? now,
     });
     const previousRevisionId = post.publishedRevisionId;

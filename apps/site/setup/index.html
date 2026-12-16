@@ -137,6 +137,22 @@ pnpm exec wrangler queues create m-ai-blog-federation   <span class="c"># 名前
                 に書きます。サイトキーとシークレットキーの両方が無いと、問い合わせフォームは有効にできず、ページも出ません。公式のテスト用キーは本番では使えません
                 (未設定とみなします)。
               </li>
+              <li>
+                アクセス解析 (任意): Cloudflare のダッシュボードの Web Analytics で「Add a
+                site」から公開ホスト名を登録し、「Manage site」の JS スニペットにある
+                <code>data-cf-beacon</code> の <code>token</code> の値を
+                <code>vars.CF_WEB_ANALYTICS_TOKEN</code>
+                に書くと、公開ページにビーコンが入ります (Cookie
+                は使いません)。プレビュー、ダッシュボード、管理画面、ログイン画面には入れません。Cloudflare
+                にプロキシされたドメインでは、自動の埋め込み (既定) だと全ページに入るので、「Manage
+                site」で「Enable with JS Snippet installation」に切り替えてください。
+              </li>
+              <li>
+                サイト内検索の上限 <code>SEARCH_LIMITER</code> (送信元 IP ごとに 60 秒 20 回、<code
+                  >namespace_id</code
+                >
+                は既定で 4104) も <code>ratelimits</code> にそのまま残します。
+              </li>
             </ul>
           </section>
 
@@ -237,6 +253,16 @@ pnpm exec wrangler deploy</code></pre>
               にマイグレーションを適用してから、ビルドしてデプロイし直します。
             </p>
             <p>
+              適用する前に、D1 の Time Travel
+              のブックマークを記録しておくと、うまくいかなかったときにその時点へ戻せます (<code
+                >wrangler d1 time-travel info</code
+              >)。バックアップと復旧の手順は
+              <a href="https://github.com/mAIblog/m-ai-blog/blob/main/docs/operations.md"
+                >docs/operations.md</a
+              >
+              にまとめています。
+            </p>
+            <p>
               マイグレーション 0013 (<code>0013_agent_rate_limits.sql</code>) で、エージェントの 1
               日の上限の設定が加わります。以前のバージョンから更新するときは、デプロイの前に適用してください。上の
               <code>ratelimits</code> の設定も <code>wrangler.jsonc</code> に加えます。
@@ -249,6 +275,13 @@ pnpm exec wrangler deploy</code></pre>
               >
               と <code>TURNSTILE_SITE_KEY</code> /
               <code>TURNSTILE_SECRET_KEY</code> も設定してください。
+            </p>
+            <p>
+              マイグレーション 0020 (<code>0020_topics_search.sql</code>)
+              で、検索とトピックページ用のテーブルとトリガーが加わり、配信済みの記事が索引されます。<code
+                >SEARCH_LIMITER</code
+              >
+              も <code>ratelimits</code> に加えてください。
             </p>
             <pre tabindex="0"><code>git pull
 pnpm install

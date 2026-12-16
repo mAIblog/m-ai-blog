@@ -35,6 +35,7 @@ import { createModerationRepository } from './moderation-repository.ts';
 import { createAccountRepository } from './account-repository.ts';
 import { createContactRepository } from './contact-repository.ts';
 import { createReactionRepository } from './reaction-repository.ts';
+import { createSearchRepository } from './search-repository.ts';
 
 // Both the D1 driver and the sqlite-proxy test driver satisfy this.
 // oxlint-disable-next-line typescript/no-explicit-any
@@ -157,6 +158,7 @@ export function createRepository(db: AnyDatabase): Repository {
     ...createAccountRepository(db),
     ...createContactRepository(db),
     ...createReactionRepository(db),
+    ...createSearchRepository(db),
 
     async getInstanceSettings() {
       let row = await getSettingsRow();

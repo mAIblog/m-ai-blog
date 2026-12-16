@@ -53,7 +53,15 @@ ${body}${body ? '\n' : ''}</sitemapindex>
 }
 
 /** Paths crawlers should stay out of: sign-in areas, previews and machine endpoints. */
-export const ROBOTS_DISALLOW = ['/dashboard', '/admin', '/preview', '/api', '/mcp', '/oauth'];
+export const ROBOTS_DISALLOW = [
+  '/dashboard',
+  '/admin',
+  '/preview',
+  '/api',
+  '/mcp',
+  '/oauth',
+  '/search',
+];
 
 export function buildRobotsTxt(baseUrl: string): string {
   return `User-agent: *

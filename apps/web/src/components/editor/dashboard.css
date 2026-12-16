@@ -713,3 +713,57 @@
   margin: 0.25rem 0 0;
   padding-left: 1.1rem;
 }
+
+/* Blog appearance (blog-appearance-form.tsx): one row per image, preview on the left. */
+.appearance-images {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.appearance-slot {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.appearance-preview {
+  display: grid;
+  place-items: center;
+  width: 6rem;
+  height: 6rem;
+  overflow: hidden;
+  border: 1px solid var(--dash-border);
+  border-radius: var(--dash-radius);
+  background: #fff;
+}
+
+.appearance-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The header image is wide: preview it 4:1 like the blog page. */
+.appearance-preview.is-headerImageAssetId {
+  height: 1.5rem;
+}
+
+/* The dark-mode icon is previewed on the dark background of the default theme. */
+.appearance-preview.is-iconDarkAssetId {
+  background: #1f2023;
+}
+
+.appearance-label {
+  color: var(--dash-fg);
+  font-size: 0.92rem;
+}
+
+/* A file picker label styled as a button (the input inside is disabled). */
+.dash .dash-button[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

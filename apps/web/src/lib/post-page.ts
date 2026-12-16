@@ -5,6 +5,7 @@ import {
   type Services,
 } from '@m-ai-blog/core';
 import { postOgImage } from '@m-ai-blog/server';
+import { cache } from 'react';
 import { getServices, orNull, serverEnv } from './site-server.ts';
 
 /** One published language version, as linked from a post page. */
@@ -62,12 +63,7 @@ async function languageVersions(
   }));
 }
 
-export async function loadPublicPost(
-  handle: string,
-  slug: string,
-  lang?: string | null,
-  viewerUserId: string | null = null,
-) {
+async function loadPublicPostUncached(handle: string, slug: string, lang?: string | null) {
   const services = getServices();
   const requested = await orNull(() => services.public.getPost(handle, slug));
   if (!requested) return null;
@@ -87,17 +83,18 @@ export async function loadPublicPost(
   }));
   const record = await services.context.repo.getPost(post.id);
   const blogId = record?.blogId;
-  const [appearance, reactions, contactOpen] = await Promise.all([
+  const [appearance, contactOpen] = await Promise.all([
     blogId ? orNull(() => services.site.getBlogAppearance(blogId)) : null,
-    // Emoji reactions (local and from other servers) and boosts; counts only (design §7.7).
-    orNull(() => services.reactions.summary(post.id, viewerUserId)),
     // The blog's contact form (/@handle/contact), linked under the article when it is open.
     blogId ? services.contact.isOpen({ kind: 'blog', blogId }) : false,
   ]);
   /** Path of the post's own og:image, or null to keep the site-wide one. */
   const ogImage = postOgImage(serverEnv(), post.id, record?.publishedRevisionId ?? null);
-  return { post, appearance, reactions, languages, ogImage, contactOpen };
+  return { post, appearance, languages, ogImage, contactOpen };
 }
+
+/** A published post and what its page shows; memoized per request (the root reads its language). */
+export const loadPublicPost = cache(loadPublicPostUncached);
 
 export const atLeast = (post: PublicPost, level: RevisionDisplayLevel): boolean =>
   compareRevisionDisplayLevels(post.revisionDisplay.level, level) >= 0;

@@ -1,13 +1,18 @@
 import type { PageProps } from 'waku/router';
 import { requestNotFound } from 'waku/router/server';
+import { BlogIcon } from '../../../components/site/blog-icon.tsx';
 import { ArticleToc } from '../../../components/site/article-toc.tsx';
+import { JsonLd } from '../../../components/site/json-ld.tsx';
 import { OgImageMeta } from '../../../components/site/og-image.tsx';
 import { accentStyle } from '../../../lib/blog-page.ts';
 import { formatDate, isoDate } from '../../../lib/format.ts';
 import { atLeast, languageLabel, loadPublicPost, wasUpdated } from '../../../lib/post-page.ts';
 import { ReportButton } from '../../../components/site/moderation.tsx';
 import { ReactionBar } from '../../../components/site/reaction-bar.tsx';
-import { getViewer, requestUrl } from '../../../lib/site-server.ts';
+import { ogLocale, postJsonLd, siteRef, SITE_LANGUAGE } from '../../../lib/seo.ts';
+import { siteSettings } from '../../../lib/seo-server.ts';
+import { TopicLinks } from '../../../components/site/topic-list.tsx';
+import { getServices, getViewer, orNull, requestUrl } from '../../../lib/site-server.ts';
 import { visibleToc } from '../../../lib/toc.ts';
 
 export default async function PostPage({
@@ -15,13 +20,18 @@ export default async function PostPage({
   query,
 }: PageProps<'/@[handle]/[slug]'>) {
   const lang = new URLSearchParams(query).get('lang');
-  const viewer = await getViewer();
-  const loaded = await loadPublicPost(handle, slug, lang, viewer?.userId ?? null);
+  const loaded = await loadPublicPost(handle, slug, lang);
   if (!loaded) {
     requestNotFound();
     return null;
   }
-  const { post, appearance, reactions, languages, ogImage, contactOpen } = loaded;
+  const { post, appearance, languages, ogImage, contactOpen } = loaded;
+  const [viewer, site] = await Promise.all([getViewer(), siteSettings()]);
+  // Emoji reactions (local and from other servers) and boosts; counts only (design §7.7). The
+  // viewer's own choices are included, so this is not part of the memoized loadPublicPost.
+  const reactions = await orNull(() =>
+    getServices().reactions.summary(post.id, viewer?.userId ?? null),
+  );
   const current = languages.find((l) => l.current);
   const xDefault = languages.find((l) => l.source);
   const boosts = reactions?.boosts ?? 0;
@@ -33,6 +43,16 @@ export default async function PostPage({
   const toc = visibleToc(post.html, post.toc);
   const versions = post.revisionDisplay.history?.length ?? 0;
   const updated = atLeast(post, 'updated') && wasUpdated(post);
+  const blogUrl = new URL(`/@${post.author.handle}`, url.origin).toString();
+  const blogTitle = appearance?.title ?? post.author.displayName;
+  const blogIcon = appearance?.iconUrl ? new URL(appearance.iconUrl, url.origin).toString() : null;
+  const writerUrl = post.writer?.handle
+    ? new URL(`/@${post.writer.handle}`, url.origin).toString()
+    : null;
+  const published = isoDate(post.publishedAt);
+  // Without a shown update the article counts as unchanged since its publish.
+  const modified = updated ? isoDate(post.revisionDisplay.updatedAt) : published;
+  const imageUrl = new URL(ogImage ?? site.ogpUrl ?? '/brand/ogp.png', url.origin).toString();
 
   return (
     <article
@@ -47,12 +67,17 @@ export default async function PostPage({
       <meta property="og:url" content={pageUrl} />
       {post.excerpt && <meta property="og:description" content={post.excerpt} />}
       {post.excerpt && <meta name="description" content={post.excerpt} />}
-      {post.publishedAt && (
-        <meta property="article:published_time" content={isoDate(post.publishedAt)} />
-      )}
-      {updated && (
-        <meta property="article:modified_time" content={isoDate(post.revisionDisplay.updatedAt)} />
-      )}
+      {languages
+        .filter((l) => !l.current)
+        .map((l) => (
+          <meta key={l.locale} property="og:locale:alternate" content={ogLocale(l.locale)} />
+        ))}
+      {published && <meta property="article:published_time" content={published} />}
+      {modified && <meta property="article:modified_time" content={modified} />}
+      <meta property="article:author" content={writerUrl ?? blogUrl} />
+      {post.topics.map((topic) => (
+        <meta key={topic} property="article:tag" content={topic} />
+      ))}
       <link rel="canonical" href={canonical} />
       {languages.map((l) => (
         <link
@@ -75,10 +100,46 @@ export default async function PostPage({
         title={appearance?.title ?? post.author.displayName}
         href={`/@${post.author.handle}/feed.xml`}
       />
+      <JsonLd
+        data={postJsonLd({
+          site: siteRef(site, url.origin),
+          blog: { title: blogTitle, url: blogUrl },
+          url: pageUrl,
+          title: post.title,
+          description: post.excerpt,
+          datePublished: published,
+          dateModified: modified,
+          authors: [
+            post.writer
+              ? { name: post.writer.name, url: writerUrl }
+              : {
+                  name: post.author.displayName,
+                  url: blogUrl,
+                  kind: post.author.kind,
+                  image: blogIcon,
+                },
+          ],
+          publisher:
+            post.author.kind === 'org'
+              ? { name: post.author.displayName, url: blogUrl, kind: 'org', image: blogIcon }
+              : null,
+          imageUrl,
+          locale: current?.locale ?? SITE_LANGUAGE,
+          topics: post.topics,
+        })}
+      />
 
+      {appearance?.headerImageUrl && (
+        <a className="post-cover" href={`/@${post.author.handle}`} tabIndex={-1} aria-hidden="true">
+          <img src={appearance.headerImageUrl} alt="" />
+        </a>
+      )}
       <header className="post-head">
         <p className="post-blog">
-          <a href={`/@${post.author.handle}`}>{appearance?.title ?? post.author.displayName}</a>{' '}
+          <BlogIcon appearance={appearance} className="post-blog-icon" />
+          <a href={`/@${post.author.handle}`}>
+            {appearance?.title ?? post.author.displayName}
+          </a>{' '}
           <a
             className="feed-link"
             href={`/@${post.author.handle}/feed.xml`}
@@ -141,6 +202,7 @@ export default async function PostPage({
             <a href={`${base}/revisions`}>更新履歴 ({versions} リビジョン)</a>
           )}
         </p>
+        <TopicLinks topics={post.topics} base={`/@${post.author.handle}`} />
         {post.canonicalUrl && (
           <p className="post-origin">
             この記事の元の掲載先:{' '}

@@ -63,6 +63,9 @@
     // Contact form submissions per IP address. Keep in sync with CONTACT_BURST_LIMIT
     // (packages/server/src/routes/contact.ts).
     { "name": "CONTACT_LIMITER", "namespace_id": "4103", "simple": { "limit": 5, "period": 60 } },
+    // Site searches (/search) per IP address. Keep in sync with SEARCH_BURST_LIMIT
+    // (packages/server/src/search.ts).
+    { "name": "SEARCH_LIMITER", "namespace_id": "4104", "simple": { "limit": 20, "period": 60 } },
     {
       "name": "REACTION_LIMITER",
       "namespace_id": "4105",
@@ -75,6 +78,8 @@
     // (TURNSTILE_SECRET_KEY). Without both, contact forms cannot be enabled. Local development
     // uses Cloudflare's test keys from .dev.vars (see .dev.vars.example).
     // PUBLISH_MODE is local-only: set it in .dev.vars (see .dev.vars.example), never here.
+    // Cloudflare Web Analytics (optional): "CF_WEB_ANALYTICS_TOKEN": "<site token>" adds the beacon
+    // to public pages (not to previews, the dashboard or admin screens). See docs/operations.md.
   },
   // Secrets (wrangler secret put, never here): BETTER_AUTH_SECRET and BOOTSTRAP_TOKEN are required
   // in production. With a non-local BETTER_AUTH_URL and no BOOTSTRAP_TOKEN, the instance refuses
@@ -125,6 +130,11 @@
           "simple": { "limit": 5, "period": 60 },
         },
         {
+          "name": "SEARCH_LIMITER",
+          "namespace_id": "4104",
+          "simple": { "limit": 20, "period": 60 },
+        },
+        {
           "name": "REACTION_LIMITER",
           "namespace_id": "4105",
           "simple": { "limit": 30, "period": 60 },
@@ -136,6 +146,7 @@
         // Contact forms (optional): set the site key of the Turnstile widget here and the secret
         // with `wrangler secret put TURNSTILE_SECRET_KEY --env production`.
         "TURNSTILE_SITE_KEY": "0x4AAAAAAGx0xYEze79LPRBv",
+        // Cloudflare Web Analytics (optional): add "CF_WEB_ANALYTICS_TOKEN" with the site token.
       },
     },
   },

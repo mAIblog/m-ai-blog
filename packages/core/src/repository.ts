@@ -21,6 +21,7 @@ import type { ModerationRepository } from './moderation/repository.ts';
 import type { AccountRepository } from './account/repository.ts';
 import type { ContactRepository } from './contact/repository.ts';
 import type { ReactionRepository } from './reactions/repository.ts';
+import type { SearchRepository } from './search/repository.ts';
 
 // Persistence port for the service layer. packages/db implements it with Drizzle.
 
@@ -297,7 +298,10 @@ export type NewRevision = Omit<
 >;
 
 export type RevisionPatch = Partial<
-  Pick<RevisionRecord, 'html' | 'excerpt' | 'changeNote' | 'changeKind' | 'publishedAt'>
+  Pick<RevisionRecord, 'html' | 'excerpt' | 'changeNote' | 'changeKind' | 'publishedAt'> & {
+    /** Plain text of the sanitized HTML for site search (htmlToSearchText). */
+    searchText: string | null;
+  }
 >;
 
 export interface Repository
@@ -310,7 +314,8 @@ export interface Repository
     ModerationRepository,
     AccountRepository,
     ContactRepository,
-    ReactionRepository {
+    ReactionRepository,
+    SearchRepository {
   getInstanceSettings(): Promise<InstanceSettingsRecord>;
   updateInstanceSettings(patch: Partial<InstanceSettingsRecord>): Promise<InstanceSettingsRecord>;
 

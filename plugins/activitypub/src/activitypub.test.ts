@@ -1136,6 +1136,49 @@ describe('HTTP endpoints (real Fedify)', () => {
     expect(await h.services.public.blogFeed(ORIGIN, 'alice', 'rss')).toContain('Waiting');
   });
 
+  it('sends the blog icon and header image as the actor icon and image', async () => {
+    const { blog, actor } = await blogOf(alice, 'alice');
+    const upload = (name: string) =>
+      h.services.assets.uploadDirect(alice, {
+        blogId: blog.id,
+        filename: name,
+        mime: 'image/png',
+        body: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]).buffer,
+      });
+    const [icon, dark, header] = [
+      await upload('i.png'),
+      await upload('d.png'),
+      await upload('h.png'),
+    ];
+    const server = app();
+    const fetchActor = async () =>
+      (await (
+        await server.request(`${ORIGIN}/users/${actor.id}`, { headers: AP }, env)
+      ).json()) as { icon?: { url: string; mediaType?: string }; image?: { url: string } };
+
+    expect(await fetchActor()).not.toHaveProperty('icon');
+    await h.services.site.updateBlogAppearance(alice, blog.id, {
+      iconAssetId: icon.id,
+      iconDarkAssetId: dark.id,
+      headerImageAssetId: header.id,
+    });
+    const doc = await fetchActor();
+    // The dark-mode icon has no ActivityPub counterpart: the regular icon is sent.
+    expect(doc.icon).toMatchObject({
+      url: `${ORIGIN}/media/${icon.r2Key}`,
+      mediaType: 'image/png',
+    });
+    expect(doc.image).toMatchObject({ url: `${ORIGIN}/media/${header.r2Key}` });
+
+    // Hidden with the rest of the overrides when the admin disallows them.
+    await h.services.site.updateSite(h.addUser('admin', 'admin'), {
+      allowBlogAppearanceOverride: false,
+    });
+    const hidden = await fetchActor();
+    expect(hidden).not.toHaveProperty('icon');
+    expect(hidden).not.toHaveProperty('image');
+  });
+
   it('exposes orgs as Group actors', async () => {
     const { actor } = await h.services.blogs.createOrgBlog(alice, {
       handle: 'team',

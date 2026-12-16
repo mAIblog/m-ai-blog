@@ -1,7 +1,9 @@
-import { MAIBLOG_VERSION, releaseUrlOf } from '@m-ai-blog/core';
+import { MAIBLOG_VERSION, MAX_SEARCH_QUERY_LENGTH, releaseUrlOf } from '@m-ai-blog/core';
 import type { ReactNode } from 'react';
 import { ThemeToggle } from '../components/site/theme-toggle.tsx';
 import { pageOwnsOgImage } from '../lib/og-image.ts';
+import { ogLocale, robotsDirective } from '../lib/seo.ts';
+import { documentLanguage, siteSettings } from '../lib/seo-server.ts';
 import {
   getServices,
   getViewer,
@@ -10,6 +12,11 @@ import {
   requestUrl,
   serverEnv,
 } from '../lib/site-server.ts';
+import {
+  WEB_ANALYTICS_BEACON_SRC,
+  webAnalyticsBeaconConfig,
+  webAnalyticsTokenFor,
+} from '../lib/web-analytics.ts';
 import '@m-ai-blog/markdown/katex.css';
 import '../styles/site.css';
 import '../styles.css';
@@ -19,7 +26,8 @@ const DEFAULT_SITE_NAMES = new Set(['m-ai-blog', 'mAIblog']);
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const services = getServices();
   const url = requestUrl();
-  const [site, viewer] = await Promise.all([services.site.getSite(), getViewer()]);
+  const [site, viewer, lang] = await Promise.all([siteSettings(), getViewer(), documentLanguage()]);
+  const robots = robotsDirective(url.pathname);
 
   let theme = await services.themes.active();
   let previewing = false;
@@ -36,6 +44,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const mode = cookieMode === 'light' || cookieMode === 'dark' ? cookieMode : 'system';
   const ogImage = new URL(site.ogpUrl ?? '/brand/ogp.png', url.origin).toString();
   const { layout, scheme, name: themeName } = theme.manifest;
+  const analyticsToken = webAnalyticsTokenFor(serverEnv(), url.pathname);
 
   return (
     <>
@@ -54,6 +63,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <link rel="alternate" type="application/rss+xml" title={site.name} href="/feed.xml" />
       <meta name="theme-color" content={scheme === 'dark-only' ? '#1f2023' : '#efeeeb'} />
       <meta property="og:site_name" content={site.name} />
+      <meta property="og:locale" content={ogLocale(lang)} />
+      {robots && <meta name="robots" content={robots} />}
       {/* Post and blog pages add their own image (OGP Worker) instead. */}
       {!pageOwnsOgImage(url.pathname, Boolean(serverEnv().OGP)) && (
         <meta property="og:image" content={ogImage} />
@@ -102,6 +113,15 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               <p className="site-tagline">{site.tagline}</p>
             )}
             <nav className="site-nav" aria-label="サイト">
+              <form className="site-search" action="/search" method="get" role="search">
+                <input
+                  type="search"
+                  name="q"
+                  maxLength={MAX_SEARCH_QUERY_LENGTH}
+                  placeholder="記事を検索"
+                  aria-label="記事を検索"
+                />
+              </form>
               {viewer ? (
                 <>
                   <a href="/me">マイページ</a>
@@ -153,6 +173,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           </div>
         </footer>
       </div>
+      {analyticsToken && (
+        <script
+          defer
+          src={WEB_ANALYTICS_BEACON_SRC}
+          data-cf-beacon={webAnalyticsBeaconConfig(analyticsToken)}
+        />
+      )}
     </>
   );
 }

@@ -10,3 +10,4 @@ export * from './invites.ts';
 export * from './moderation.ts';
 export * from './contact.ts';
 export * from './reactions.ts';
+export * from './search.ts';

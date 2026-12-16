@@ -19,6 +19,7 @@ export {
 export { CONTACT_TURNSTILE_ACTION, turnstileKeysOf, verifyTurnstile } from './turnstile.ts';
 export { deliverContact, postContactWebhook } from './contact-delivery.ts';
 export type { ServerEnv } from './env.ts';
+export { allowSearch, SEARCH_BURST_LIMIT } from './search.ts';
 export { handleQueue } from './queue.ts';
 export { agentTools, buildMcpServer, UNTRUSTED_NOTICE } from './mcp/server.ts';
 export { BUILTIN_TOOLS } from './mcp/tools.ts';

@@ -51,6 +51,14 @@ export const adminRoutes = new Hono<AppEnv>()
       }),
     );
   })
+  /** Site search: published revisions still waiting for their search text (design §4.3). */
+  .get('/search/reindex', async (c) =>
+    c.json({ remaining: await c.var.services.search.pendingReindex(principalOf(c)) }),
+  )
+  /** Fills in the search text of up to 100 more of them; call again while remaining > 0. */
+  .post('/search/reindex', async (c) =>
+    c.json(await c.var.services.search.reindex(principalOf(c), { limit: 100 })),
+  )
   .patch('/users/:id', async (c) => {
     const input = await parseJson(c, userPatchSchema);
     return c.json(

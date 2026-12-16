@@ -12,6 +12,7 @@ import { AgentToolRegistry } from '../agent/tools.ts';
 import { AccountService } from '../account/account-service.ts';
 import { ContactService } from '../contact/contact-service.ts';
 import { ReactionService } from '../reactions/reaction-service.ts';
+import { SearchService } from '../search/search-service.ts';
 import { AgentPolicyService } from './agent-policy-service.ts';
 import { AgentQuotaService } from './agent-quota-service.ts';
 import { AssetService } from './asset-service.ts';
@@ -78,6 +79,8 @@ export interface Services {
   contact: ContactService;
   /** Emoji reactions to posts (design §7.7). */
   reactions: ReactionService;
+  /** Site search and topic pages (design §4.3). */
+  search: SearchService;
 }
 
 export function createServices(deps: ServiceDeps): Services {
@@ -123,6 +126,7 @@ export function createServices(deps: ServiceDeps): Services {
     accounts: new AccountService(context),
     contact: new ContactService(context),
     reactions: new ReactionService(context),
+    search: new SearchService(context),
   };
 }
 

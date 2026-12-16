@@ -16,6 +16,7 @@ export * from './ports.ts';
 export * from './reactions/index.ts';
 export * from './principal.ts';
 export * from './repository.ts';
+export * from './search/index.ts';
 export * from './services/index.ts';
 export * from './settings/revision-display.ts';
 export * from './site/index.ts';
