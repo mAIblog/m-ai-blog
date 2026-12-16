@@ -1,0 +1,116 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9YV98SS46ZV90PFQ6PDGFX1",
+  "session_id": "af8fc394-474e-432c-884a-adf74ca07079",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-16T07:16:19.111809Z",
+  "branch": "feat/ops",
+  "checkpoints_count": 4,
+  "save_step_count": 2,
+  "files_touched": [
+    "CHANGELOG.md",
+    "README.md",
+    "apps/site/en/setup/index.html",
+    "apps/site/setup/index.html",
+    "apps/site/src/site.test.ts",
+    "apps/site/src/site.ts",
+    "apps/site/vite.config.ts",
+    "apps/web/.dev.vars.example",
+    "apps/web/src/lib/web-analytics.test.ts",
+    "apps/web/src/lib/web-analytics.ts",
+    "apps/web/src/pages/_layout.tsx",
+    "apps/web/src/waku.server.tsx",
+    "apps/web/wrangler.jsonc",
+    "docs/operations.md",
+    "packages/core/src/site/legal.ts",
+    "packages/server/src/env.ts",
+    "packages/server/src/site.test.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "909fdf25dc65",
+  "checkpoint_transcript_start": 33921,
+  "transcript_lines_at_start": 33921,
+  "compact_transcript_start": 4792,
+  "token_usage": {
+    "input_tokens": 2,
+    "cache_creation_tokens": 3617,
+    "cache_read_tokens": 215336,
+    "output_tokens": 2684,
+    "api_call_count": 1,
+    "subagent_tokens": {
+      "input_tokens": 20,
+      "cache_creation_tokens": 30616,
+      "cache_read_tokens": 1661072,
+      "output_tokens": 11020,
+      "api_call_count": 10
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 1600,
+    "cache_creation_tokens": 2246412,
+    "cache_read_tokens": 162761723,
+    "output_tokens": 481122,
+    "api_call_count": 776,
+    "subagent_tokens": {
+      "input_tokens": 5298,
+      "cache_creation_tokens": 13248235,
+      "cache_read_tokens": 470701983,
+      "output_tokens": 3271555,
+      "api_call_count": 2637
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 106416,
+    "layers": {
+      "betterleaks": 10,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 60,
+      "credentialed_uri": 0,
+      "entropy": 114135,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-repl_7d2873f1-bc58-41d9-92cf-240b16752d64",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "anthropic-skills:my-writing-style"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "21e18184e250",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 19366,
+        "end": 19367,
+        "entry_ids": [
+          "b7b6eebc-b2d2-49ff-8887-7e70c42d5f8d"
+        ],
+        "tool_use_id": "repl_7d2873f1-bc58-41d9-92cf-240b16752d64"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "repl_7d2873f1-bc58-41d9-92cf-240b16752d64"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: anthropic-skills:my-writing-style",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 112
+  }
+}

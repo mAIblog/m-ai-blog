@@ -1,0 +1,64 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9YV98SS46ZV90PFQ6PDGFX1",
+  "strategy": "manual-commit",
+  "branch": "feat/ops",
+  "checkpoints_count": 4,
+  "files_touched": [
+    "CHANGELOG.md",
+    "README.md",
+    "apps/site/en/setup/index.html",
+    "apps/site/setup/index.html",
+    "apps/site/src/site.test.ts",
+    "apps/site/src/site.ts",
+    "apps/site/vite.config.ts",
+    "apps/web/.dev.vars.example",
+    "apps/web/src/lib/web-analytics.test.ts",
+    "apps/web/src/lib/web-analytics.ts",
+    "apps/web/src/pages/_layout.tsx",
+    "apps/web/src/waku.server.tsx",
+    "apps/web/wrangler.jsonc",
+    "docs/operations.md",
+    "packages/core/src/site/legal.ts",
+    "packages/server/src/env.ts",
+    "packages/server/src/site.test.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 2,
+    "cache_creation_tokens": 3617,
+    "cache_read_tokens": 215336,
+    "output_tokens": 2684,
+    "api_call_count": 1,
+    "subagent_tokens": {
+      "input_tokens": 20,
+      "cache_creation_tokens": 30616,
+      "cache_read_tokens": 1661072,
+      "output_tokens": 11020,
+      "api_call_count": 10
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 106416,
+    "layers": {
+      "betterleaks": 10,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 60,
+      "credentialed_uri": 0,
+      "entropy": 114135,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
