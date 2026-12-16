@@ -202,6 +202,129 @@
     text-decoration: underline;
   }
 
+  .site-nav-links {
+    display: contents;
+  }
+
+  .site-menu {
+    display: none;
+    position: relative;
+  }
+
+  .site-menu > summary {
+    list-style: none;
+    padding: 0.2rem 0.7rem;
+    border: 1px solid var(--mb-color-border);
+    border-radius: 999px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .site-menu > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .site-menu > summary::after {
+    content: '▾';
+    margin-left: 0.3rem;
+    font-size: 0.75em;
+  }
+
+  .site-menu[open] > summary::after {
+    content: '▴';
+  }
+
+  .site-menu-panel {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 0.4rem);
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    min-width: 11rem;
+    padding: 0.4rem 0;
+    border: 1px solid var(--mb-color-border);
+    border-radius: var(--mb-radius-sm);
+    background: var(--mb-color-bg);
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
+  }
+
+  .site-menu-panel a {
+    padding: 0.5rem 1rem;
+  }
+
+  /* Signed-in links (up to six) no longer fit next to the search box: fold them into the menu. */
+  @media (max-width: 60rem) {
+    .site-nav-links {
+      display: none;
+    }
+
+    .site-menu {
+      display: block;
+    }
+  }
+
+  /* Phones: brand, links and the theme toggle on the first row, the search box on its own row. */
+  @media (max-width: 40rem) {
+    .site-header-inner {
+      flex-wrap: wrap;
+      gap: 0.5rem 0.75rem;
+      padding: 0.6rem 1rem;
+    }
+
+    .site:not([data-header='centered']) .brand {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+
+    .brand-name {
+      font-size: 1.25rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-mark {
+      flex: none;
+      height: 1.75rem;
+      width: 1.75rem;
+    }
+
+    .brand-logo {
+      height: 1.6rem;
+      max-width: 100%;
+    }
+
+    .site-nav {
+      flex-wrap: nowrap;
+      gap: 0.75rem;
+    }
+
+    .site:not([data-header='centered']) .site-search {
+      order: 3;
+      flex: 1 0 100%;
+      margin-left: 0;
+    }
+
+    .site[data-header='centered'] .site-search {
+      align-self: stretch;
+    }
+
+    .site .site-search input {
+      width: 100%;
+      box-sizing: border-box;
+      font-size: 1rem;
+    }
+
+    .theme-toggle-label {
+      display: none;
+    }
+
+    .theme-toggle {
+      padding: 0.35rem;
+    }
+  }
+
   .theme-toggle {
     display: inline-flex;
     align-items: center;
@@ -556,6 +679,10 @@
   }
 
   .site-search {
+    margin: 0 0 0 auto;
+  }
+
+  .site[data-header='centered'] .site-search {
     margin: 0;
   }
 
