@@ -203,7 +203,23 @@ export interface PostJsonLdInput {
   imageUrl?: string | null;
   locale: string;
   topics: string[];
+  /** The original article when this page is a translation (schema.org translationOfWork). */
+  translationOf?: TranslationRef | null;
+  /** Translations of this article when it is the original (schema.org workTranslation). */
+  translations?: TranslationRef[];
 }
+
+export interface TranslationRef {
+  url: string;
+  locale: string;
+}
+
+const translationNode = (t: TranslationRef): JsonLd => ({
+  '@type': 'BlogPosting',
+  '@id': `${t.url}#article`,
+  url: t.url,
+  inLanguage: t.locale,
+});
 
 /** BlogPosting and BreadcrumbList for a post page. */
 export function postJsonLd(input: PostJsonLdInput): JsonLd {
@@ -224,6 +240,11 @@ export function postJsonLd(input: PostJsonLdInput): JsonLd {
         url: input.url,
         inLanguage: input.locale,
         keywords: input.topics.length > 0 ? input.topics : undefined,
+        translationOfWork: input.translationOf ? translationNode(input.translationOf) : undefined,
+        workTranslation:
+          input.translations && input.translations.length > 0
+            ? input.translations.map(translationNode)
+            : undefined,
         isPartOf: { '@type': 'Blog', '@id': `${input.blog.url}#blog`, name: input.blog.title },
       },
       breadcrumbs([
