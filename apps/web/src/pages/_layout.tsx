@@ -2,6 +2,8 @@ import { MAIBLOG_VERSION, releaseUrlOf } from '@m-ai-blog/core';
 import type { ReactNode } from 'react';
 import { ThemeToggle } from '../components/site/theme-toggle.tsx';
 import { pageOwnsOgImage } from '../lib/og-image.ts';
+import { ogLocale, robotsDirective } from '../lib/seo.ts';
+import { documentLanguage, siteSettings } from '../lib/seo-server.ts';
 import {
   getServices,
   getViewer,
@@ -24,7 +26,8 @@ const DEFAULT_SITE_NAMES = new Set(['m-ai-blog', 'mAIblog']);
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const services = getServices();
   const url = requestUrl();
-  const [site, viewer] = await Promise.all([services.site.getSite(), getViewer()]);
+  const [site, viewer, lang] = await Promise.all([siteSettings(), getViewer(), documentLanguage()]);
+  const robots = robotsDirective(url.pathname);
 
   let theme = await services.themes.active();
   let previewing = false;
@@ -60,6 +63,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <link rel="alternate" type="application/rss+xml" title={site.name} href="/feed.xml" />
       <meta name="theme-color" content={scheme === 'dark-only' ? '#1f2023' : '#efeeeb'} />
       <meta property="og:site_name" content={site.name} />
+      <meta property="og:locale" content={ogLocale(lang)} />
+      {robots && <meta name="robots" content={robots} />}
       {/* Post and blog pages add their own image (OGP Worker) instead. */}
       {!pageOwnsOgImage(url.pathname, Boolean(serverEnv().OGP)) && (
         <meta property="og:image" content={ogImage} />
