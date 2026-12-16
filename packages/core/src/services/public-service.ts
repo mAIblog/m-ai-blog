@@ -268,7 +268,7 @@ function toItem(baseUrl: string, entry: PublishedEntry): FeedItem {
 }
 
 const entryTime = (e: PublishedEntry): number =>
-  (e.revision.publishedAt ?? e.post.publishedAt ?? e.revision.createdAt).getTime();
+  (e.post.publishedAt ?? e.revision.publishedAt ?? e.revision.createdAt).getTime();
 
 function frontmatterRecord(frontmatter: unknown): Record<string, unknown> {
   let value = frontmatter;

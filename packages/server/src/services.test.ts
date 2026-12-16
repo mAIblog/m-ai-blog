@@ -947,4 +947,27 @@ describe('feeds and public reads', () => {
     expect(profile.posts.map((p) => p.slug)).toEqual(['hello']);
     await expectDomainError(h.services.public.getPost('alice', 'secret'), 'not_found');
   });
+
+  it('lists the newest first by first publication, not by the latest revision', async () => {
+    const { blog } = await aliceBlog();
+    const older = await draft(alice, blog.id);
+    await publish(older.post.id, older.revision.id);
+    h.clock.advanceMinutes(60);
+    const newer = await h.services.posts.createDraft(alice, {
+      blogId: blog.id,
+      slug: 'newer',
+      title: 'Newer',
+      bodyMd: 'newer',
+    });
+    await publish(newer.post.id, newer.revision.id);
+    // An import (or a later edit) gives the older post a newer published revision.
+    h.database.sqlite
+      .prepare('UPDATE revisions SET published_at = ? WHERE id = ?')
+      .run(Date.now() + 86_400_000, older.revision.id);
+
+    const latest = await h.services.site.latestPosts(10);
+    expect(latest.map((p) => p.slug)).toEqual(['newer', 'hello']);
+    const rss = await h.services.public.instanceFeed('https://blog.example', 'rss');
+    expect(rss.indexOf('<title>Newer</title>')).toBeLessThan(rss.indexOf('<title>Hello</title>'));
+  });
 });

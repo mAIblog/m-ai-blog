@@ -392,7 +392,7 @@ export function createRepository(db: AnyDatabase): Repository {
         .innerJoin(revisions, eq(revisions.id, posts.publishedRevisionId))
         .innerJoin(actors, eq(actors.id, posts.ownerActorId))
         .where(and(...conditions))
-        .orderBy(desc(revisions.publishedAt), desc(posts.publishedAt))
+        .orderBy(desc(posts.publishedAt), desc(revisions.publishedAt))
         .limit(query.limit);
     },
 
