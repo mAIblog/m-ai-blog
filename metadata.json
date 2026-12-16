@@ -1,0 +1,52 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9YV4TVJ9TNP13BAYSRKNX6Y",
+  "strategy": "manual-commit",
+  "branch": "chore/waku-rc7",
+  "checkpoints_count": 4,
+  "files_touched": [
+    "apps/web/src/pages/@[handle]/index.tsx",
+    "apps/web/src/pages/dashboard/posts/[id]/index.tsx",
+    "apps/web/src/pages/dashboard/posts/[id]/review.tsx",
+    "apps/web/src/pages/dashboard/posts/[id]/revisions.tsx",
+    "pnpm-lock.yaml"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 54,
+    "cache_creation_tokens": 36588,
+    "cache_read_tokens": 5283250,
+    "output_tokens": 20193,
+    "api_call_count": 27,
+    "subagent_tokens": {
+      "input_tokens": 100,
+      "cache_creation_tokens": 259476,
+      "cache_read_tokens": 4804917,
+      "output_tokens": 45641,
+      "api_call_count": 50
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 106408,
+    "layers": {
+      "betterleaks": 10,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 60,
+      "credentialed_uri": 0,
+      "entropy": 114127,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

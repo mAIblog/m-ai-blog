@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "repl_bc0cf3f3-605d-4753-b694-deb525fc4bad",
+  "agent_id": "aba0388951097660d",
+  "subagent_type": "general-purpose",
+  "task_description": "Add dark mode logo",
+  "token_usage": {
+    "input_tokens": 36,
+    "cache_creation_tokens": 105570,
+    "cache_read_tokens": 1413755,
+    "output_tokens": 11691,
+    "api_call_count": 59
+  },
+  "started_at": "2026-12-16T15:29:31.387694+09:00",
+  "completed_at": "2026-12-16T15:33:44.37722+09:00"
+}
