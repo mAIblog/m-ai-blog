@@ -1,0 +1,1 @@
+ALTER TABLE `blogs` ADD `icon_dark_asset_id` text;

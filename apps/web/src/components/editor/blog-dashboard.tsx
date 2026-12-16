@@ -19,6 +19,7 @@ import { useNow, useResource } from './hooks.ts';
 import { APPROVER_ROLES } from './post-data.ts';
 import { ContactSettingsForm } from '../contact-settings.tsx';
 import { AgentPolicyForm } from './agent-policy-form.tsx';
+import { BlogAppearanceForm } from './blog-appearance-form.tsx';
 import { OrgPanel } from './org-panel.tsx';
 import { RevisionDisplayForm } from './revision-display-form.tsx';
 import type { MyBlogJson, PostStatus, PostSummaryJson, PostWithRevisionJson } from './types.ts';
@@ -276,6 +277,14 @@ export function BlogDashboard({ blogId }: { blogId: string }) {
       </div>
       {canManage && (
         <div className="dash-grid dash-grid-wide">
+          <section className="dash-panel">
+            <h2>見た目</h2>
+            <p className="dash-muted dash-small">
+              公開ページ (/@{entry.actor.handle})
+              に出すアイコン・ヘッダー画像と、アクセントカラーです。未設定の項目はサイトの既定のままです。
+            </p>
+            <BlogAppearanceForm blogId={blogId} />
+          </section>
           <section className="dash-panel">
             <h2>問い合わせフォーム</h2>
             <p className="dash-muted dash-small">

@@ -73,6 +73,8 @@
     // (TURNSTILE_SECRET_KEY). Without both, contact forms cannot be enabled. Local development
     // uses Cloudflare's test keys from .dev.vars (see .dev.vars.example).
     // PUBLISH_MODE is local-only: set it in .dev.vars (see .dev.vars.example), never here.
+    // Cloudflare Web Analytics (optional): "CF_WEB_ANALYTICS_TOKEN": "<site token>" adds the beacon
+    // to public pages (not to previews, the dashboard or admin screens). See docs/operations.md.
   },
   // Secrets (wrangler secret put, never here): BETTER_AUTH_SECRET and BOOTSTRAP_TOKEN are required
   // in production. With a non-local BETTER_AUTH_URL and no BOOTSTRAP_TOKEN, the instance refuses
@@ -134,6 +136,7 @@
         // Contact forms (optional): set the site key of the Turnstile widget here and the secret
         // with `wrangler secret put TURNSTILE_SECRET_KEY --env production`.
         "TURNSTILE_SITE_KEY": "0x4AAAAAAGx0xYEze79LPRBv",
+        // Cloudflare Web Analytics (optional): add "CF_WEB_ANALYTICS_TOKEN" with the site token.
       },
     },
   },

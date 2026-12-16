@@ -61,6 +61,11 @@ export interface ServerEnv {
    */
   CONTACT_LIMITER?: RateLimit;
   /**
+   * Cloudflare Web Analytics site token (a var; it is public, the beacon shows it in the page).
+   * Optional: with it the blog's public pages load the beacon, without it nothing is added.
+   */
+  CF_WEB_ANALYTICS_TOKEN?: string;
+  /**
    * Workers Rate Limiting binding for site searches per IP address (20 per 60 s, design §4.3).
    * Optional: without it searches are limited only by the query length and page caps.
    */

@@ -301,7 +301,12 @@ describe('blog appearance API', () => {
       title: 'New title',
       accentColor: '#336699',
       overrideAllowed: true,
-      effective: { accentColor: '#336699', headerImageUrl: asset.url, iconUrl: null },
+      effective: {
+        accentColor: '#336699',
+        headerImageUrl: asset.url,
+        iconUrl: null,
+        iconDarkUrl: null,
+      },
     });
 
     expect(
@@ -322,6 +327,84 @@ describe('blog appearance API', () => {
         })
       ).status,
     ).toBe(400);
+  });
+
+  const uploadAsset = async (blogId: string, user = 'alice') => {
+    const form = new FormData();
+    form.set('blogId', blogId);
+    form.set('file', new File([PNG], 'i.png', { type: 'image/png' }));
+    const res = await api.request('/api/assets', { method: 'POST', user, body: form });
+    return ((await res.json()) as { asset: { id: string; url: string } }).asset;
+  };
+
+  it('keeps an optional dark-mode icon that only replaces an icon that is set', async () => {
+    const blogId = await setupBlog();
+    const [icon, dark] = [await uploadAsset(blogId), await uploadAsset(blogId)];
+    const put = (body: unknown) =>
+      api.request(`/api/blogs/${blogId}/appearance`, {
+        method: 'PUT',
+        user: 'alice',
+        body: json(body),
+      });
+
+    // Without an icon the dark variant is stored but not shown.
+    const darkOnly = await put({ iconDarkAssetId: dark.id });
+    expect(darkOnly.status).toBe(200);
+    expect(await darkOnly.json()).toMatchObject({
+      iconAssetId: null,
+      iconDarkAssetId: dark.id,
+      effective: { iconUrl: null, iconDarkUrl: null },
+    });
+
+    await put({ iconAssetId: icon.id });
+    expect(await h.services.site.getBlogAppearance(blogId)).toMatchObject({
+      iconUrl: icon.url,
+      iconDarkUrl: dark.url,
+    });
+
+    // Removing the dark icon leaves the icon; removing the icon hides the dark one too.
+    await put({ iconDarkAssetId: null });
+    expect(await h.services.site.getBlogAppearance(blogId)).toMatchObject({
+      iconUrl: icon.url,
+      iconDarkUrl: null,
+    });
+    await put({ iconDarkAssetId: dark.id });
+    await put({ iconAssetId: null });
+    expect(await h.services.site.getBlogAppearance(blogId)).toMatchObject({
+      iconUrl: null,
+      iconDarkUrl: null,
+    });
+
+    // Another blog's image is refused.
+    const otherBlog = await api.request('/api/blogs', {
+      method: 'POST',
+      user: 'admin',
+      body: json({ handle: 'otherblog', displayName: 'Other', title: 'Other blog' }),
+    });
+    const otherBlogId = ((await otherBlog.json()) as { blog: { id: string } }).blog.id;
+    const foreign = await uploadAsset(otherBlogId, 'admin');
+    expect((await put({ iconDarkAssetId: foreign.id })).status).toBe(400);
+  });
+
+  it('records changes in the audit log and accepts them from web sessions only', async () => {
+    const blogId = await setupBlog();
+    const icon = await uploadAsset(blogId);
+    const put = await api.request(`/api/blogs/${blogId}/appearance`, {
+      method: 'PUT',
+      user: 'alice',
+      body: json({ iconAssetId: icon.id }),
+    });
+    expect(put.status).toBe(200);
+    const audits = h.database.sqlite
+      .prepare(
+        "SELECT metadata AS m FROM audit_log WHERE action = 'blog.appearance' AND blog_id = ?",
+      )
+      .all(blogId) as { m: string }[];
+    expect(audits.map((a) => JSON.parse(a.m))).toEqual([{ iconAssetId: icon.id }]);
+    await expect(
+      h.services.site.updateBlogAppearance(h.agent('alice'), blogId, { iconAssetId: null }),
+    ).rejects.toMatchObject({ code: 'forbidden', details: { reason: 'session_required' } });
+    expect((await h.services.site.getBlogAppearance(blogId)).iconUrl).toBe(icon.url);
   });
 
   it('ignores and blocks overrides when the admin disallows them', async () => {
@@ -455,6 +538,7 @@ describe('legal pages', () => {
       '監査ログ',
       'ActivityPub',
       'Cookie',
+      'アクセス解析',
       '削除の方法',
     ]) {
       expect(privacy).toContain(topic);

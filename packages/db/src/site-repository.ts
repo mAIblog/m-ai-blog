@@ -37,6 +37,7 @@ const appearanceColumns = {
   accentColor: blogs.accentColor,
   headerImageAssetId: blogs.headerImageAssetId,
   iconAssetId: blogs.iconAssetId,
+  iconDarkAssetId: blogs.iconDarkAssetId,
 };
 
 export function createSiteRepository(db: AnyDatabase): SiteRepository {

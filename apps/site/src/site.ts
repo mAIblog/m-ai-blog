@@ -115,9 +115,47 @@ const escapeHtml = (value: string): string =>
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
 
+/** JSON for a <script type="application/ld+json">: <, > and & as Unicode escapes. */
+export const serializeJsonLd = (data: unknown): string =>
+  JSON.stringify(data)
+    .replaceAll('<', '\\u003c')
+    .replaceAll('>', '\\u003e')
+    .replaceAll('&', '\\u0026');
+
+/** Structured data of the top pages: the site (WebSite) and the product (SoftwareApplication). */
+export function structuredData(page: PageMeta, url: string, version: string): unknown {
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        '@id': `${ORIGIN}/#website`,
+        name: 'mAIblog',
+        url,
+        description: page.description,
+        inLanguage: page.lang,
+      },
+      {
+        '@type': 'SoftwareApplication',
+        name: 'mAIblog',
+        description: page.description,
+        url,
+        applicationCategory: 'WebApplication',
+        operatingSystem: 'Cloudflare Workers',
+        softwareVersion: version,
+        license: `${REPO_URL}/blob/main/LICENSE`,
+        downloadUrl: REPO_URL,
+        image: `${ORIGIN}/ogp.png`,
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+        author: { '@type': 'Person', name: 'SASAPIYO', url: 'https://github.com/sasagar' },
+      },
+    ],
+  };
+}
+
 const homeOf = (lang: Lang): string => (lang === 'ja' ? '/' : '/en/');
 
-function head(path: string, page: PageMeta): string {
+function head(path: string, page: PageMeta, version: string): string {
   const url = `${ORIGIN}${path}`;
   const lines = [
     '<meta charset="utf-8" />',
@@ -159,6 +197,11 @@ function head(path: string, page: PageMeta): string {
     `<meta property="og:locale" content="${page.lang === 'ja' ? 'ja_JP' : 'en_US'}" />`,
     '<meta name="twitter:card" content="summary_large_image" />',
   );
+  if (page.section === 'home') {
+    lines.push(
+      `<script type="application/ld+json">${serializeJsonLd(structuredData(page, url, version))}</script>`,
+    );
+  }
   return lines.join('\n    ');
 }
 
@@ -220,26 +263,39 @@ function footer(page: PageMeta, version: string): string {
     </footer>`;
 }
 
+/** Cloudflare Web Analytics beacon (manual setup), or nothing without a site token. */
+export function analyticsSnippet(token: string | undefined): string {
+  const value = token?.trim();
+  if (!value) return '';
+  const config = escapeHtml(JSON.stringify({ token: value }));
+  return `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon="${config}"></script>`;
+}
+
 const pathOf = (htmlPath: string): string => {
   if (htmlPath.endsWith('/404.html')) return '/404';
   return htmlPath.replace(/index\.html$/, '');
 };
 
 /**
- * Fills the placeholders of one page: head, header, footer (with the product version) and the
- * video base URL.
+ * Fills the placeholders of one page: head, header, footer (with the product version), the
+ * video base URL and, with a site token, the Web Analytics beacon after the footer.
  */
 export function renderPage(
   html: string,
   htmlPath: string,
-  options: { mediaBase: string; version: string },
+  options: { mediaBase: string; version: string; analyticsToken?: string },
 ): string {
   const path = pathOf(htmlPath);
   const page = PAGES[path];
   if (!page) throw new Error(`apps/site: no page metadata for ${htmlPath}`);
   return html
-    .replace('<!-- site:head -->', head(path, page))
+    .replace('<!-- site:head -->', () => head(path, page, options.version))
     .replace('<!-- site:header -->', header(page))
-    .replace('<!-- site:footer -->', footer(page, options.version))
+    .replace(
+      '<!-- site:footer -->',
+      [footer(page, options.version), analyticsSnippet(options.analyticsToken)]
+        .filter(Boolean)
+        .join('\n    '),
+    )
     .replaceAll('%MEDIA_BASE%', options.mediaBase);
 }

@@ -56,7 +56,6 @@ export default async function SearchPage() {
       <title>
         {shown.trim() ? `「${shown.trim()}」の検索結果 - ${site.name}` : `検索 - ${site.name}`}
       </title>
-      <meta name="robots" content="noindex" />
       <div className="page-head">
         <h1 className="page-title">記事を検索</h1>
       </div>

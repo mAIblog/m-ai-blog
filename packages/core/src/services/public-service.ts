@@ -45,10 +45,13 @@ export interface PublicPost {
   /** Zenn-style frontmatter of the published revision, for themes (eye-catch emoji, tech/idea). */
   emoji: string | null;
   articleType: 'tech' | 'idea' | null;
+  /**
+   * Topics of the published revision, normalized as topic pages use them (publicTopics), for the
+   * topic links, keywords and article:tag.
+   */
+  topics: string[];
   /** False when the frontmatter says `toc: false`: the page shows no table of contents. */
   toc: boolean;
-  /** Topics of the published revision, normalized as topic pages use them (normalizeTopic). */
-  topics: string[];
   author: PublicActor;
   /** The member who wrote an org post, when the org shows authors. */
   writer: { name: string; handle: string | null } | null;
@@ -292,17 +295,26 @@ export function tocEnabled(frontmatter: unknown): boolean {
   return frontmatterRecord(frontmatter).toc !== false;
 }
 
-/** Eye-catch emoji, article type and toc switch from Zenn-style frontmatter (absent or malformed: null). */
+/**
+ * Topics of a revision's frontmatter for a public page, normalized as the topic pages index them
+ * (normalizeTopic: trimmed, ASCII lowercased, at most 64 chars), unique, at most 20. Used for the
+ * topic links, keywords and article:tag alike.
+ */
+export function publicTopics(frontmatter: unknown): string[] {
+  return topicsFromFrontmatter(frontmatterRecord(frontmatter)).slice(0, 20);
+}
+
+/** Eye-catch emoji, article type, topics and toc switch from Zenn-style frontmatter (absent or malformed: null / []). */
 function articleMeta(
   frontmatter: unknown,
-): Pick<PublicPost, 'emoji' | 'articleType' | 'toc' | 'topics'> {
+): Pick<PublicPost, 'emoji' | 'articleType' | 'topics' | 'toc'> {
   const record = frontmatterRecord(frontmatter);
   const emoji =
     typeof record.emoji === 'string' && record.emoji.trim() !== '' && record.emoji.length <= 32
       ? record.emoji.trim()
       : null;
   const articleType = record.type === 'tech' || record.type === 'idea' ? record.type : null;
-  return { emoji, articleType, toc: record.toc !== false, topics: topicsFromFrontmatter(record) };
+  return { emoji, articleType, topics: publicTopics(record), toc: record.toc !== false };
 }
 
 function latest(entries: PublishedEntry[]): Date {
