@@ -112,24 +112,28 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             {site.tagline && layout.header === 'centered' && (
               <p className="site-tagline">{site.tagline}</p>
             )}
+            <form className="site-search" action="/search" method="get" role="search">
+              <input
+                type="search"
+                name="q"
+                maxLength={MAX_SEARCH_QUERY_LENGTH}
+                placeholder="記事を検索"
+                aria-label="記事を検索"
+              />
+            </form>
             <nav className="site-nav" aria-label="サイト">
-              <form className="site-search" action="/search" method="get" role="search">
-                <input
-                  type="search"
-                  name="q"
-                  maxLength={MAX_SEARCH_QUERY_LENGTH}
-                  placeholder="記事を検索"
-                  aria-label="記事を検索"
-                />
-              </form>
               {viewer ? (
                 <>
-                  <a href="/me">マイページ</a>
-                  <a href="/dashboard">ダッシュボード</a>
-                  <a href="/account">アカウント</a>
-                  {viewer.isAdmin && <a href="/admin/site">サイト設定</a>}
-                  {viewer.isAdmin && <a href="/admin/plugins">プラグイン</a>}
-                  {viewer.isAdmin && <a href="/admin/moderation">モデレーション</a>}
+                  {/* Wide screens show the links inline; narrow ones fold them into the menu. */}
+                  <span className="site-nav-links">
+                    <ViewerLinks isAdmin={viewer.isAdmin} />
+                  </span>
+                  <details className="site-menu">
+                    <summary>メニュー</summary>
+                    <div className="site-menu-panel">
+                      <ViewerLinks isAdmin={viewer.isAdmin} />
+                    </div>
+                  </details>
                 </>
               ) : (
                 <>
@@ -187,3 +191,17 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
 export const getConfig = async () => {
   return { render: 'dynamic' } as const;
 };
+
+/** The signed-in viewer's links (inline in the header, or inside the menu on narrow screens). */
+function ViewerLinks({ isAdmin }: { isAdmin: boolean }) {
+  return (
+    <>
+      <a href="/me">マイページ</a>
+      <a href="/dashboard">ダッシュボード</a>
+      <a href="/account">アカウント</a>
+      {isAdmin && <a href="/admin/site">サイト設定</a>}
+      {isAdmin && <a href="/admin/plugins">プラグイン</a>}
+      {isAdmin && <a href="/admin/moderation">モデレーション</a>}
+    </>
+  );
+}
