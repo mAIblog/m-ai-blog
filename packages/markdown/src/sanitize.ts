@@ -268,3 +268,115 @@ export function sanitizeHtml(html: string, options: SanitizeOptions = {}): Sanit
 
   return { html: bodyStripper.remove(filter.process(html)), removedTags, removedAttrs };
 }
+
+// ---- fence renderers (diagrams) ----
+
+const SVG_PAINT = [
+  'fill',
+  'fill-opacity',
+  'fill-rule',
+  'stroke',
+  'stroke-width',
+  'stroke-opacity',
+  'stroke-dasharray',
+  'stroke-dashoffset',
+  'stroke-linejoin',
+  'stroke-linecap',
+  'opacity',
+  'transform',
+];
+const SVG_TEXT = [
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'text-anchor',
+  'dominant-baseline',
+];
+const SVG_MARKERS = ['marker-start', 'marker-mid', 'marker-end'];
+const SVG_SHAPE = [...SVG_PAINT, ...SVG_MARKERS, 'class'];
+
+function fenceAllowList(): Record<string, string[]> {
+  return {
+    figure: ['class'],
+    figcaption: ['class'],
+    div: ['class'],
+    span: ['class'],
+    svg: [
+      'xmlns',
+      'width',
+      'height',
+      'viewbox',
+      'preserveaspectratio',
+      'role',
+      'aria-label',
+      'class',
+      ...SVG_PAINT,
+      ...SVG_TEXT,
+    ],
+    g: [...SVG_SHAPE, ...SVG_TEXT],
+    defs: [],
+    title: [],
+    desc: [],
+    marker: [
+      'id',
+      'viewbox',
+      'refx',
+      'refy',
+      'markerwidth',
+      'markerheight',
+      'markerunits',
+      'orient',
+      ...SVG_PAINT,
+    ],
+    path: ['d', ...SVG_SHAPE],
+    rect: ['x', 'y', 'width', 'height', 'rx', 'ry', ...SVG_SHAPE],
+    circle: ['cx', 'cy', 'r', ...SVG_SHAPE],
+    ellipse: ['cx', 'cy', 'rx', 'ry', ...SVG_SHAPE],
+    line: ['x1', 'y1', 'x2', 'y2', ...SVG_SHAPE],
+    polyline: ['points', ...SVG_SHAPE],
+    polygon: ['points', ...SVG_SHAPE],
+    text: ['x', 'y', 'dx', 'dy', ...SVG_SHAPE, ...SVG_TEXT],
+    tspan: ['x', 'y', 'dx', 'dy', ...SVG_SHAPE, ...SVG_TEXT],
+  };
+}
+
+// Only references to elements of the same fragment (markers): never an external resource.
+const URL_FUNCTION = /url\s*\(/i;
+const LOCAL_REF = /^url\(#[\w-]+\)$/;
+const UNSAFE_VALUE = /javascript:|data:|expression\s*\(|[<>]/i;
+const FENCE_STRIP_TAGS = [
+  'script',
+  'style',
+  'foreignobject',
+  'iframe',
+  'object',
+  'embed',
+  'template',
+];
+
+/**
+ * Sanitizes the HTML a fence renderer produced: inline SVG drawing elements with presentation
+ * attributes, no scripts, styles, event handlers, links or external references.
+ */
+export function sanitizeFenceHtml(html: string): string {
+  const stripper = xss.StripTagBody(FENCE_STRIP_TAGS, () => '');
+  const filter = new xss.FilterXSS({
+    whiteList: fenceAllowList(),
+    css: false,
+    allowCommentTag: false,
+    onIgnoreTag(tag, tagHtml, opts) {
+      return stripper.onIgnoreTag(tag, tagHtml, {
+        position: opts.position ?? 0,
+        isClosing: opts.isClosing ?? false,
+      });
+    },
+    safeAttrValue(_tag, _name, value) {
+      const plain = xss.friendlyAttrValue(value).trim();
+      if (URL_FUNCTION.test(plain)) return LOCAL_REF.test(plain) ? xss.escapeAttrValue(plain) : '';
+      if (UNSAFE_VALUE.test(plain)) return '';
+      return xss.escapeAttrValue(plain);
+    },
+  });
+  return stripper.remove(filter.process(html));
+}

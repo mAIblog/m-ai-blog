@@ -10,6 +10,7 @@ import { brPlugin } from './plugins/br.ts';
 import { codePlugin, highlightFences } from './plugins/code.ts';
 import { containerPlugin } from './plugins/container.ts';
 import { embedPlugin } from './plugins/embed.ts';
+import { fenceSlotPlugin, fillFenceSlots, renderFences } from './plugins/fences.ts';
 import { imagePlugin } from './plugins/image.ts';
 import { linkAttributesPlugin } from './plugins/link-attributes.ts';
 import { mathPlugin } from './plugins/math.ts';
@@ -30,6 +31,7 @@ export function createMarkdownIt(plugins: readonly MarkdownPlugin[] = []): Markd
     .use(linkAttributesPlugin)
     .use(embedPlugin)
     .use(codePlugin)
+    .use(fenceSlotPlugin)
     .use(taskListPlugin)
     .use(containerPlugin)
     .use(anchor, {
@@ -153,6 +155,8 @@ export async function renderMarkdown(
   if (opts.docId !== undefined) env.docId = opts.docId;
 
   const tokens = md.parse(source, env);
+  // Plugin fences first: the blocks they take are no longer code to highlight.
+  const fenceSlots = await renderFences(tokens, opts.fences, env);
   await highlightFences(tokens, opts.highlighter, env);
   const rawHtml = md.renderer.render(tokens, md.options, env);
   const sanitized = sanitizeHtml(rawHtml, opts.sanitize);
@@ -167,7 +171,7 @@ export async function renderMarkdown(
   }
 
   return {
-    html: sanitized.html,
+    html: fillFenceSlots(sanitized.html, fenceSlots),
     toc: collectToc(tokens, opts.tocMaxLevel ?? DEFAULT_TOC_MAX_LEVEL),
     excerpt: collectExcerpt(tokens, opts.excerptLength ?? DEFAULT_EXCERPT_LENGTH),
     warnings: env.warnings,

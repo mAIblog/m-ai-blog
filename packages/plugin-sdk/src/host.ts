@@ -9,7 +9,7 @@ import {
   type Services,
   type TranslationPort,
 } from '@m-ai-blog/core';
-import type { MarkdownPlugin } from '@m-ai-blog/markdown';
+import type { FenceRenderer, MarkdownPlugin } from '@m-ai-blog/markdown';
 import { applyPluginMigrations } from './database.ts';
 import { mergeMessages, type MessageCatalog } from './messages.ts';
 import { settingsPanels } from './schema-form.ts';
@@ -312,6 +312,14 @@ export class PluginRuntime {
     return withMarkdown.flatMap((p) => (states.get(p.name)?.enabled ? (p.markdown ?? []) : []));
   }
 
+  /** Fence renderers of the enabled plugins. */
+  async fenceRenderers(): Promise<FenceRenderer[]> {
+    const withFences = this.host.plugins.filter((p) => (p.fences?.length ?? 0) > 0);
+    if (withFences.length === 0) return [];
+    const states = await this.#states();
+    return withFences.flatMap((p) => (states.get(p.name)?.enabled ? (p.fences ?? []) : []));
+  }
+
   /**
    * Lets the matching plugin answer the request. null: no enabled plugin took it (or it
    * answered 404), so the regular handler should continue.
@@ -379,7 +387,7 @@ export class PluginRuntime {
           hooks: Object.keys(plugin.hooks ?? {}),
           routes: PluginHost.pathsOf(plugin),
           mcpTools: mcpToolsOf(plugin, this.context(plugin)).map((t) => t.name),
-          markdown: plugin.markdown?.length ?? 0,
+          markdown: (plugin.markdown?.length ?? 0) + (plugin.fences?.length ?? 0),
           migrations: plugin.migrations?.length ?? 0,
         },
       };

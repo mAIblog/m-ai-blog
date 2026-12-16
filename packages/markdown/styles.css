@@ -523,3 +523,50 @@
 .md-body .footnote-backref {
   text-decoration: none;
 }
+
+/* kumihimo diagrams (plugin-kumihimo): natural size, scrolled sideways when wider than the
+   column, so labels stay legible. Light and dark drawings follow the colour scheme. */
+.md-body .kumihimo {
+  margin: 1.5em 0;
+  overflow-x: auto;
+}
+
+.md-body .kumihimo svg {
+  display: block;
+  max-width: none;
+  height: auto;
+}
+
+.md-body .kumihimo-dark {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .md-body:not([data-theme='light']) .kumihimo-light {
+    display: none;
+  }
+
+  :root:not([data-theme='light']) .md-body:not([data-theme='light']) .kumihimo-dark {
+    display: block;
+  }
+}
+
+:root[data-theme='dark'] .md-body:not([data-theme='light']) .kumihimo-light,
+.md-body[data-theme='dark'] .kumihimo-light {
+  display: none;
+}
+
+:root[data-theme='dark'] .md-body:not([data-theme='light']) .kumihimo-dark,
+.md-body[data-theme='dark'] .kumihimo-dark {
+  display: block;
+}
+
+:root[data-theme='light'] .md-body .kumihimo-dark,
+.md-body[data-theme='light'] .kumihimo-dark {
+  display: none;
+}
+
+:root[data-theme='light'] .md-body .kumihimo-light,
+.md-body[data-theme='light'] .kumihimo-light {
+  display: block;
+}

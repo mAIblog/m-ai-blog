@@ -21,6 +21,7 @@ Cloudflare Workers (D1 / R2 / KV / Queues) の上で動きます。設計の詳�
   - `activitypub` (既定で有効): ブログを ActivityPub の Actor として公開し、記事を `Article` で配信。リモートのブログのフォロー、マイページの新着、サーバーをまたいだ Org への掲載と編集の委任。
   - `i18n` (既定で有効): 記事の翻訳バージョン (言語ごとのバージョンを翻訳グループで束ねる)、公開ページの言語切り替えと `hreflang`、MCP ツール `translate_post`。
   - `zenn-import` (既定で有効): Zenn の記事の取り込み (GitHub 連携リポジトリ / zip / Zenn のユーザー名 / Markdown ファイル)、MCP ツール `import_zenn`。
+  - `kumihimo` (既定で無効): ```kumihimo のコードブロックを [kumihimo](https://kumihimo.love-rox.cc) の AV 系統図 (SVG) にする。
 
 ## アーキテクチャ
 
@@ -57,6 +58,7 @@ Cloudflare Workers (D1 / R2 / KV / Queues) の上で動きます。設計の詳�
 | `packages/plugin-sdk` | `definePlugin` / `defineConfig`、プラグインホスト、メッセージ辞書                                                                                 |
 | `plugins/activitypub` | ActivityPub (Fedify)                                                                                                                              |
 | `plugins/i18n`        | 記事の翻訳バージョン                                                                                                                              |
+| `plugins/kumihimo`    | kumihimo の AV 系統図 (コードブロックを SVG に)                                                                                                   |
 
 ## 必要なもの
 
@@ -248,10 +250,23 @@ node packages/server/scripts/mcp-smoke.ts http://localhost:3000
 - **MCP**: `import_zenn` (スコープ `drafts:write` + `assets:write`) でプレビューと取り込み (下書き・承認待ちまで) ができます。承認はできません。
 - 設定 (`/admin/plugins`): 最大記事数、zip の上限、1 回のジョブで処理する記事数、canonical の既定、ユーザー名方式の可否。
 
+## 系統図 (kumihimo プラグイン)
+
+`/admin/plugins` で「kumihimo 系統図」を有効にすると、記事の `kumihimo (または `khm) のコードブロックが、[kumihimo](https://kumihimo.love-rox.cc) の書式で書いた AV 機器の系統図 (SVG) になります。
+
+- 図は記事を保存したときに描き、ライト用とダーク用の 2 枚を持って表示モードに合わせて切り替えます (ソースで `diagram { theme: … }` を指定した図は 1 枚)。横に長い図は横スクロールします。
+- 配線の誤り (信号の種類の食い違いなど) は、保存したときの警告に出ます。図は警告があっても描きます。
+- 1 記事で描く図は 20 個、合計 10 万文字までです (超えた分はコードのまま表示し、警告を出します)。
+- 2 万文字を超えるブロックと、`use` で別ファイルを読み込む書き方は使えません (前者はコードのまま表示します)。
+- ActivityPub で配信する本文では、図の代わりに記事へのリンクを置きます。
+- ダッシュボードのエディタのプレビュー (ブラウザ内) では、コードブロックのまま表示します。図は MCP の `render_preview` と公開ページで確認できます。
+- 図の SVG は、描画したあとに SVG 専用の許可リスト (図形と表示用の属性だけ、スクリプト・スタイル・リンク・外部参照なし) で通してから記事に入れます。
+
 ## プラグインの書き方
 
 ネイティブプラグインはビルド時に組み込みます。`plugins/<name>` にパッケージを作り、`apps/web/mai.config.ts` に並べます。
 有効 / 無効と設定はインスタンス管理者が `/admin/plugins` で切り替えます。
+コードブロックを図などに描くときは `fences: [{ langs: ['mylang'], render: async (code, ctx) => '<svg …>' }]` を使います (`ctx.warn` で保存時の警告を出せます。出力は SVG 専用の許可リストで通してから記事に入ります。例: `plugins/kumihimo`)。
 
 ```ts
 // plugins/hello/src/index.ts
