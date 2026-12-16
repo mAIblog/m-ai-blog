@@ -9,7 +9,10 @@ import { ReportButton } from '../../../components/site/moderation.tsx';
 import { getViewer, requestUrl } from '../../../lib/site-server.ts';
 import { visibleToc } from '../../../lib/toc.ts';
 
-export default async function PostPage({ handle, slug, query }: PageProps<'/@[handle]/[slug]'>) {
+export default async function PostPage({
+  params: { handle, slug },
+  query,
+}: PageProps<'/@[handle]/[slug]'>) {
   const lang = new URLSearchParams(query).get('lang');
   const loaded = await loadPublicPost(handle, slug, lang);
   if (!loaded) {

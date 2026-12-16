@@ -1,3 +1,4 @@
+import type { PageProps } from 'waku/router';
 import { requestNotFound } from 'waku/router/server';
 import { accentStyle } from '../../../../lib/blog-page.ts';
 import { atLeast, loadPublicPost } from '../../../../lib/post-page.ts';
@@ -16,14 +17,8 @@ const lines = (change: Change): string[] => {
 };
 
 export default async function DiffPage({
-  handle,
-  slug,
-  range,
-}: {
-  handle: string;
-  slug: string;
-  range: string;
-}) {
+  params: { handle, slug, range },
+}: PageProps<'/@[handle]/[slug]/diff/[range]'>) {
   const match = /^(\d{1,6})\.\.(\d{1,6})$/.exec(range);
   const loaded = match ? await loadPublicPost(handle, slug) : null;
   if (!match || !loaded || !atLeast(loaded.post, 'diff')) {

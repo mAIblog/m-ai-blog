@@ -2,7 +2,7 @@ import type { PageProps } from 'waku/router';
 import { BlogDashboard } from '../../../../components/editor/blog-dashboard.tsx';
 
 export default async function BlogDashboardPage({
-  blogId,
+  params: { blogId },
 }: PageProps<'/dashboard/blogs/[blogId]'>) {
   return <BlogDashboard blogId={blogId} />;
 }

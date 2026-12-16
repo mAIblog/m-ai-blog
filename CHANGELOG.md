@@ -17,6 +17,10 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - 紹介サイトのセットアップに、Turnstile のキーと `CONTACT_LIMITER`、migration 0017 の案内を追加。
 - `contact` を予約スラッグに追加 (`/@handle/contact` と衝突するため。既存の記事のスラッグはそのまま)。
 
+### Changed
+
+- Waku を 1.0.0-rc.7 に更新。ページ (HTML) の応答に `Cache-Control: private, no-store` が付くようになりました (これまでは 404 とリダイレクト以外は未指定)。`/feed.xml` と `/sitemap.xml` の `Cache-Control` は変わりません。
+
 ### Upgrade notes
 
 - migration `0018_logo_dark` を適用してからデプロイしてください: `instance_settings` にダークモード用のロゴの列 (`logo_dark_asset_id`) を追加します。
