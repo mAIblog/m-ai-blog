@@ -4,6 +4,10 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Changed
+
+- 開発用の TypeScript を 7.1.2 に上げました (型検査のみ。コードの変更はありません)。
+
 ## [0.5.1] - 2026-12-16
 
 ### Added
