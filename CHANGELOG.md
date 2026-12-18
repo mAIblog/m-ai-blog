@@ -4,6 +4,10 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Security
+
+- Dependabot の指摘 3 件に対応しました: `@opentelemetry/core` を 2.12.1 に (fedify が固定する `@opentelemetry/sdk-metrics` を 2.12.1 に上書き)、drizzle-kit の古いローダーが使う `esbuild` を 0.25.12 に、動画用の `videos/` で Remotion が固定する `semver` を 7.8.6 に。
+
 ## [0.5.1] - 2026-12-16
 
 ### Added
