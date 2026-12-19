@@ -16,3 +16,7 @@ allowBuilds:
 overrides:
   vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
   vitest: 5.1.2
+  # Dependabot: fedify pins sdk-metrics 2.7.1, which pins @opentelemetry/core 2.7.1 (GHSA, < 2.8.0)
+  '@fedify/fedify>@opentelemetry/sdk-metrics': 2.12.1
+  # Dependabot: drizzle-kit's @esbuild-kit loader pins esbuild ~0.18 (dev server CORS, <= 0.24.2)
+  '@esbuild-kit/core-utils>esbuild': 0.25.12

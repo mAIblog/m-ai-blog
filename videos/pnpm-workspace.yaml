@@ -1,6 +1,10 @@
 # videos/ is its own pnpm root, separate from the app workspace one level up.
 packages: []
 
+overrides:
+  # Dependabot: @remotion/* pin semver 7.5.3 (ReDoS in range parsing, < 7.8.6)
+  'semver@>=7.0.0 <7.8.6': 7.8.6
+
 allowBuilds:
   esbuild: true
   playwright: false
