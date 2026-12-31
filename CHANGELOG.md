@@ -8,6 +8,10 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 - 記事の編集画面の下に「記事の削除」を付けました。確認のあとに削除します。公開中の記事はサイトから消え、配信済みならほかのサーバーにも削除を送ります。公開中の記事を削除できるのは、オーナー・管理者・編集者です。
 
+### Security
+
+- Dependabot の指摘 23 件に対応しました: `vite-plus` を 1.12.0 に、fedify が固定する `es-toolkit` を 1.54.0 に、linkedom の `htmlparser2` が使う `domutils` を 4.1.2 に、miniflare と `videos/` の Remotion が固定する `ws` を 8.23.4 に。本番で動くコードは、指摘された関数をどれも使っていません。
+
 ## [0.6.1] - 2026-12-31
 
 ### Changed
