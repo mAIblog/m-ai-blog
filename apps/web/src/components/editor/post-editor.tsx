@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { api, errorMessage, isApiError } from './api.ts';
 import { initialSaveState, saveLabel, saveReducer, shouldAutosave } from './autosave.ts';
+import { DeletePostPanel } from './delete-post-panel.tsx';
 import { DiffView } from './diff-view.tsx';
 import { buildFrontmatter, parseTopics, readFrontmatter, slugError } from './frontmatter.ts';
 import { MarkdownPreview } from './markdown-preview.tsx';
@@ -499,6 +500,8 @@ function EditorForm({ initial }: { initial: PostData }) {
           canEdit={canApprove}
         />
       </details>
+
+      <DeletePostPanel post={post} title={fields.title || '(無題)'} canApprove={canApprove} />
 
       <Dialog
         open={conflict !== null}
