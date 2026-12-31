@@ -1,0 +1,51 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB5VBZBS0SYGF1QB1AKFCPZ7",
+  "strategy": "manual-commit",
+  "branch": "chore/release-0.6.0",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "CHANGELOG.md",
+    "apps/ogp/package.json",
+    "apps/site/package.json",
+    "apps/web/package.json",
+    "package.json",
+    "packages/core/package.json",
+    "packages/core/src/version.ts",
+    "packages/db/package.json",
+    "packages/markdown/package.json",
+    "packages/plugin-sdk/package.json",
+    "packages/server/package.json",
+    "packages/theme/package.json"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 26,
+    "cache_creation_tokens": 9078,
+    "cache_read_tokens": 2552433,
+    "output_tokens": 4728,
+    "api_call_count": 13
+  },
+  "redaction": {
+    "replacements": 106820,
+    "layers": {
+      "betterleaks": 22,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 69,
+      "credentialed_uri": 0,
+      "entropy": 114518,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
