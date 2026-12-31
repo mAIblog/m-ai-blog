@@ -1,0 +1,151 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB5TRGWQK1NS1EV8ZENP2Y3D",
+  "session_id": "af8fc394-474e-432c-884a-adf74ca07079",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-31T10:37:28.556405Z",
+  "branch": "feat/share-buttons",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "CHANGELOG.md",
+    "apps/web/src/components/site/share-buttons.tsx",
+    "apps/web/src/lib/share.test.ts",
+    "apps/web/src/lib/share.ts",
+    "apps/web/src/pages/@[handle]/[slug]/index.tsx",
+    "apps/web/src/pages/_layout.tsx",
+    "apps/web/src/styles/site.css"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "fface6f1d370",
+  "checkpoint_transcript_start": 61246,
+  "transcript_lines_at_start": 61246,
+  "compact_transcript_start": 14873,
+  "token_usage": {
+    "input_tokens": 96,
+    "cache_creation_tokens": 191659,
+    "cache_read_tokens": 7836876,
+    "output_tokens": 23015,
+    "api_call_count": 47
+  },
+  "session_token_usage": {
+    "input_tokens": 2192,
+    "cache_creation_tokens": 3767547,
+    "cache_read_tokens": 224540494,
+    "output_tokens": 695750,
+    "api_call_count": 1067,
+    "subagent_tokens": {
+      "input_tokens": 5966,
+      "cache_creation_tokens": 15074431,
+      "cache_read_tokens": 533399264,
+      "output_tokens": 3552309,
+      "api_call_count": 2969
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 106807,
+    "layers": {
+      "betterleaks": 22,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 69,
+      "credentialed_uri": 0,
+      "entropy": 114505,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-repl_7d2873f1-bc58-41d9-92cf-240b16752d64",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "anthropic-skills:my-writing-style"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "21e18184e250",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 19366,
+        "end": 19367,
+        "entry_ids": [
+          "b7b6eebc-b2d2-49ff-8887-7e70c42d5f8d"
+        ],
+        "tool_use_id": "repl_7d2873f1-bc58-41d9-92cf-240b16752d64"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "repl_7d2873f1-bc58-41d9-92cf-240b16752d64"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: anthropic-skills:my-writing-style",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-repl_ce240256-be68-4cd8-bb40-08aa949b8564",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "cf-cli"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "dd8c2ddc3ac1",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 47625,
+        "end": 47626,
+        "entry_ids": [
+          "3b40c438-0247-40e0-8e7e-99af56686966"
+        ],
+        "tool_use_id": "repl_ce240256-be68-4cd8-bb40-08aa949b8564"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "repl_ce240256-be68-4cd8-bb40-08aa949b8564"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: cf-cli",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "prompt-skill-claude-code-login-2026-12-23T05:26:02.053129Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "login"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "5e25c99cfdc3",
+      "timestamp": "2026-12-23T05:26:02.053129Z",
+      "native": {
+        "command": "/login"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/login",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 150
+  }
+}

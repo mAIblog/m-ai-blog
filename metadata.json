@@ -1,0 +1,46 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB5TRGWQK1NS1EV8ZENP2Y3D",
+  "strategy": "manual-commit",
+  "branch": "feat/share-buttons",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "CHANGELOG.md",
+    "apps/web/src/components/site/share-buttons.tsx",
+    "apps/web/src/lib/share.test.ts",
+    "apps/web/src/lib/share.ts",
+    "apps/web/src/pages/@[handle]/[slug]/index.tsx",
+    "apps/web/src/pages/_layout.tsx",
+    "apps/web/src/styles/site.css"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 96,
+    "cache_creation_tokens": 191659,
+    "cache_read_tokens": 7836876,
+    "output_tokens": 23015,
+    "api_call_count": 47
+  },
+  "redaction": {
+    "replacements": 106807,
+    "layers": {
+      "betterleaks": 22,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 69,
+      "credentialed_uri": 0,
+      "entropy": 114505,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
