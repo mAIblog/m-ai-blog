@@ -4,6 +4,8 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-31
+
 ### Added
 
 - 公開ページにシェアボタンを付けました。記事では本文の下、ブログのトップやトピック一覧などほかの公開ページではフッターの上に出ます。シェア先は X、Bluesky、Misskey / Mastodon (使っているサーバーを一度入力すると、そのブラウザが覚えます)、はてなブックマーク、リンクのコピー、端末の共有 (対応するブラウザのみ) です。各サービスの投稿画面へのリンクだけで作っていて、外部のスクリプトは読み込みません。ログインやダッシュボード、問い合わせフォームのページには出しません。
@@ -195,7 +197,8 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - フッターと NodeInfo に製品のバージョンを表示。
 - 紹介サイト (`apps/site`、https://maiblog.dev)。
 
-[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/mAIblog/m-ai-blog/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/mAIblog/m-ai-blog/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.2...v0.4.3
