@@ -27,6 +27,26 @@ const INVITE_PROBLEMS: Record<string, string> = {
 
 type BootstrapState = 'done' | 'open' | 'token' | 'locked';
 
+/**
+ * What the sign-up page shows. On an invite-only site (once the first admin exists) the form
+ * appears only for a valid invite link; everyone else gets the notice alone. 'checking' while the
+ * registration mode or the invite is still being looked up, so the form does not flash.
+ * The server rejects sign-ups without an invite either way (INVITE_REQUIRED).
+ */
+export function signupView(state: {
+  registrationMode: string | null;
+  bootstrap: BootstrapState | null;
+  inviteToken: string | null;
+  invite: { valid: boolean } | null;
+}): 'form' | 'invite-only' | 'checking' {
+  const { registrationMode, bootstrap, inviteToken, invite } = state;
+  if (registrationMode === null) return 'checking';
+  if (registrationMode !== 'invite' || bootstrap !== 'done') return 'form';
+  if (invite?.valid) return 'form';
+  if (inviteToken && !invite) return 'checking';
+  return 'invite-only';
+}
+
 const SIGNUP_ERRORS: Record<string, string> = {
   BOOTSTRAP_REQUIRED:
     'まだ管理者が作成されていません。最初の登録には初期管理者トークンが必要です。',
@@ -128,6 +148,12 @@ export function AuthForm({ mode, legal }: { mode: Mode; legal?: LegalLinks }) {
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [registrationMode, setRegistrationMode] = useState<string | null>(null);
   const [invite, setInvite] = useState<InviteInfo | null>(null);
+  // Read like bootstrapToken: only the browser has the query.
+  const [inviteToken] = useState(() =>
+    typeof window === 'undefined'
+      ? null
+      : new URLSearchParams(window.location.search).get('invite'),
+  );
   const [bootstrap, setBootstrap] = useState<BootstrapState | null>(null);
   // Read once from ?bootstrap=; the field only renders after /api/registration answers, so the
   // server render (no window) and hydration agree.
@@ -154,7 +180,7 @@ export function AuthForm({ mode, legal }: { mode: Mode; legal?: LegalLinks }) {
         setRegistrationMode(r.mode);
         setBootstrap(r.bootstrap ?? null);
       })
-      .catch(() => setRegistrationMode(null));
+      .catch(() => setRegistrationMode('unknown'));
     const params = new URLSearchParams(window.location.search);
     if (params.has('bootstrap')) {
       // Keep the secret out of the address bar, history and Referer.
@@ -187,6 +213,8 @@ export function AuthForm({ mode, legal }: { mode: Mode; legal?: LegalLinks }) {
   }
 
   const hasAlternatives = Boolean((mode === 'login' && config?.passkey) || config?.github);
+  const view =
+    mode === 'signup' ? signupView({ registrationMode, bootstrap, inviteToken, invite }) : 'form';
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -252,75 +280,84 @@ export function AuthForm({ mode, legal }: { mode: Mode; legal?: LegalLinks }) {
         </p>
       )}
       {mode === 'signup' && bootstrap === 'locked' && <p className="error">{BOOTSTRAP_LOCKED}</p>}
-      {mode === 'signup' &&
-        bootstrap === 'done' &&
-        !invite?.valid &&
-        registrationMode === 'invite' && (
+      {view === 'invite-only' && (
+        <>
           <p className="muted">このサイトは招待制です。招待リンクから登録してください。</p>
-        )}
+          <p className="small">
+            アカウントをお持ちの方は <a href="/login">ログイン</a>
+          </p>
+        </>
+      )}
+      {view === 'checking' && <p className="muted">登録の受付状況を確認しています…</p>}
       {mode === 'signup' && bootstrap === 'done' && registrationMode === 'approval' && (
         <p className="muted">登録後、管理者の承認を受けると使えるようになります。</p>
       )}
-      <form onSubmit={onSubmit} className="auth-form">
-        {mode === 'signup' && bootstrap === 'token' && (
+      {view === 'form' && (
+        <form onSubmit={onSubmit} className="auth-form">
+          {mode === 'signup' && bootstrap === 'token' && (
+            <label>
+              初期管理者トークン
+              <input
+                name="bootstrap"
+                type="password"
+                required
+                autoComplete="off"
+                spellCheck={false}
+                value={bootstrapToken}
+                onChange={(event) => setBootstrapToken(event.currentTarget.value)}
+              />
+            </label>
+          )}
+          {mode === 'signup' && (
+            <label>
+              表示名
+              <input name="name" required maxLength={50} autoComplete="nickname" />
+            </label>
+          )}
           <label>
-            初期管理者トークン
+            メールアドレス
             <input
-              name="bootstrap"
-              type="password"
+              name="email"
+              type="email"
               required
-              autoComplete="off"
-              spellCheck={false}
-              value={bootstrapToken}
-              onChange={(event) => setBootstrapToken(event.currentTarget.value)}
+              autoComplete="email"
+              defaultValue={invite?.valid && invite.email ? invite.email : undefined}
+              key={invite?.email ?? 'email'}
             />
           </label>
-        )}
-        {mode === 'signup' && (
           <label>
-            表示名
-            <input name="name" required maxLength={50} autoComplete="nickname" />
+            パスワード
+            <input
+              name="password"
+              type="password"
+              required
+              minLength={8}
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+            />
           </label>
-        )}
-        <label>
-          メールアドレス
-          <input
-            name="email"
-            type="email"
-            required
-            autoComplete="email"
-            defaultValue={invite?.valid && invite.email ? invite.email : undefined}
-            key={invite?.email ?? 'email'}
-          />
-        </label>
-        <label>
-          パスワード
-          <input
-            name="password"
-            type="password"
-            required
-            minLength={8}
-            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-          />
-        </label>
-        {error && <p className="error">{error}</p>}
-        {notice && <p className="notice">{notice}</p>}
-        {mode === 'signup' && <LegalNotice legal={legal} />}
-        <button type="submit" className="button primary auth-button auth-submit" disabled={pending}>
-          {mode === 'signup' ? labels.submit : 'ログイン'}
-        </button>
-        {mode === 'login' && (
-          <p className="small">
-            <a href="/forgot-password">パスワードを忘れた場合</a>
-          </p>
-        )}
-        {mode === 'signup' && (
-          <p className="muted small">
-            登録後、メールアドレスの確認メールを送ります。確認が済むまでも使えますが、記事の公開承認と招待の発行はできません。
-          </p>
-        )}
-      </form>
-      {hasAlternatives && (
+          {error && <p className="error">{error}</p>}
+          {notice && <p className="notice">{notice}</p>}
+          {mode === 'signup' && <LegalNotice legal={legal} />}
+          <button
+            type="submit"
+            className="button primary auth-button auth-submit"
+            disabled={pending}
+          >
+            {mode === 'signup' ? labels.submit : 'ログイン'}
+          </button>
+          {mode === 'login' && (
+            <p className="small">
+              <a href="/forgot-password">パスワードを忘れた場合</a>
+            </p>
+          )}
+          {mode === 'signup' && (
+            <p className="muted small">
+              登録後、メールアドレスの確認メールを送ります。確認が済むまでも使えますが、記事の公開承認と招待の発行はできません。
+            </p>
+          )}
+        </form>
+      )}
+      {view === 'form' && hasAlternatives && (
         <div className="auth-alternatives">
           <p className="auth-divider">
             <span>または</span>
