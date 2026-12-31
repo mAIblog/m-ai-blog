@@ -9,6 +9,7 @@ import { formatDate, isoDate } from '../../../lib/format.ts';
 import { atLeast, languageLabel, loadPublicPost, wasUpdated } from '../../../lib/post-page.ts';
 import { ReportButton } from '../../../components/site/moderation.tsx';
 import { ReactionBar } from '../../../components/site/reaction-bar.tsx';
+import { ShareButtons } from '../../../components/site/share-buttons.tsx';
 import { ogLocale, postJsonLd, siteRef, SITE_LANGUAGE } from '../../../lib/seo.ts';
 import { siteSettings } from '../../../lib/seo-server.ts';
 import { TopicLinks } from '../../../components/site/topic-list.tsx';
@@ -229,26 +230,25 @@ export default async function PostPage({
         <div className="md-body" dangerouslySetInnerHTML={{ __html: post.html }} />
       </div>
 
-      {((atLeast(post, 'history') && versions > 1) || reactions?.enabled || boosts > 0) && (
-        <footer className="post-foot">
-          {reactions?.enabled && (
-            <ReactionBar
-              postId={post.id}
-              initial={reactions}
-              signedIn={viewer !== null}
-              returnTo={url.pathname}
-            />
-          )}
-          {boosts > 0 && (
-            <p className="post-reactions" aria-label="ほかのサーバーからの反応">
-              <span>ブースト {boosts}</span>
-            </p>
-          )}
-          {atLeast(post, 'history') && versions > 1 && (
-            <a href={`${base}/revisions`}>この記事の更新履歴を見る</a>
-          )}
-        </footer>
-      )}
+      <footer className="post-foot">
+        <ShareButtons url={pageUrl} title={post.title} label="この記事をシェア" />
+        {reactions?.enabled && (
+          <ReactionBar
+            postId={post.id}
+            initial={reactions}
+            signedIn={viewer !== null}
+            returnTo={url.pathname}
+          />
+        )}
+        {boosts > 0 && (
+          <p className="post-reactions" aria-label="ほかのサーバーからの反応">
+            <span>ブースト {boosts}</span>
+          </p>
+        )}
+        {atLeast(post, 'history') && versions > 1 && (
+          <a href={`${base}/revisions`}>この記事の更新履歴を見る</a>
+        )}
+      </footer>
 
       {contactOpen && (
         <p className="post-contact small">

@@ -1,7 +1,9 @@
 import { MAIBLOG_VERSION, MAX_SEARCH_QUERY_LENGTH, releaseUrlOf } from '@m-ai-blog/core';
 import type { ReactNode } from 'react';
+import { ShareButtons } from '../components/site/share-buttons.tsx';
 import { ThemeToggle } from '../components/site/theme-toggle.tsx';
 import { pageOwnsOgImage } from '../lib/og-image.ts';
+import { shareableUrl, sharePlacement } from '../lib/share.ts';
 import { ogLocale, robotsDirective } from '../lib/seo.ts';
 import { documentLanguage, siteSettings } from '../lib/seo-server.ts';
 import {
@@ -146,6 +148,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           </div>
         </header>
         <main className="site-main">{children}</main>
+        {/* Articles place theirs under the text; other public pages get them above the footer. */}
+        {sharePlacement(url.pathname) === 'layout' && (
+          <div className="page-share">
+            <ShareButtons url={shareableUrl(url)} />
+          </div>
+        )}
         <footer className="site-footer">
           <div className="site-footer-inner">
             <span>{site.name}</span>

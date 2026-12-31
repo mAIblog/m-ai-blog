@@ -947,6 +947,83 @@
     font-size: 0.85rem;
   }
 
+  /* ---- share links (articles and other public pages) ---- */
+
+  .share {
+    margin: 0 0 1.25rem;
+  }
+
+  .share-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .share-label {
+    margin-right: 0.25rem;
+    color: var(--mb-color-text-muted);
+    font-size: 0.85rem;
+  }
+
+  .share-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.25rem;
+    padding: 0.2rem 0.8rem;
+    border: 1px solid var(--mb-color-border);
+    border-radius: 999px;
+    background: var(--mb-color-surface);
+    color: var(--mb-color-text);
+    font: inherit;
+    font-size: 0.85rem;
+    line-height: 1;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .share-link:hover,
+  .share-link[aria-expanded='true'] {
+    border-color: var(--mb-color-accent);
+  }
+
+  .share-instance {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+    font-size: 0.85rem;
+  }
+
+  .share-instance input {
+    flex: 1 1 12rem;
+    max-width: 18rem;
+    min-height: 2.25rem;
+    padding: 0.2rem 0.6rem;
+    border: 1px solid var(--mb-color-border);
+    border-radius: 6px;
+    background: var(--mb-color-surface);
+    color: var(--mb-color-text);
+    font: inherit;
+  }
+
+  .share-error {
+    margin: 0.5rem 0 0;
+  }
+
+  .page-share {
+    width: 100%;
+    max-width: var(--mb-measure);
+    margin: 0 auto;
+    padding: 0 1.25rem 1.5rem;
+    box-sizing: border-box;
+  }
+
+  .page-share .share {
+    margin: 0;
+  }
+
   /* ---- articles listed from other servers ---- */
 
   .syndicated {
