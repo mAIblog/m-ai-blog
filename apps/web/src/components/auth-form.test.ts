@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { safeNextPath, signupLabels } from './auth-form';
+import { safeNextPath, signupLabels, signupView } from './auth-form';
 
 describe('safeNextPath', () => {
   it('keeps same-origin paths', () => {
@@ -33,5 +33,47 @@ describe('signupLabels', () => {
     ]) {
       expect(signupLabels(legal)).toEqual({ submit: '登録する', github: 'GitHub で登録' });
     }
+  });
+});
+
+describe('signupView', () => {
+  const base = { bootstrap: 'done' as const, inviteToken: null, invite: null };
+
+  it('shows the form on open and approval sites', () => {
+    expect(signupView({ ...base, registrationMode: 'open' })).toBe('form');
+    expect(signupView({ ...base, registrationMode: 'approval' })).toBe('form');
+  });
+
+  it('hides the form on an invite-only site without a valid invite', () => {
+    expect(signupView({ ...base, registrationMode: 'invite' })).toBe('invite-only');
+    expect(
+      signupView({
+        ...base,
+        registrationMode: 'invite',
+        inviteToken: 'expired',
+        invite: { valid: false },
+      }),
+    ).toBe('invite-only');
+  });
+
+  it('shows the form for a valid invite link', () => {
+    expect(
+      signupView({
+        ...base,
+        registrationMode: 'invite',
+        inviteToken: 't',
+        invite: { valid: true },
+      }),
+    ).toBe('form');
+  });
+
+  it('waits for the registration mode and the invite check instead of flashing the form', () => {
+    expect(signupView({ ...base, registrationMode: null })).toBe('checking');
+    expect(signupView({ ...base, registrationMode: 'invite', inviteToken: 't' })).toBe('checking');
+  });
+
+  it('keeps the form while the first admin is set up, or when the mode could not be read', () => {
+    expect(signupView({ ...base, registrationMode: 'invite', bootstrap: 'token' })).toBe('form');
+    expect(signupView({ ...base, registrationMode: 'unknown' })).toBe('form');
   });
 });
