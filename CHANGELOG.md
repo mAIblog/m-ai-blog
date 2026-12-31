@@ -4,6 +4,8 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-31
+
 ### Changed
 
 - 招待制のサイトの `/signup` では、有効な招待リンクから来た人にだけ登録フォーム (GitHub での登録を含む) を出すようにしました。それ以外の人には、招待制の案内とログインへのリンクを出します。
@@ -201,7 +203,8 @@ mAIblog の主な変更を記録します。形式は [Keep a Changelog](https:/
 - フッターと NodeInfo に製品のバージョンを表示。
 - 紹介サイト (`apps/site`、https://maiblog.dev)。
 
-[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/mAIblog/m-ai-blog/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/mAIblog/m-ai-blog/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/mAIblog/m-ai-blog/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/mAIblog/m-ai-blog/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/mAIblog/m-ai-blog/compare/v0.4.3...v0.5.0
