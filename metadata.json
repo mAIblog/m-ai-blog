@@ -1,0 +1,44 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB5WK1X4VHRX41H5NDNRSH81",
+  "strategy": "manual-commit",
+  "branch": "release/0.6.1",
+  "checkpoints_count": 8,
+  "files_touched": [
+    "CHANGELOG.md",
+    "apps/ogp/package.json",
+    "apps/site/package.json",
+    "apps/web/package.json",
+    "package.json",
+    "packages/core/package.json",
+    "packages/core/src/version.ts",
+    "packages/db/package.json",
+    "packages/markdown/package.json",
+    "packages/plugin-sdk/package.json",
+    "packages/server/package.json",
+    "packages/theme/package.json"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "redaction": {
+    "replacements": 106837,
+    "layers": {
+      "betterleaks": 28,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 69,
+      "credentialed_uri": 0,
+      "entropy": 114529,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
