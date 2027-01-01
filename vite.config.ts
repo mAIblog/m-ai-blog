@@ -31,6 +31,8 @@ export default defineConfig({
     ],
   },
   test: {
+    // The ActivityPub tests generate RSA keys, which takes a random 2 to 6 seconds on CI.
+    testTimeout: 20_000,
     include: [
       'packages/*/src/**/*.test.ts',
       'plugins/*/src/**/*.test.ts',
